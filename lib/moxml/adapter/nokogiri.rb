@@ -455,7 +455,7 @@ module Moxml
           node.name = name
         end
 
-        def children(node, **_entity_bearing)
+        def children(node)
           node.children
         end
 

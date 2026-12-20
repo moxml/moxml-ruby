@@ -104,14 +104,15 @@ module Moxml
       @children = nil if @children_gen != context.children_generation
       @children_gen = context.children_generation
       @children ||= begin
-        # The wrapper's entity memo decides the marker split; the
-        # adapter would otherwise re-derive it per call (a C parent
-        # climb on the native layer). The kwarg rides along only
-        # for adapters that accept it — downstream overrides with
-        # the pre-0.5.36 one-argument signature raise ArgumentError
-        # otherwise (issue #218).
-        natives = if adapter.children_accepts_entity_flag?
-                    adapter.children(@native, entity_bearing: entity_bearing?)
+        # The wrapper's entity memo picks the adapter read: the plain
+        # one-positional-argument #children for marker-free nodes, or
+        # the companion #children_with_entity_bearing for marker-bearing
+        # ones. Both adapter entry points take exactly one positional
+        # argument, so downstream one-argument #children overrides
+        # keep working whatever the entity state (issue #218,
+        # metanorma/metanorma#1828).
+        natives = if entity_bearing?
+                    adapter.children_with_entity_bearing(@native)
                   else
                     adapter.children(@native)
                   end

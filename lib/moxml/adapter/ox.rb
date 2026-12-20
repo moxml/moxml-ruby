@@ -353,7 +353,7 @@ module Moxml
           end
         end
 
-        def children(node, **_entity_bearing)
+        def children(node)
           return [] unless node.is_a?(::Ox::Element) || node.is_a?(::Ox::Document)
 
           result = node.nodes || []

@@ -216,7 +216,7 @@ module Moxml
           end
         end
 
-        def children(node, **_entity_bearing)
+        def children(node)
           return [] unless node.is_a?(::REXML::Parent)
 
           # Return all children preserving whitespace text nodes. The XML

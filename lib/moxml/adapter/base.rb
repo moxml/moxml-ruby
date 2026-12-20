@@ -211,36 +211,14 @@ module Moxml
           )
         end
 
-        # Whether this adapter's #children accepts the
-        # entity_bearing: keyword (the built-ins do; downstream
-        # overrides may keep the pre-0.5.36 one-argument signature —
-        # issue #218). Reflected once per adapter class.
-        def children_accepts_entity_flag?
-          return @children_accepts_entity_flag unless @children_accepts_entity_flag.nil?
-
-          # Opal records parameter data only when compiling with arity
-          # checking, which is off by default (opal-rspec turns it on, so
-          # the Opal spec run never sees this). Without it
-          # Method#parameters returns a bare JS undefined, which answers no
-          # method call (not even nil?), so it is matched with `case`,
-          # whose Module#=== tolerates it. Without the data the keyword is
-          # assumed: every built-in adapter's #children accepts it.
-          @children_accepts_entity_flag =
-            children_params_flag(method(:children).parameters)
-        end
-
-        # The decision over a parameters VALUE, so the Opal shape (a
-        # bare JS undefined, matched by `case`) is spec-able with real
-        # values. Without parameter data the keyword is assumed: every
-        # built-in adapter's #children accepts it.
-        KEYWORD_PARAM_KINDS = %i[key keyrest keyreq].freeze
-
-        def children_params_flag(params)
-          case params
-          when Array
-            params.any? { |kind, _| KEYWORD_PARAM_KINDS.include?(kind) }
-          else true
-          end
+        # Entity-marker children read: adapters whose #children has a
+        # marker-aware path (leptris) override this; the default is the
+        # plain one-positional-argument #children, so downstream
+        # one-argument #children overrides keep working in any state
+        # (issue #218, metanorma/metanorma#1828). #children itself is
+        # never called with a keyword argument by the model.
+        def children_with_entity_bearing(node)
+          children(node)
         end
 
         # Protocol-level native equality; engines with more than one

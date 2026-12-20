@@ -2832,7 +2832,19 @@ module Moxml
           NATIVE_READ_LAYER ? true : false
         end
 
-        def children(node, entity_bearing: false)
+        # The adapter's public children read takes one positional
+        # argument, matching the adapter contract; entity-marker
+        # documents take the marker-aware path through the companion
+        # #children_with_entity_bearing (#218).
+        def children(node)
+          children_impl(node, false)
+        end
+
+        def children_with_entity_bearing(node)
+          children_impl(node, true)
+        end
+
+        def children_impl(node, entity_bearing)
           # NATIVE_READ_LAYER gates the whole keep-path: it consults
           # NN_DOCUMENT (defined only with the native layer), and
           # native-less installs answer through the binding case
