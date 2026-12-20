@@ -2074,17 +2074,21 @@ module Moxml
             key == :collect_errors
           end
 
+        # The HTML parse is HTML5 (WHATWG) by default, the browser and
+        # html5lib model; pass mode: :html4 for the libxml2/Nokogiri
+        # compatibility shape.
         def parse_html(html, options = {}, _context = nil)
           html_string = html.is_a?(IO) || html.is_a?(StringIO) ? html.read : html.to_s
+          mode = options.fetch(:mode, :whatwg)
           native_doc = begin
             if COLLECT_ERRORS_NATIVE && options[:collect_errors]
               ::Leptris::XML.parse_html(
                 html_string,
-                mode: options.fetch(:mode, :whatwg),
+                mode: mode,
                 collect_errors: true,
               )
             else
-              ::Leptris::XML.parse_html(html_string)
+              ::Leptris::XML.parse_html(html_string, mode: mode)
             end
           rescue ::Leptris::XML::Error => e
             # ParseError is the common class; other engine errors

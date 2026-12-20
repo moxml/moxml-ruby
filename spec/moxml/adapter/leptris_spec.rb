@@ -312,10 +312,25 @@ RSpec.describe Moxml::Adapter::Leptris do
     # the HTML engine mode is always present.
     let(:ctx) { Moxml.new(:leptris) }
 
+    it "parses as HTML5 (WHATWG) by default" do
+      doc = ctx.parse_html(%(<script>x</script><p>y</p>))
+      head = doc.root.children.find { |c| c.element? && c.name == "head" }
+      body = doc.root.children.find { |c| c.element? && c.name == "body" }
+      expect(head.at_xpath(".//script")&.text).to eq("x")
+      expect(body.at_xpath(".//script")).to be_nil
+      expect(body.at_xpath(".//p")&.text).to eq("y")
+    end
+
+    it "keeps the html4 compatibility shape behind mode: :html4" do
+      doc = ctx.parse_html(%(<script>x</script><p>y</p>), mode: :html4)
+      body = doc.root.children.find { |c| c.element? && c.name == "body" }
+      expect(body.at_xpath(".//script")&.text).to eq("x")
+    end
+
     it "synthesizes the html/body structure with lowercased names" do
       doc = ctx.parse_html(%(<DIV CLASS="x">t</DIV>))
       expect(doc.root.name).to eq("html")
-      body = doc.root.children.find(&:element?)
+      body = doc.root.children.find { |c| c.element? && c.name == "body" }
       expect(body.name).to eq("body")
       div = body.at_xpath(".//div")
       expect(div["class"]).to eq("x")
@@ -362,22 +377,26 @@ RSpec.describe Moxml::Adapter::Leptris do
 
     it "preserves foreign content (SVG/MathML) in HTML documents" do
       doc = ctx.parse_html(%(<p>a</p><svg viewBox="0 0 1 1"><circle r="1"/></svg><math><mi>a</mi></math>))
-      body = doc.root.children.find(&:element?)
+      body = doc.root.children.find { |c| c.element? && c.name == "body" }
       names = body.children.select(&:element?).map(&:name)
       expect(names).to include("svg", "math")
-      expect(body.at_xpath(".//circle")["r"]).to eq("1")
-      expect(body.at_xpath(".//mi").text).to eq("a")
+      svg = body.children.find { |c| c.element? && c.name == "svg" }
+      expect(svg.namespace_uri).to eq("http://www.w3.org/2000/svg")
+      circle = svg.children.find { |c| c.element? && c.name == "circle" }
+      expect(circle["r"]).to eq("1")
+      math = body.children.find { |c| c.element? && c.name == "math" }
+      expect(math.namespace_uri).to eq("http://www.w3.org/1998/Math/MathML")
+      mi = math.children.find { |c| c.element? && c.name == "mi" }
+      expect(mi.text).to eq("a")
     end
 
-    it "preserves foreignObject content Nokogiri drops (name lowercased)" do
+    it "preserves foreignObject content Nokogiri drops (WHATWG camelCase)" do
       # WHATWG keeps foreign-content camelCase (foreignObject,
-      # viewBox); the engine currently lowercases like it does HTML
-      # names, but preserves the subtree — Nokogiri drops it
-      # entirely. Pins current behavior; engine conformance note
-      # filed for the adjust-tables.
+      # viewBox) and preserves the subtree — Nokogiri drops it
+      # entirely.
       doc = ctx.parse_html(%(<svg><foreignObject><p>x</p></foreignObject></svg>))
       out = doc.to_xml
-      expect(out).to include("<foreignobject>")
+      expect(out).to include("<foreignObject>")
       expect(out).to include("<p>x</p>")
     end
 
