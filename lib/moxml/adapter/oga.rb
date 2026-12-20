@@ -321,7 +321,7 @@ module Moxml
           node.name = name
         end
 
-        def children(node, **_entity_bearing)
+        def children(node)
           all_children = []
 
           # The XML declaration is document state, not a child node
