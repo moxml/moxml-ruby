@@ -37,8 +37,9 @@ jobs:
     with:
       next_version: ${{ github.event.inputs.next_version }}
       gated: ${{ inputs.gated == true }}
-    # No rubygems-api-key: the gem publishes through its configured
-    # RubyGems OIDC trusted publisher. pat_token covers the version
-    # bump push to main.
+    # OIDC trusted publishing is the primary path; RUBYGEMS_API_KEY is
+    # the API-key fallback (used when configured). pat_token covers the
+    # version bump push to main.
     secrets:
       pat_token: ${{ secrets.GITHUB_TOKEN }}
+      rubygems-api-key: ${{ secrets.RUBYGEMS_API_KEY }}
