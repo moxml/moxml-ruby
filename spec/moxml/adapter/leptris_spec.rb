@@ -82,6 +82,39 @@ RSpec.describe Moxml::Adapter::Leptris do
     end
   end
 
+  describe "descendant walk non-local exits (issue #721)" do
+    let(:ctx) { Moxml.new(:leptris) }
+
+    it "evaluates a namespace-bound xpath with a descendant:: predicate" do
+      doc = ctx.parse(<<~XML)
+        <root xmlns="http://example.com/ns">
+          <sections>
+            <clause id="c1"><terms/></clause>
+            <clause id="c2"/>
+          </sections>
+        </root>
+      XML
+
+      result = doc.xpath(
+        "//xmlns:sections/xmlns:clause[descendant::xmlns:terms]",
+        { "xmlns" => "http://example.com/ns" },
+      )
+
+      expect(result.map { |n| n["id"] }).to eq(["c1"])
+    end
+
+    it "propagates a throw out of each_node" do
+      doc = ctx.parse("<root><a><b/></a></root>")
+
+      result = catch(:x) do
+        doc.root.each_node { |_n| throw :x, :stopped }
+        :not_thrown
+      end
+
+      expect(result).to eq(:stopped)
+    end
+  end
+
   describe "document-level processing instructions" do
     let(:ctx) { Moxml.new(:leptris) }
 
