@@ -174,6 +174,61 @@ module Moxml
       to_xml
     end
 
+    # Nokogiri NodeSet query helpers (#713): the expression is
+    # evaluated over every node in the set and the results are merged
+    # in set order.
+    def xpath(expression, namespaces = {})
+      merged = NodeSet.new([], @context)
+      each do |node|
+        found = node.xpath(expression, namespaces)
+        unless found.is_a?(NodeSet)
+          raise ArgumentError,
+                "NodeSet#xpath expects a node-set expression, got #{found.class}"
+        end
+
+        found.each { |child| merged << child }
+      end
+      merged
+    end
+    alias search xpath
+
+    def at(expression, namespaces = nil)
+      return self[expression] if namespaces.nil? && expression.is_a?(Numeric)
+
+      xpath(expression, namespaces || {}).first
+    end
+
+    def css(selector)
+      merged = NodeSet.new([], @context)
+      each do |node|
+        node.css(selector).each { |child| merged << child }
+      end
+      merged
+    end
+
+    def at_css(selector)
+      css(selector).first
+    end
+
+    # Every node's children, concatenated in set order.
+    def children
+      merged = NodeSet.new([], @context)
+      each do |node|
+        node.children.each { |child| merged << child }
+      end
+      merged
+    end
+
+    def document
+      first&.document
+    end
+
+    def reverse
+      reversed = NodeSet.new([], @context, @parent_node)
+      to_a.reverse_each { |node| reversed << node }
+      reversed
+    end
+
     # Nokogiri-compatible: Array#flatten and multiple-assignment
     # treat a NodeSet as its wrapped-element array via to_ary.
     # The same node-set in document order (XPath path results are

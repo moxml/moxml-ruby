@@ -365,6 +365,13 @@ module Moxml
       end
     end
 
+    # An XML fragment wrapper (#715) over this context's parse —
+    # the Moxml::DocumentFragment surface (children, xpath, css,
+    # traverse, to_xml, to_str, text).
+    def parse_document_fragment(xml)
+      Moxml::DocumentFragment.parse(xml, self)
+    end
+
     def iterparse(xml, mode: :top_level, &block)
       mark_namespaces_active!
       config.adapter.iterparse(xml, mode, self, &block)

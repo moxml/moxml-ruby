@@ -20,6 +20,14 @@ module Moxml
           nil
         end
 
+        # Engine-native namespace strip (#717): the stripped node when
+        # the engine stripped its namespaces itself (Nokogiri's
+        # Document#remove_namespaces!), nil otherwise — the default
+        # facade walk serves the other adapters.
+        def native_remove_namespaces(_node)
+          nil
+        end
+
         # A built subtree carried entity references as marker text —
         # arm the document's marker restoration (the entity
         # preservation contract).

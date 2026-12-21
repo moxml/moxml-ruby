@@ -431,6 +431,17 @@ module Moxml
           )
         end
 
+        # Nokogiri's Document#remove_namespaces! (#717) — the engine's
+        # own namespace strip; elements have no such face (Nokogiri
+        # exposes it on Document only), so an element falls through
+        # to the facade walk (which raises the named #653 error).
+        def native_remove_namespaces(node)
+          return nil unless node.respond_to?(:remove_namespaces!)
+
+          node.remove_namespaces!
+          node
+        end
+
         def node_type(node)
           case node
           when ::Nokogiri::XML::Element then :element

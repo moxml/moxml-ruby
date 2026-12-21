@@ -2637,8 +2637,8 @@ module Moxml
           value = attr.value
           qualified_old = attr.is_a?(SnapshotAttribute) ? attr.qualified_name : attr.name
           element.remove_attribute(qualified_old)
-          prefix = namespace.is_a?(String) ? nil : namespace.prefix
-          uri = namespace.is_a?(String) ? namespace : namespace.href
+          prefix = namespace.is_a?(String) ? nil : namespace&.prefix
+          uri = namespace.is_a?(String) ? namespace : namespace&.href
           qualified = prefix.nil? || prefix.empty? ? local : "#{prefix}:#{local}"
           element[qualified] = value
           if prefix && !prefix.empty? && !uri.to_s.empty? && !resolve_prefix_ns(element, prefix)
