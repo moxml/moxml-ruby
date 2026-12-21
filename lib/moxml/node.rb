@@ -366,16 +366,23 @@ module Moxml
     # mutations invalidate uniformly without type checks.
     def invalidate_namespace_cache!; end
 
+    # Nokogiri semantics (#716, #719): a String operand is parsed as
+    # markup and the resulting nodes replace the receiver, returned as
+    # a NodeSet; a NodeSet operand replaces with its nodes in order
+    # (returned as a NodeSet); a Node operand is replaced in place and
+    # the replacement node is returned.
     def replace(node)
       context.bump_children_generation
-      # Nokogiri semantics: replacing with a NodeSet replaces with its
-      # nodes in order
-      if node.is_a?(NodeSet)
-        # each node lands immediately before self, after the
-        # previously inserted one, so forward iteration preserves
-        # order
-        node.to_a.each { |n| add_previous_sibling(adopt(n)) }
-        return remove
+      if node.is_a?(String) || node.is_a?(NodeSet)
+        nodes = node.is_a?(String) ? context.parse_fragment(node).to_a : node.to_a
+        inserted = []
+        nodes.each do |n|
+          add_previous_sibling(adopt(n))
+          live = previous_sibling
+          inserted << live if live
+        end
+        remove
+        return NodeSet.new(inserted.map(&:native), context)
       end
       node = prepare_node(node)
       absorb_namespace_activity(node)
@@ -388,6 +395,30 @@ module Moxml
       @next_sibling = nil if defined?(@next_sibling)
       @previous_sibling = nil if defined?(@previous_sibling)
       invalidate_children_cache!
+      node
+    end
+
+    # Nokogiri parity (#720): wrap the receiver in +markup+ (or a
+    # Node) — the first parsed node takes the receiver's place and
+    # adopts it as its last child. Returns the receiver.
+    def wrap(markup)
+      new_parent = case markup
+                   when String
+                     context.parse_fragment(markup).to_a.first ||
+                       raise(ArgumentError,
+                             "Failed to parse #{markup.inspect}")
+                   when Moxml::Node
+                     markup.dup
+                   else
+                     raise ArgumentError,
+                           "Requires a String or Node argument, and cannot accept a #{markup.class}"
+                   end
+      new_parent = adopt(new_parent)
+      if parent
+        add_next_sibling(new_parent)
+        new_parent = next_sibling || new_parent
+      end
+      new_parent.add_child(self)
       self
     end
 
@@ -611,6 +642,26 @@ module Moxml
       ""
     end
 
+    # Nokogiri-compatible attribute helpers (#714): attr is the
+    # bracket-read shorthand; keys/values list attribute names and
+    # values; attribute_nodes returns the Attribute wrappers. The
+    # non-element node answers nil / [].
+    def attr(name)
+      element? ? self[name] : nil
+    end
+
+    def keys
+      element? ? attributes.map(&:name) : []
+    end
+
+    def values
+      element? ? attributes.map(&:value) : []
+    end
+
+    def attribute_nodes
+      element? ? attributes : []
+    end
+
     # Returns the namespace of this node
     # Only applicable to Element nodes, returns nil for others
     def namespace
@@ -626,6 +677,45 @@ module Moxml
       return [] unless element?
 
       adapter.namespace_definitions(@native).map { |ns| owned_namespace(ns) }
+    end
+
+    # Nokogiri parity (#717): strip every namespace declaration and
+    # the prefixes from element/attribute names so bare-name XPath
+    # queries work. Document-level on every adapter; the nokogiri
+    # adapter delegates to the engine's native document face (its
+    # element-level declaration removal is unavailable — #653).
+    def remove_namespaces!
+      if adapter.native_remove_namespaces(@native)
+        traverse do |node|
+          node.invalidate_namespace_cache! if node.element?
+        end
+        context.bump_namespace_scope_generation
+        context.bump_children_generation
+        return self
+      end
+
+      traverse do |node|
+        next unless node.element?
+
+        node.declared_namespaces.each do |pair|
+          node.remove_namespace(pair.first)
+        end
+      end
+      traverse do |node|
+        next unless node.element?
+
+        node.namespace = nil
+        node.attributes.to_a.each { |attribute| attribute.namespace = nil }
+      end
+      traverse do |node|
+        next unless node.element?
+
+        node.declared_namespaces.each do |pair|
+          node.remove_namespace(pair.first)
+        end
+      end
+      context.bump_children_generation
+      self
     end
 
     # Recursively yield all descendant nodes

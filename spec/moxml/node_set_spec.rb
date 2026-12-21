@@ -83,4 +83,55 @@ RSpec.describe Moxml::NodeSet do
       expect(set.map(&:name)).to eq(%w[a b c d])
     end
   end
+
+  describe "Nokogiri query helpers (#713)" do
+    let(:doc) do
+      context.parse(
+        '<a><b id="1"><c/></b><b id="2"><c/><c/></b></a>',
+      )
+    end
+    let(:set) { doc.xpath("//b") }
+
+    it "merges xpath results over every node in set order" do
+      found = set.xpath(".//c")
+      expect(found).to be_a(described_class)
+      expect(found.size).to eq(3)
+      expect(found.map { |n| n.parent["id"] }).to eq(%w[1 2 2])
+    end
+
+    it "answers at with the first match and numeric indexing" do
+      expect(set.at(".//c").parent["id"]).to eq("1")
+      expect(set.at(1)["id"]).to eq("2")
+      expect(set.at(".//missing")).to be_nil
+    end
+
+    it "answers search like xpath" do
+      expect(set.search(".//c").size).to eq(3)
+    end
+
+    it "answers css and at_css" do
+      expect(set.css("c").size).to eq(3)
+      expect(set.at_css("c").parent["id"]).to eq("1")
+    end
+
+    it "concatenates children in set order" do
+      expect(set.children.map(&:name)).to eq(%w[c c c])
+    end
+
+    it "answers document from the first node" do
+      expect(set.document).to be_a(Moxml::Document)
+      expect(set.document).to eq(doc)
+    end
+
+    it "answers reverse as a NodeSet in reverse order" do
+      reversed = set.reverse
+      expect(reversed).to be_a(described_class)
+      expect(reversed.map { |n| n["id"] }).to eq(%w[2 1])
+      expect(set.map { |n| n["id"] }).to eq(%w[1 2])
+    end
+
+    it "raises for a scalar expression" do
+      expect { set.xpath("count(.//c)") }.to raise_error(ArgumentError)
+    end
+  end
 end

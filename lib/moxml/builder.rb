@@ -42,6 +42,8 @@ module Moxml
         @face = @context.config.adapter.builder_face(@document.native)
       end
       @face_stack = []
+      @face_names = []
+      @face_markup = +""
       @face_counts = Hash.new(0)
       @face_deferred = []
       @face_entity_markers = false
@@ -63,10 +65,29 @@ module Moxml
                                            block: block, eval_block: false)
     end
 
+    # Nokogiri Builder parity (#710): a build block that takes the
+    # builder argument keeps the caller's self; an argument-less block
+    # is evaluated against the builder.
     def build(&block)
-      instance_eval(&block)
+      if block
+        if block.arity.zero?
+          instance_eval(&block)
+        else
+          yield(self)
+        end
+      end
       flush_face
       @document
+    end
+
+    # Nokogiri Builder parity (#711): the node currently being built.
+    # The tree path reads @current; the face path flushes the
+    # accumulated markup into the document and continues on the tree.
+    def parent
+      return @current if @face.nil? || @face_stack.empty?
+
+      spill_face_to_tree!
+      @current
     end
 
     # Fragment serialization (#584): every top-level node serialized
@@ -120,17 +141,7 @@ module Moxml
                 "would have silently created an empty element (#371)"
         end
 
-        text_content = args.first.is_a?(String) ? args.shift : nil
-        attrs = args.first.is_a?(Hash) ? args.shift : {}
-        unless args.empty?
-          raise ArgumentError,
-                "unexpected arguments for #{tag}: #{args.inspect}"
-        end
-        if text_content && block
-          raise ArgumentError,
-                "#{tag}: cannot combine text content with a block"
-        end
-
+        attrs, text_content = @builder.normalize_tag_args(args)
         @builder.create_tag(tag, attrs,
                             text_content: text_content, block: block)
       end
@@ -176,29 +187,50 @@ module Moxml
                                                      eval_block: true)
     end
 
-    # Nokogiri Builder parity: `n << "text"` inside an element block
-    # appends escaped text (the metanorma converter helpers use this
-    # shape through `node.send(name, **attrs) { |n| n << val }`).
+    # Nokogiri Builder parity (#712): `<<` parses a String operand as
+    # markup and inserts the resulting nodes; #text stays the escaped
+    # text face.
     def <<(content)
-      text(content)
+      if @face
+        if @face_stack.any?
+          @face_markup << content.to_s
+          return self
+        end
+
+        flush_face
+      end
+      @current.add_child(content)
       self
     end
 
     def text(content)
-      return face_content { @face.text(content) } if @face
+      if @face
+        return @face_markup << face_escape_text(content) if @face_stack.any?
 
+        flush_face
+      end
       @current.add_child(@document.create_text(content))
     end
 
     def cdata(content)
-      return face_content { @face.cdata(content) } if @face
+      if @face
+        if @face_stack.any?
+          return @face_markup << "<![CDATA[" << content.to_s << "]]>"
+        end
 
+        flush_face
+      end
       @current.add_child(@document.create_cdata(content))
     end
 
     def comment(content)
-      return face_content { @face.comment(content) } if @face
+      if @face
+        if @face_stack.any?
+          return @face_markup << "<!--" << face_escape_text(content) << "-->"
+        end
 
+        flush_face
+      end
       @current.add_child(@document.create_comment(content))
     end
 
@@ -207,7 +239,7 @@ module Moxml
       # marker text exactly where the DSL puts it, and the flush
       # arms the document's entity-marker restoration.
       if @face && @face_stack.any?
-        @face.raw("#{Entity::MARKER}#{name};")
+        @face_markup << "#{Entity::MARKER}#{name};"
         @face_entity_markers = true
         return
       end
@@ -221,7 +253,7 @@ module Moxml
         if @face_stack.empty?
           flush_face
         else
-          @face.raw("<?#{target} #{content}?>")
+          @face_markup << "<?#{target} #{content}?>"
           return
         end
       end
@@ -264,18 +296,7 @@ module Moxml
               "(#371); call a Builder method or use the explicit element face"
       end
 
-      text_content = args.first.is_a?(String) ? args.shift : nil
-      attrs = args.first.is_a?(Hash) ? args.shift : {}
-
-      unless args.empty?
-        raise ArgumentError,
-              "unexpected arguments for #{method_name}: #{args.inspect}"
-      end
-
-      if text_content && block
-        raise ArgumentError,
-              "#{method_name}: cannot combine text content with a block"
-      end
+      attrs, text_content = normalize_tag_args(args)
 
       # Strip trailing underscore to allow reserved Ruby method names as tags
       # (e.g., type_, class_, id_ become <type>, <class>, <id>)
@@ -283,6 +304,23 @@ module Moxml
 
       create_element_node(tag_name, attrs, text_content: text_content,
                                            block: block, eval_block: false)
+    end
+
+    # Nokogiri's create_element argument normalization (#718): Hash
+    # arguments are attributes, every other argument is content — the
+    # last content argument wins, nil is skipped, non-Strings are
+    # stringified.
+    def normalize_tag_args(args)
+      attrs = {}
+      content = nil
+      args.each do |arg|
+        if arg.is_a?(Hash)
+          attrs = attrs.merge(arg)
+        elsif !arg.nil?
+          content = arg.to_s
+        end
+      end
+      [attrs, content]
     end
 
     def respond_to_missing?(method_name, _include_private = false)
@@ -298,11 +336,24 @@ module Moxml
 
     private
 
-    # One face.element per DSL element — the face opens/closes the
-    # markup around the block itself, so nesting is free. Prefixed
-    # names (p:tag) fall outside the face's name shape and ride the
-    # raw hatch with manual escaping. Returns no wrapper: nothing
-    # exists until the flush.
+    # Markup-accumulating face (#374 lever 2): the DSL accumulates
+    # markup in @face_markup and the adapter's builder face performs
+    # the single native flush (parse + attach). The face path keeps
+    # no tree nodes, so #parent spills the accumulated markup into
+    # the document and continues on the tree (#711).
+    def face_text(content)
+      @face_markup << face_escape_text(content)
+    end
+
+    def face_escape_text(value)
+      value.to_s.gsub(FACE_ESCAPE_RE, FACE_ESCAPE)
+    end
+
+    # One element into the face markup; the face opens/closes around
+    # the block itself, so nesting is free. Prefixed names (p:tag)
+    # fall outside the face's name shape and ride the raw hatch with
+    # manual escaping. Returns no wrapper: nothing exists until the
+    # flush.
     def face_element(tag_name, attrs, text_content, block, eval_block)
       unless FACE_NAME.match?(tag_name)
         return face_raw_element(tag_name, attrs, text_content, block,
@@ -319,17 +370,19 @@ module Moxml
           face_attrs[k] = value
         end
       end
-      ordinal = @face_counts[@face_stack.length]
-      @face_counts[@face_stack.length] = ordinal + 1
-      @face_stack << ordinal
-      begin
-        @face.element(tag_name, face_attrs) do
-          @face.text(text_content) if text_content
+      open = "<#{tag_name}"
+      face_attrs.each do |k, v|
+        open << " " << k << '="' << face_escape_text(v) << '"'
+      end
+      push_face_element(tag_name) do
+        if block || text_content
+          @face_markup << open << ">"
+          face_text(text_content) if text_content
           run_builder_block(block, eval_block) if block
+          @face_markup << "</#{tag_name}>" if @face
+        else
+          @face_markup << open << "></#{tag_name}>"
         end
-      ensure
-        @face_stack.pop
-        @face_counts.delete(@face_stack.length + 1)
       end
     end
 
@@ -342,34 +395,29 @@ module Moxml
         end
         open << " " << k << '="' << face_escape(value) << '"'
       end
-      ordinal = @face_counts[@face_stack.length]
-      @face_counts[@face_stack.length] = ordinal + 1
-      @face_stack << ordinal
-      begin
+      push_face_element(tag_name) do
         if block || text_content
-          @face.raw("#{open}>")
-          @face.text(text_content) if text_content
+          @face_markup << open << ">"
+          face_text(text_content) if text_content
           run_builder_block(block, eval_block) if block
-          @face.raw("</#{tag_name}>")
+          @face_markup << "</#{tag_name}>" if @face
         else
-          @face.raw("#{open}/>")
+          @face_markup << open << "/>"
         end
-      ensure
-        @face_stack.pop
-        @face_counts.delete(@face_stack.length + 1)
       end
     end
 
-    # Content at document level has no root to attach to and the
-    # Document face flush demands exactly one root — retire the face
-    # and take the tree path (legacy semantics: doc-level text is a
-    # document child). Inside a subtree the text accumulates in
-    # position; @current never leaves the document in face mode, so
-    # the face stack is the nesting test.
-    def face_content
-      return yield if @face && @face_stack.any?
-
-      flush_face if @face
+    def push_face_element(tag_name)
+      ordinal = @face_counts[@face_stack.length]
+      @face_counts[@face_stack.length] = ordinal + 1
+      @face_stack << ordinal
+      @face_names << tag_name
+      yield
+    ensure
+      @face_stack.pop
+      @face_names.pop
+      @face_counts.delete(@face_stack.length + 1)
+      @current = face_path_node(@face_stack) unless @face
     end
 
     def run_builder_block(block, eval_block)
@@ -382,7 +430,7 @@ module Moxml
     # so `n << val` appends and `n.child` nests, the nokogiri
     # NodeBuilder contract the metanorma converters build through.
     def yield_scope(block)
-      block.arity.zero? ? block.call : block.call(self)
+      block.arity.zero? ? instance_eval(&block) : block.call(self)
     end
 
     def face_escape(value)
@@ -394,11 +442,39 @@ module Moxml
 
       face = @face
       @face = nil
+      face.raw(@face_markup) unless @face_markup.empty?
       face.flush
+      @face_markup = +""
+      finish_face_flush
+    end
+
+    # Spill the face into the tree (#711): close the open markup,
+    # flush it into the document, and continue with @current on the
+    # element that was being built.
+    def spill_face_to_tree!
+      face = @face
+      @face = nil
+      closing = @face_names.reverse.map { |name| "</#{name}>" }.join
+      face.raw(@face_markup + closing)
+      face.flush
+      @face_markup = +""
+      finish_face_flush
+      @current = face_path_node(@face_stack)
+    end
+
+    def finish_face_flush
       if @face_entity_markers
         @context.config.adapter.mark_entity_markers(@document.native)
       end
       apply_face_deferred
+    end
+
+    def face_path_node(stack)
+      return @document if stack.empty?
+
+      node = @document.root
+      stack[1..].each { |ordinal| node = node.elements.to_a[ordinal] }
+      node
     end
 
     # Deferred tree-ops re-target their element by position: the

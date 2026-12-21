@@ -234,6 +234,10 @@ module Moxml
               element.name = element.name.split(":", 2)[-1]
             end
             set_attribute(element, "xmlns", "")
+            # Register the undeclaration so the declaration list sees
+            # it (the parser's declarations live in the same hash) —
+            # a later remove_namespace(nil) can then strip it (#717).
+            element.register_namespace(nil, "")
             return element
           end
 

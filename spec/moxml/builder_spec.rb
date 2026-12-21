@@ -133,7 +133,7 @@ RSpec.describe Moxml::Builder do
       builder = described_class.new(context)
       doc = builder.build do
         element "root" do
-          builder.parent do
+          element "parent" do
             builder.child("text")
           end
         end
@@ -256,28 +256,104 @@ RSpec.describe Moxml::Builder do
     end
   end
 
-  describe "method_missing argument validation" do
-    it "raises ArgumentError for unexpected extra arguments" do
+  describe "method_missing argument normalization (#718)" do
+    it "accepts attributes before the content argument" do
       builder = described_class.new(context)
-      expect do
-        builder.build do
-          element "root" do
-            builder.foo("text", { id: "1" }, "extra")
-          end
-        end
-      end.to raise_error(ArgumentError, /unexpected arguments for foo/)
+      doc = builder.build do |xml|
+        xml.root { xml.a({ b: 1 }, "t") }
+      end
+
+      a = doc.root.children.first
+      expect(a.name).to eq("a")
+      expect(a["b"]).to eq("1")
+      expect(a.text).to eq("t")
     end
 
-    it "raises ArgumentError when combining text content with a block" do
+    it "skips nil placeholders and takes the last content argument" do
       builder = described_class.new(context)
-      expect do
-        builder.build do
-          element "root" do
-            builder.title("Hello") { builder.child }
-          end
+      doc = builder.build do |xml|
+        xml.root do
+          xml.title(nil, "hello")
+          xml.from(2026)
+          xml.c("one", "two")
+          xml.e(nil, { b: 1 }, "t")
         end
-      end.to raise_error(ArgumentError,
-                         /title: cannot combine text content with a block/)
+      end
+
+      children = doc.root.children.to_a
+      expect(children.map(&:name)).to eq(%w[title from c e])
+      expect(children[0].text).to eq("hello")
+      expect(children[1].text).to eq("2026")
+      expect(children[2].text).to eq("two")
+      expect(children[3]["b"]).to eq("1")
+      expect(children[3].text).to eq("t")
+    end
+
+    it "appends block children after the text content" do
+      builder = described_class.new(context)
+      doc = builder.build do |xml|
+        xml.root do
+          xml.a("t") { |a| a.em("y") }
+        end
+      end
+
+      a = doc.root.children.first
+      expect(a.name).to eq("a")
+      expect(a.text).to include("t")
+      expect(a.element_children.map(&:name)).to eq(["em"])
+    end
+  end
+
+  describe "Builder#build block scope (#710)" do
+    it "keeps the caller's self for a block that takes the builder argument" do
+      klass = Class.new do
+        def helper(builder) = builder.p("x")
+        def run(ctx) = Moxml::Builder.new(ctx).build { |b| helper(b) }
+      end
+      doc = klass.new.run(context)
+      expect(doc.root.name).to eq("p")
+      expect(doc.root.text).to eq("x")
+    end
+
+    it "still evaluates an argument-less block against the builder" do
+      doc = described_class.new(context).build do
+        element("root") { element("child") }
+      end
+      expect(doc.root.children.first.name).to eq("child")
+    end
+  end
+
+  describe "Builder#parent (#711)" do
+    it "returns the node currently being built" do
+      builder = described_class.new(context)
+      seen = nil
+      builder.build do |xml|
+        xml.root do
+          xml.item
+          seen = xml.parent
+          xml.parent.add_child("<added/>")
+        end
+      end
+      expect(seen).to be_a(Moxml::Node)
+      expect(seen.name).to eq("root")
+      expect(builder.document.root.children.map(&:name)).to eq(%w[item added])
+    end
+
+    it "returns the document at top level" do
+      builder = described_class.new(context)
+      expect(builder.parent).to equal(builder.document)
+    end
+
+    it "spills the leptris builder face to the tree on access" do
+      ctx = Moxml.new(:leptris)
+      doc = described_class.new(ctx).build do |xml|
+        xml.root do
+          xml.item
+          xml.parent.add_child("<added/>")
+          xml.after
+        end
+      end
+      expect(doc.root.children.map(&:name)).to eq(%w[item added after])
     end
   end
 
@@ -320,11 +396,29 @@ RSpec.describe Moxml::Builder do
   end
 
   describe "Builder#<<" do
-    it "appends escaped text inside an element block" do
+    it "parses a String operand as markup (#712)" do
       builder = Moxml.fragment(:leptris)
       builder.build do
         element("p") do |n|
-          n << "A & B"
+          n << "<em>hi</em>"
+        end
+      end
+      expect(builder.to_xml).to eq("<p><em>hi</em></p>")
+    end
+
+    it "parses markup through the leptris builder face" do
+      ctx = Moxml.new(:leptris)
+      doc = described_class.new(ctx).build do |xml|
+        xml.root { xml.p { |p| p << "<em>hi</em>" } }
+      end
+      expect(doc.to_xml).to include("<em>hi</em>")
+    end
+
+    it "keeps #text as the escaped text face" do
+      builder = Moxml.fragment(:leptris)
+      builder.build do
+        element("p") do |n|
+          n.text("A & B")
         end
       end
       expect(builder.to_xml).to eq("<p>A &amp; B</p>")
