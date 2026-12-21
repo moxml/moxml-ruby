@@ -977,37 +977,32 @@ module Moxml
 
     # Instantiation shells per type — the contract constants
     # (Element, Text, ...) are modules since issue #230, so wrappers
-    # mint through Wrappers::*.
-    NODE_TYPE_MAP = {
-      element: Wrappers::Element,
-      text: Wrappers::Text,
-      cdata: Wrappers::Cdata,
-      comment: Wrappers::Comment,
-      processing_instruction: Wrappers::ProcessingInstruction,
-      document: Wrappers::Document,
-      declaration: Wrappers::Declaration,
-      doctype: Wrappers::Doctype,
-      attribute: Wrappers::Attribute,
-      entity_reference: Wrappers::EntityReference,
-      namespace: Wrappers::Namespace,
-    }.freeze
-
-    CONTRACT_MODULES = {
-      element: Element,
-      text: Text,
-      cdata: Cdata,
-      comment: Comment,
-      processing_instruction: ProcessingInstruction,
-      document: Document,
-      declaration: Declaration,
-      doctype: Doctype,
-      attribute: Attribute,
-      entity_reference: EntityReference,
-      namespace: Namespace,
-    }.freeze
-
+    # mint through Wrappers::*. Built lazily: the literal references
+    # Wrappers constants that autoload this file.
     def self.node_type_map
-      NODE_TYPE_MAP
+      return @node_type_map if @node_type_map
+
+      if RactorLocal.available?
+        RactorLocal.fetch(:__moxml_node_type_map__) { build_node_type_map }
+      else
+        @node_type_map = build_node_type_map
+      end
+    end
+
+    def self.build_node_type_map
+      {
+        element: Wrappers::Element,
+        text: Wrappers::Text,
+        cdata: Wrappers::Cdata,
+        comment: Wrappers::Comment,
+        processing_instruction: Wrappers::ProcessingInstruction,
+        document: Wrappers::Document,
+        declaration: Wrappers::Declaration,
+        doctype: Wrappers::Doctype,
+        attribute: Wrappers::Attribute,
+        entity_reference: Wrappers::EntityReference,
+        namespace: Wrappers::Namespace,
+      }.freeze
     end
 
     # The contract module for a type — what an in-place extended
@@ -1017,7 +1012,31 @@ module Moxml
     end
 
     def self.contract_modules
-      CONTRACT_MODULES
+      return @contract_modules if @contract_modules
+
+      if RactorLocal.available?
+        RactorLocal.fetch(:__moxml_contract_modules__) do
+          build_contract_modules
+        end
+      else
+        @contract_modules = build_contract_modules
+      end
+    end
+
+    def self.build_contract_modules
+      {
+        element: Element,
+        text: Text,
+        cdata: Cdata,
+        comment: Comment,
+        processing_instruction: ProcessingInstruction,
+        document: Document,
+        declaration: Declaration,
+        doctype: Doctype,
+        attribute: Attribute,
+        entity_reference: EntityReference,
+        namespace: Namespace,
+      }.freeze
     end
 
     def self.wrap(node, context)
