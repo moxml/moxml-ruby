@@ -50,9 +50,7 @@ RSpec.describe "Nokogiri node parity batch" do
         '<root>Title <span class="abc">abc</span> title</root>',
       )
       doc.traverse do |e|
-        next unless e.text?
-
-        e.replace(e.text.upcase)
+        e.replace(e.text.upcase) if e.text?
       end
       expect(doc.to_xml.strip).to eq(
         '<root>TITLE <span class="abc">ABC</span> TITLE</root>',
