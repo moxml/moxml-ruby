@@ -70,7 +70,8 @@ module Moxml
         const_name = const_name_for(name)
         # A non-main Ractor cannot require (Ruby < 3.4), so reuse an
         # adapter constant the main Ractor already loaded.
-        if const_defined?(const_name, false)
+        if RactorLocal.available? && !RactorLocal.main? &&
+            const_defined?(const_name, false)
           return const_get(const_name, false)
         end
 
