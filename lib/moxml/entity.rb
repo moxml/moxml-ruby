@@ -55,27 +55,33 @@ module Moxml
     # resolved lazily because adapters load on demand. Otherwise:
     # the cheap `&` pre-filter, then the Ruby regex.
     def nonstandard_entity?(str)
-      probe = c_entity_probe
-      if probe
-        probe.call(str, str.bytesize) == 1
+      if c_entity_probe?
+        ::Leptris::XML::FFI.leptris_str_has_nonstandard_entity(str,
+                                                                str.bytesize) == 1
       else
         str.include?("&") && str.match?(NON_STANDARD_ENTITY_RE)
       end
     end
 
-    def c_entity_probe
-      if @c_entity_probe.nil?
-        @c_entity_probe =
-          if defined?(::Leptris::XML::FFI) &&
-              ::Leptris::XML::FFI.respond_to?(:leptris_str_has_nonstandard_entity)
-            ::Leptris::XML::FFI.method(:leptris_str_has_nonstandard_entity)
-          else
-            false
-          end
+    # True when the leptris binding supplies the C probe
+    # (leptris-ruby#124). Memoised in the main Ractor as a shareable
+    # boolean; a worker Ractor recomputes it (a non-main Ractor may
+    # neither write the class ivar nor share a Method object).
+    def c_entity_probe?
+      if Ractor.current == Ractor.main
+        @c_entity_probe = c_entity_probe_available? if @c_entity_probe.nil?
+        @c_entity_probe
+      else
+        c_entity_probe_available?
       end
-      @c_entity_probe || nil
     end
-    module_function :nonstandard_entity?, :c_entity_probe
+
+    def c_entity_probe_available?
+      defined?(::Leptris::XML::FFI) &&
+        ::Leptris::XML::FFI.respond_to?(:leptris_str_has_nonstandard_entity)
+    end
+    module_function :nonstandard_entity?, :c_entity_probe?,
+                    :c_entity_probe_available?
 
     NAMED_DECODE_MAP = {
       "amp" => "&", "lt" => "<", "gt" => ">",

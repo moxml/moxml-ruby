@@ -71,7 +71,11 @@ module Moxml
 
       class << self
         def attachments
-          @attachments ||= Moxml::NativeAttachment.new
+          if Ractor.current == Ractor.main
+            @attachments ||= Moxml::NativeAttachment.new
+          else
+            Thread.current[:moxml_attachments_libxml] ||= Moxml::NativeAttachment.new
+          end
         end
 
         def set_root(doc, element)

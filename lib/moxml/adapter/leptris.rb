@@ -381,20 +381,25 @@ module Moxml
       ADD_CHILD_NATIVE =
         NATIVE_READ_LAYER && NN.method_defined?(:add_child_native)
 
+      # UnboundMethods are made shareable so worker Ractors can call
+      # them (a constant must be Ractor.shareable? to be read from a
+      # non-main Ractor).
       if NATIVE_READ_LAYER
-        NN_ATTRIBUTE = NN.instance_method(:attribute)
-        NN_NAME = NN.instance_method(:name)
-        NN_PARENT = NN.instance_method(:parent)
-        NN_NEXT_SIBLING = NN.instance_method(:next_sibling)
-        NN_CONTENT = NN.instance_method(:content)
-        NN_CHILDREN = NN.instance_method(:children)
+        NN_ATTRIBUTE = Ractor.make_shareable(NN.instance_method(:attribute))
+        NN_NAME = Ractor.make_shareable(NN.instance_method(:name))
+        NN_PARENT = Ractor.make_shareable(NN.instance_method(:parent))
+        NN_NEXT_SIBLING =
+          Ractor.make_shareable(NN.instance_method(:next_sibling))
+        NN_CONTENT = Ractor.make_shareable(NN.instance_method(:content))
+        NN_CHILDREN = Ractor.make_shareable(NN.instance_method(:children))
         # The C element filter — captured because ElementBehavior's
         # element_children alias shadows the face on Identity natives
         # (a plain dispatch would recurse into the wrapper method).
-        NN_ELEMENT_CHILDREN = NN.instance_method(:element_children)
-        NN_NODE_TYPE = NN.instance_method(:node_type)
-        NN_DOCUMENT = NN.instance_method(:document)
-        NN_ADD_CHILD = NN.instance_method(:add_child)
+        NN_ELEMENT_CHILDREN =
+          Ractor.make_shareable(NN.instance_method(:element_children))
+        NN_NODE_TYPE = Ractor.make_shareable(NN.instance_method(:node_type))
+        NN_DOCUMENT = Ractor.make_shareable(NN.instance_method(:document))
+        NN_ADD_CHILD = Ractor.make_shareable(NN.instance_method(:add_child))
       end
 
       # 1.9.181 (lockstep): Node#source_position — {line, col_start,
@@ -1451,12 +1456,27 @@ module Moxml
       # attr_reader beats the ||= memo on every guarded read (the
       # entity guard consults this per bare read / text read).
       class << self
-        attr_reader :serialize_generation
+        # Per-Ractor counter: the main Ractor keeps the class ivar; a
+        # non-main Ractor may not write it, so it counts in a
+        # Thread-local slot (the stamps are only compared within the
+        # same Ractor's documents).
+        def serialize_generation
+          if Ractor.current == Ractor.main
+            @serialize_generation || 0
+          else
+            Thread.current[:moxml_leptris_serialize_generation] || 0
+          end
+        end
       end
       @serialize_generation = 0
 
       def self.bump_serialize_generation
-        @serialize_generation += 1
+        if Ractor.current == Ractor.main
+          @serialize_generation += 1
+        else
+          Thread.current[:moxml_leptris_serialize_generation] =
+            serialize_generation + 1
+        end
       end
 
       # leptris-ruby#103: prefixed attribute tests inside predicates
@@ -1629,7 +1649,11 @@ module Moxml
 
       class << self
         def attachments
-          @attachments ||= Moxml::NativeAttachment.new
+          if Ractor.current == Ractor.main
+            @attachments ||= Moxml::NativeAttachment.new
+          else
+            Thread.current[:moxml_attachments_leptris] ||= Moxml::NativeAttachment.new
+          end
         end
 
         # --- engine XPath index guard ---------------------------------

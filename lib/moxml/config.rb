@@ -32,8 +32,17 @@ module Moxml
     class << self
       attr_writer :default_adapter
 
+      # The process-wide default Config in the main Ractor; a non-main
+      # Ractor (fractor worker) gets its own instance — a Ractor may not
+      # read a class instance variable whose value is not
+      # Ractor.shareable?, and a Config is mutable (Moxml.configure).
       def default
-        @default ||= new(default_adapter, true, "UTF-8")
+        if Ractor.current == Ractor.main
+          @default ||= new(default_adapter, true, "UTF-8")
+        else
+          Thread.current[:moxml_default_config] ||=
+            new(default_adapter, true, "UTF-8")
+        end
       end
 
       def default_adapter
@@ -89,9 +98,10 @@ module Moxml
       # lutaml-model#978), the default falls back to Nokogiri rather
       # than driving a lane that breaks on first serialize.
       def leptris_preferred_available?
-        return @leptris_preferred_available unless @leptris_preferred_available.nil?
+        cached = @leptris_preferred_available
+        return cached unless cached.nil?
 
-        @leptris_preferred_available =
+        value =
           begin
             require "leptris"
             Moxml::Adapter.load(:leptris)
@@ -110,6 +120,9 @@ module Moxml
             # failure status (Ruby 4.0 plan builds, leptris#1966): loud.
             :broken
           end
+        # A worker Ractor may not write the class ivar; it recomputes.
+        @leptris_preferred_available = value if Ractor.current == Ractor.main
+        value
       end
 
       # One-shot native capability probe (moxml#523): parse + serialize

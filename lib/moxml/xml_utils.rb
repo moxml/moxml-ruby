@@ -48,11 +48,23 @@ module Moxml
     # to the regex.
     VALID_ELEMENT_NAMES = {}.compare_by_identity
 
+    # Per-Ractor memo: the main Ractor keeps the shared cache; a
+    # non-main Ractor may not read/write the unshareable Hash constant
+    # and uses its own Thread-local cache instead.
+    def valid_element_names
+      if Ractor.current == Ractor.main
+        VALID_ELEMENT_NAMES
+      else
+        Thread.current[:moxml_valid_element_names] ||= {}.compare_by_identity
+      end
+    end
+
     def validate_element_name(name)
-      return if name.is_a?(String) && VALID_ELEMENT_NAMES.key?(name)
+      cache = valid_element_names
+      return if name.is_a?(String) && cache.key?(name)
 
       if name.is_a?(String) && name.match?(/^[a-zA-Z_][\w\-.:]*$/)
-        VALID_ELEMENT_NAMES[name] = true if VALID_ELEMENT_NAMES.size < 1024
+        cache[name] = true if cache.size < 1024
         return
       end
 
