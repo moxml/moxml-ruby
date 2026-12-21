@@ -1198,11 +1198,16 @@ module Moxml
             return nil unless root.is_a?(::Leptris::XML::Element) ||
               root.is_a?(::Leptris::XML::Document)
 
+            # Buffer the walk before yielding: non-local exits
+            # (throw/break) and exceptions must not unwind through the
+            # C visit callback (leptris-ruby#732).
+            nodes = []
             root.visit do |node, entering, depth|
               if entering && depth.positive?
-                yield wrap_binding_node(node, context)
+                nodes << wrap_binding_node(node, context)
               end
             end
+            nodes.each { |node| yield node }
           end
 
           # Fast mint for walk-yielded binding nodes (#312): one
