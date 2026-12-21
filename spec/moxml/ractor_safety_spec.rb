@@ -57,7 +57,9 @@ RSpec.describe "Ractor safety" do
       Moxml.with_config(:leptris, true, "UTF-8") do
         # Load the lazy adapter/wrapper/emitter files on the main
         # Ractor: Ruby < 3.4 rejects autoload requires from workers.
-        Moxml.parse("<root><a>x &amp; y</a></root>").to_xml
+        main_doc = Moxml.parse("<root><a>x &amp; y</a></root>")
+        main_root = main_doc.root
+        [main_root.name, main_root.element?, main_doc.to_xml]
 
         result = ractor_value(Ractor.new do
           doc = Moxml.parse("<root><a>x &amp; y</a></root>")
