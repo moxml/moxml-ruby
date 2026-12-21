@@ -12,7 +12,7 @@ RSpec.describe "Ractor safety" do
   end
 
   before do
-    skip "Ractor is not supported on this runtime" unless ractor_supported?
+    skip "Ractor unavailable on this runtime" unless ractor_supported?
   end
 
   describe "Config and Entity class memos (#722)" do
@@ -55,7 +55,9 @@ RSpec.describe "Ractor safety" do
 
     it "parses and serializes in a non-main Ractor" do
       Moxml.with_config(:leptris, true, "UTF-8") do
-        Moxml.parse("<root/>")
+        # Load the lazy adapter/wrapper/emitter files on the main
+        # Ractor: Ruby < 3.4 rejects autoload requires from workers.
+        Moxml.parse("<root><a>x &amp; y</a></root>").to_xml
 
         result = ractor_value(Ractor.new do
           doc = Moxml.parse("<root><a>x &amp; y</a></root>")
@@ -66,9 +68,7 @@ RSpec.describe "Ractor safety" do
           [:error, e.class.name.to_s.dup.freeze, e.message.to_s.dup.freeze].freeze
         end)
 
-        expect(result[0]).to eq(:ok)
-        expect(result[1]).to eq("root")
-        expect(result[2]).to be(true)
+        expect(result[0..2]).to eq([:ok, "root", true])
         expect(result[3]).to include("<a>x &amp; y</a>")
       end
     end
