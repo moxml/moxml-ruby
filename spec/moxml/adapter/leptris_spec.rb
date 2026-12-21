@@ -107,7 +107,9 @@ RSpec.describe Moxml::Adapter::Leptris do
       doc = ctx.parse("<root><a><b/></a></root>")
 
       result = catch(:x) do
-        doc.root.each_node { |_n| throw :x, :stopped }
+        doc.root.each_node do |node|
+          throw :x, :stopped if node.element?
+        end
         :not_thrown
       end
 

@@ -1191,7 +1191,7 @@ module Moxml
           # the C callback, rb_yield direct — no FFI closure per
           # node) instead of per-level children walks. Pre-order via
           # entering; depth 0 is the receiver and stays unyielded.
-          def walk_descendants(native, context)
+          def walk_descendants(native, context, &block)
             return nil unless NATIVE_C_WALK
 
             root = to_binding(native)
@@ -1207,7 +1207,7 @@ module Moxml
                 nodes << wrap_binding_node(node, context)
               end
             end
-            nodes.each { |node| yield node }
+            nodes.each(&block)
           end
 
           # Fast mint for walk-yielded binding nodes (#312): one
