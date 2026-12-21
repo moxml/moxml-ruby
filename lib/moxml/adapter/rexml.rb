@@ -10,7 +10,7 @@ module Moxml
     class Rexml < Base
       class << self
         def attachments
-          @attachments ||= Moxml::NativeAttachment.new
+          Moxml::NativeAttachment.for(:rexml)
         end
 
         def bare_set_qname_safe?

@@ -29,6 +29,94 @@ module Moxml
         # match is linear even on malformed tags.
         EMPTY_ELEMENT_RE = %r{<([A-Za-z_][\w.:-]*+)((?:"[^"]*+"|'[^']*+'|[^<>"'/]++)*+)/>}
 
+        # Serialize an element without going through the binding's
+        # shared DEFAULT_OPTIONS struct (a process-wide object that
+        # non-main Ractors cannot read). Options are built per call
+        # (or per Ractor-local scratch); the FFI entry points are the
+        # same ones the binding uses.
+        def safe_element_to_xml(node, kwargs)
+          c_ptr = node.c_ptr
+          indent = kwargs.fetch(:indent, 0).to_i
+          no_decl = kwargs.fetch(:no_decl, false)
+          encoding = kwargs[:encoding]
+
+          if kwargs[:indent_text].is_a?(String)
+            return ::Leptris::XML::Serialization.to_xml_element_unit(
+              node, kwargs[:indent_text], indent: indent
+            )
+          end
+
+          if kwargs[:expand_empty]
+            opts, _encoding_anchor = ::Leptris::XML::Serialization.build_options(
+              indent: 0, no_decl: false, encoding: nil,
+            )
+            ext = ::Leptris::XML::FFI::SerializeExtStruct.new
+            ext[:indent_text] = 0
+            ext[:indent_unit] = nil
+            ext[:expand_empty] = 1
+            str_ptr =
+              ::Leptris::XML::FFI.leptris_element_serialize_ext_sized(
+                c_ptr, opts.pointer, ext.pointer, ext.size
+              )
+            return ::Leptris::XML::FFI.read_owned_string(str_ptr)
+          end
+
+          if defined?(::Leptris::XML::NATIVE_FAST)
+            return ::Leptris::XML::Native.fast_element_xml(
+              c_ptr.address, indent, !no_decl, encoding
+            )
+          end
+
+          opts, _encoding_anchor = ::Leptris::XML::Serialization.build_options(
+            indent: indent, no_decl: no_decl, encoding: encoding,
+          )
+          ::Leptris::XML::FFI.serialize_into_string(
+            ::Leptris::XML::Serialization::ELEMENT_SERIALIZE_INTO,
+            c_ptr, opts.pointer
+          )
+        end
+
+        def safe_document_to_xml(doc, kwargs)
+          c_ptr = doc.c_ptr
+          indent = kwargs.fetch(:indent, 0).to_i
+          no_decl = kwargs.fetch(:no_decl, false)
+          encoding = kwargs[:encoding]
+          indent_text = kwargs[:indent_text]
+
+          if indent_text.is_a?(String)
+            opts, _encoding_anchor = ::Leptris::XML::Serialization.build_options(
+              indent: indent, no_decl: no_decl, encoding: encoding,
+            )
+            ext = ::Leptris::XML::FFI::SerializeExtStruct.new
+            unit = indent.positive? ? indent_text.to_s * indent : indent_text.to_s
+            unit_anchor = ::FFI::MemoryPointer.from_string(unit)
+            ext[:indent_unit] = unit_anchor
+            ext[:html_method] = -1
+            str_ptr =
+              ::Leptris::XML::FFI.leptris_document_serialize_ext_sized(
+                c_ptr, opts.pointer, ext.pointer, ext.size
+              )
+            return ::Leptris::XML::FFI.read_owned_string(str_ptr)
+          end
+
+          if defined?(::Leptris::XML::NATIVE_FAST)
+            return ::Leptris::XML::Native.fast_document_xml(
+              c_ptr.address, indent, !no_decl, encoding
+            )
+          end
+
+          opts, _encoding_anchor = ::Leptris::XML::Serialization.build_options(
+            indent: indent, no_decl: no_decl, encoding: encoding,
+          )
+          ext = ::Leptris::XML::FFI::SerializeExtStruct.new
+          ext[:html_method] = -1
+          str_ptr =
+            ::Leptris::XML::FFI.leptris_document_serialize_ext_sized(
+              c_ptr, opts.pointer, ext.pointer, ext.size
+            )
+          ::Leptris::XML::FFI.read_owned_string(str_ptr)
+        end
+
         def serialize(node, options = {})
           node = to_binding(node) if NATIVE_READ_LAYER
           # Entity restoration belongs to the wrapper layer
@@ -103,16 +191,12 @@ module Moxml
           # Element output always ends with the close tag (the stray
           # trailing newline on a non-ASCII last text child was fixed
           # engine side in 1.9.42).
-          if indent.zero? && encoding.nil?
-            node.to_xml(**(native_expand ? ELEMENT_EXPAND_KWARGS : ELEMENT_DEFAULT_KWARGS))
-          else
-            kwargs = { indent: indent, no_decl: true, encoding: encoding }
-            kwargs[:expand_empty] = true if native_expand
-            if INDENT_UNIT_SUPPORTED && options[:indent_text].is_a?(String)
-              kwargs[:indent_text] = options[:indent_text]
-            end
-            node.to_xml(**kwargs)
+          kwargs = { indent: indent, no_decl: true, encoding: encoding }
+          kwargs[:expand_empty] = true if native_expand
+          if INDENT_UNIT_SUPPORTED && options[:indent_text].is_a?(String)
+            kwargs[:indent_text] = options[:indent_text]
           end
+          safe_element_to_xml(node, kwargs)
         end
 
         # Expand-empty for the shapes the engine does not handle

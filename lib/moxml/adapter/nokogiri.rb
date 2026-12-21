@@ -15,7 +15,7 @@ module Moxml
 
       class << self
         def attachments
-          @attachments ||= Moxml::NativeAttachment.new
+          Moxml::NativeAttachment.for(:nokogiri)
         end
 
         def bare_set_qname_safe?

@@ -826,11 +826,18 @@ module Moxml
         adapter.same_node?(@native, other.native)
     end
 
-    TYPES.each do |node_type|
-      define_method "#{node_type}?" do
-        node_type_cached == node_type
-      end
-    end
+    def element?; node_type_cached == :element; end
+    def text?; node_type_cached == :text; end
+    def cdata?; node_type_cached == :cdata; end
+    def comment?; node_type_cached == :comment; end
+    def processing_instruction?; node_type_cached == :processing_instruction; end
+    def document?; node_type_cached == :document; end
+    def declaration?; node_type_cached == :declaration; end
+    def doctype?; node_type_cached == :doctype; end
+    def namespace?; node_type_cached == :namespace; end
+    def attribute?; node_type_cached == :attribute; end
+    def unknown?; node_type_cached == :unknown; end
+    def entity_reference?; node_type_cached == :entity_reference; end
 
     # The node's kind (the model's Kind face): :document, :element,
     # :text, :comment, :cdata, :processing_instruction, :doctype,
@@ -971,20 +978,36 @@ module Moxml
     # Instantiation shells per type — the contract constants
     # (Element, Text, ...) are modules since issue #230, so wrappers
     # mint through Wrappers::*.
+    NODE_TYPE_MAP = {
+      element: Wrappers::Element,
+      text: Wrappers::Text,
+      cdata: Wrappers::Cdata,
+      comment: Wrappers::Comment,
+      processing_instruction: Wrappers::ProcessingInstruction,
+      document: Wrappers::Document,
+      declaration: Wrappers::Declaration,
+      doctype: Wrappers::Doctype,
+      attribute: Wrappers::Attribute,
+      entity_reference: Wrappers::EntityReference,
+      namespace: Wrappers::Namespace,
+    }.freeze
+
+    CONTRACT_MODULES = {
+      element: Element,
+      text: Text,
+      cdata: Cdata,
+      comment: Comment,
+      processing_instruction: ProcessingInstruction,
+      document: Document,
+      declaration: Declaration,
+      doctype: Doctype,
+      attribute: Attribute,
+      entity_reference: EntityReference,
+      namespace: Namespace,
+    }.freeze
+
     def self.node_type_map
-      @node_type_map ||= {
-        element: Wrappers::Element,
-        text: Wrappers::Text,
-        cdata: Wrappers::Cdata,
-        comment: Wrappers::Comment,
-        processing_instruction: Wrappers::ProcessingInstruction,
-        document: Wrappers::Document,
-        declaration: Wrappers::Declaration,
-        doctype: Wrappers::Doctype,
-        attribute: Wrappers::Attribute,
-        entity_reference: Wrappers::EntityReference,
-        namespace: Wrappers::Namespace,
-      }.freeze
+      NODE_TYPE_MAP
     end
 
     # The contract module for a type — what an in-place extended
@@ -994,19 +1017,7 @@ module Moxml
     end
 
     def self.contract_modules
-      @contract_modules ||= {
-        element: Element,
-        text: Text,
-        cdata: Cdata,
-        comment: Comment,
-        processing_instruction: ProcessingInstruction,
-        document: Document,
-        declaration: Declaration,
-        doctype: Doctype,
-        attribute: Attribute,
-        entity_reference: EntityReference,
-        namespace: Namespace,
-      }.freeze
+      CONTRACT_MODULES
     end
 
     def self.wrap(node, context)

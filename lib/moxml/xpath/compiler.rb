@@ -20,12 +20,18 @@ module Moxml
     #
     # @private
     class Compiler
-      # Shared context for compiled Procs
-      CONTEXT = Context.new
-      private_constant :CONTEXT
+      # Shared context for compiled Procs (per Ractor: a Binding is
+      # not shareable).
+      def self.context
+        if RactorLocal.available?
+          RactorLocal.fetch(:__moxml_xpath_compiler_context__) { Context.new }
+        else
+          @context ||= Context.new
+        end
+      end
 
       # Expression cache
-      CACHE = Cache.new
+      CACHE = Cache.shared(:xpath_compiler)
 
       # Wildcard for node names/namespace prefixes
       STAR = "*"
@@ -116,7 +122,7 @@ module Moxml
         generator = Ruby::Generator.new
         source = generator.process(proc_ast)
 
-        CONTEXT.evaluate(source)
+        self.class.context.evaluate(source)
       end
 
       # Process a single XPath AST node

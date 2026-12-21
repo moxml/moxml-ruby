@@ -23,7 +23,7 @@ module Moxml
           '"' => "&quot;",
           "&" => "&amp;",
         },
-      }.freeze
+      }.transform_values(&:freeze).freeze
       MODES = MAPPINGS.keys.freeze
 
       def initialize(text, mode = nil)

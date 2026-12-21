@@ -46,13 +46,21 @@ module Moxml
     }.freeze
 
     class << self
-      # One-time deprecation notice per adapter per process (#491).
+      # One-time deprecation notice per adapter per Ractor (#491).
       def warn_deprecated!(name)
         guidance = DEPRECATED_ADAPTERS[name.to_sym]
         return unless guidance
-        return if (@deprecation_warned ||= {})[name.to_sym]
 
-        @deprecation_warned[name.to_sym] = true
+        warned = if RactorLocal.available? && !RactorLocal.main?
+                   RactorLocal.fetch(:__moxml_adapter_deprecation_warned__) do
+                     {}
+                   end
+                 else
+                   @deprecation_warned ||= {}
+                 end
+        return if warned[name.to_sym]
+
+        warned[name.to_sym] = true
         warn "moxml: the :#{name} adapter is deprecated and will be " \
              "removed; #{guidance}"
       end

@@ -4,6 +4,17 @@ module Moxml
   class NativeAttachment
     autoload :Native, "moxml/native_attachment/native"
 
+    REGISTRY_KEY = :__moxml_attachment_registries__
+
+    def self.for(key)
+      registry = if RactorLocal.available?
+                   RactorLocal.fetch(REGISTRY_KEY) { {} }
+                 else
+                   @fallback_registry ||= {}
+                 end
+      registry[key] ||= new
+    end
+
     def self.default_backend
       const_get(:Native).new
     end

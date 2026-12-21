@@ -49,6 +49,8 @@ module Moxml
     # marker gsub's full-buffer copy entirely.
     NON_STANDARD_ENTITY_RE = /&(?!amp;|lt;|gt;|quot;|apos;)(#{NAME_PATTERN});/
 
+    C_ENTITY_PROBE_KEY = :__moxml_entity_c_entity_probe__
+
     # True when a NON-standard named entity exists somewhere (the
     # gsub would then be needed). The leptris binding's C probe
     # (leptris-ruby#124) answers in one pass at memcmp speed; it is
@@ -64,18 +66,28 @@ module Moxml
     end
 
     def c_entity_probe
-      if @c_entity_probe.nil?
-        @c_entity_probe =
-          if defined?(::Leptris::XML::FFI) &&
-              ::Leptris::XML::FFI.respond_to?(:leptris_str_has_nonstandard_entity)
-            ::Leptris::XML::FFI.method(:leptris_str_has_nonstandard_entity)
-          else
-            false
-          end
+      if RactorLocal.available?
+        cached = RactorLocal.get(C_ENTITY_PROBE_KEY)
+        return cached[:probe] if cached
+
+        probe = resolve_c_entity_probe
+        RactorLocal.store(C_ENTITY_PROBE_KEY, { probe: probe })
+        probe
+      else
+        if @c_entity_probe.nil?
+          @c_entity_probe = resolve_c_entity_probe || false
+        end
+        @c_entity_probe || nil
       end
-      @c_entity_probe || nil
     end
-    module_function :nonstandard_entity?, :c_entity_probe
+
+    def resolve_c_entity_probe
+      if defined?(::Leptris::XML::FFI) &&
+          ::Leptris::XML::FFI.respond_to?(:leptris_str_has_nonstandard_entity)
+        ::Leptris::XML::FFI.method(:leptris_str_has_nonstandard_entity)
+      end
+    end
+    module_function :nonstandard_entity?, :c_entity_probe, :resolve_c_entity_probe
 
     NAMED_DECODE_MAP = {
       "amp" => "&", "lt" => "<", "gt" => ">",

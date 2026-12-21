@@ -48,11 +48,22 @@ module Moxml
     # to the regex.
     VALID_ELEMENT_NAMES = {}.compare_by_identity
 
+    def valid_element_names_cache
+      if RactorLocal.available?
+        RactorLocal.fetch(:__moxml_valid_element_names__) do
+          {}.compare_by_identity
+        end
+      else
+        VALID_ELEMENT_NAMES
+      end
+    end
+
     def validate_element_name(name)
-      return if name.is_a?(String) && VALID_ELEMENT_NAMES.key?(name)
+      cache = valid_element_names_cache
+      return if name.is_a?(String) && cache.key?(name)
 
       if name.is_a?(String) && name.match?(/^[a-zA-Z_][\w\-.:]*$/)
-        VALID_ELEMENT_NAMES[name] = true if VALID_ELEMENT_NAMES.size < 1024
+        cache[name] = true if cache.size < 1024
         return
       end
 
