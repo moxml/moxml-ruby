@@ -19,10 +19,12 @@ module Moxml
     # leptris_element_get_document and 'Memory allocation failed' on
     # the adoption walk. The gate reads as a version ALLOWLIST of
     # WeakMap semantics we have validated, not a floor.
+    RUBY_VERSION_SEGMENTS = RUBY_VERSION.split(".").map(&:to_i).freeze
     WEAK_WRAPPERS = !defined?(ObjectSpace::WeakMap).nil? &&
       !(RUBY_ENGINE == "ruby" &&
-        (Gem::Version.new(RUBY_VERSION) < Gem::Version.new("3.4") ||
-         Gem::Version.new(RUBY_VERSION) >= Gem::Version.new("4.0")))
+        ((RUBY_VERSION_SEGMENTS <=> [3, 4]).negative? ||
+         (RUBY_VERSION_SEGMENTS <=> [4, 0]).positive? ||
+         RUBY_VERSION_SEGMENTS == [4, 0]))
     attr_reader :config
 
     def initialize(adapter = nil, parent: nil)

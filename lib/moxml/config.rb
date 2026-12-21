@@ -29,15 +29,57 @@ module Moxml
 
     ENTITY_LOAD_MODES = %i[required optional disabled custom].freeze
 
+    DEFAULT_CONFIG_KEY = :__moxml_config_default__
+    LEPTRIS_PREFERRED_KEY = :__moxml_leptris_preferred_available__
+    DEFAULT_ADAPTER_OVERRIDE_KEY = :__moxml_default_adapter_override__
+
     class << self
-      attr_writer :default_adapter
+      def default_adapter=(name)
+        name = name&.to_sym
+        if RactorLocal.available? && !RactorLocal.main?
+          RactorLocal.store(DEFAULT_ADAPTER_OVERRIDE_KEY, { value: name })
+        else
+          @default_adapter = name
+        end
+      end
 
       def default
-        @default ||= new(default_adapter, true, "UTF-8")
+        if RactorLocal.available?
+          RactorLocal.fetch(DEFAULT_CONFIG_KEY) do
+            build_default_config
+          end
+        else
+          @default ||= build_default_config
+        end
+      end
+
+      def build_default_config
+        snapshot = ractor_snapshot
+        if snapshot && RactorLocal.available? && !RactorLocal.main?
+          return from_ractor_snapshot(snapshot)
+        end
+
+        config = new(default_adapter, true, "UTF-8")
+        if !RactorLocal.available? || RactorLocal.main?
+          config.mark_default_source!
+        end
+        config
+      end
+
+      def ractor_snapshot
+        @ractor_snapshot
+      end
+
+      def store_ractor_snapshot!(snapshot)
+        @ractor_snapshot = snapshot
+      end
+
+      def from_ractor_snapshot(snapshot)
+        allocate.tap { |config| config.apply_ractor_snapshot!(snapshot) }
       end
 
       def default_adapter
-        @default_adapter || runtime_default_adapter
+        stored_default_adapter || runtime_default_adapter
       end
 
       # The stored default (nil = resolve from the runtime probe), as
@@ -45,6 +87,9 @@ module Moxml
       # choice. Moxml.with_config restores the stored value so a block
       # that sets the default does not pin it past its own scope.
       def stored_default_adapter
+        override = RactorLocal.get(DEFAULT_ADAPTER_OVERRIDE_KEY)
+        return override[:value] if override
+
         @default_adapter
       end
 
@@ -75,41 +120,67 @@ module Moxml
       # Call after repointing default_adapter= at runtime; tests
       # exercising selection from cold use it too (#523).
       def reset_adapter_selection!
-        @leptris_preferred_available = nil
-        @default_adapter = nil
-        @default = nil
+        if RactorLocal.available?
+          RactorLocal.store(DEFAULT_CONFIG_KEY, nil)
+          RactorLocal.store(LEPTRIS_PREFERRED_KEY, nil)
+          if RactorLocal.main?
+            @leptris_preferred_available = nil
+            @default_adapter = nil
+            @default = nil
+            @ractor_snapshot = nil
+          else
+            RactorLocal.store(DEFAULT_ADAPTER_OVERRIDE_KEY, { value: nil })
+          end
+        else
+          @leptris_preferred_available = nil
+          @default_adapter = nil
+          @default = nil
+        end
       end
 
       # True when the leptris gem is installed AND meets the adapter's
       # binding floor (issue #149) AND answers a one-shot native
-      # capability probe (moxml#523). Memoized: the probe runs once.
+      # capability probe (moxml#523). Memoized per Ractor: the probe
+      # runs once per Ractor.
       # Below the floor, or when the engine's native build fails at
       # runtime (Ruby 4.0's ABI: every plan build answers status=-5,
       # leptris#1966 — the poison-process analog of the yeptris gate,
       # lutaml-model#978), the default falls back to Nokogiri rather
       # than driving a lane that breaks on first serialize.
       def leptris_preferred_available?
-        return @leptris_preferred_available unless @leptris_preferred_available.nil?
+        if RactorLocal.available?
+          memo = RactorLocal.get(LEPTRIS_PREFERRED_KEY)
+          return memo unless memo.nil?
 
-        @leptris_preferred_available =
-          begin
-            require "leptris"
-            Moxml::Adapter.load(:leptris)
-            if Gem::Version.new(::Leptris::VERSION) >=
-                Gem::Version.new(Moxml::Adapter::Leptris::MINIMUM_BINDING_VERSION)
-              leptris_native_probe
-            else
-              false
-            end
-          rescue LoadError
-            # Not installed: a normal deployment shape, silent.
-            false
-          rescue StandardError
-            # Installed but unusable — adapter load failure (NameError,
-            # AdapterError; #384) or the native probe answering with a
-            # failure status (Ruby 4.0 plan builds, leptris#1966): loud.
-            :broken
-          end
+          result = compute_leptris_preferred_available
+          RactorLocal.store(LEPTRIS_PREFERRED_KEY, result)
+          result
+        else
+          return @leptris_preferred_available unless @leptris_preferred_available.nil?
+
+          @leptris_preferred_available = compute_leptris_preferred_available
+        end
+      end
+
+      def compute_leptris_preferred_available
+        require "leptris"
+        Moxml::Adapter.load(:leptris)
+        if VersionCompare.at_least?(
+          ::Leptris::VERSION,
+          Moxml::Adapter::Leptris::MINIMUM_BINDING_VERSION,
+        )
+          leptris_native_probe
+        else
+          false
+        end
+      rescue LoadError
+        # Not installed: a normal deployment shape, silent.
+        false
+      rescue StandardError
+        # Installed but unusable — adapter load failure (NameError,
+        # AdapterError; #384) or the native probe answering with a
+        # failure status (Ruby 4.0 plan builds, leptris#1966): loud.
+        :broken
       end
 
       # One-shot native capability probe (moxml#523): parse + serialize
@@ -118,8 +189,8 @@ module Moxml
       # poisons the whole lane under broken-ABI rubies (leptris#1966).
       # The Config carries every knob explicitly so nothing here
       # consults Config.default, which would re-enter selection
-      # (probe → default → probe). Runs once per process; the caller
-      # memoizes the outcome.
+      # (probe → default → probe). The caller memoizes the outcome
+      # per Ractor.
       def leptris_native_probe
         config = new(PREFERRED_ADAPTER, true, "UTF-8")
         Moxml::Context.new(config)
@@ -155,20 +226,46 @@ module Moxml
     OX_VALID_SKIPS = %i[skip_none skip_white skip_off].freeze
     OX_VALID_MODES = %i[generic hash object].freeze
 
-    attr_reader :adapter_name, :default_line_ending
-    attr_accessor :strict_parsing,
-                  :builder_strict,
-                  :default_encoding,
-                  :default_indent,
-                  :restore_entities,
-                  :preload_entity_sets,
-                  :entity_load_mode,
-                  :entity_provider,
-                  :namespace_validation_mode,
-                  :entity_restoration_mode,
-                  :entity_mode,
-                  :ox_skip,
-                  :ox_mode
+    attr_reader :adapter_name, :default_line_ending, :strict_parsing,
+                :builder_strict, :default_encoding, :default_indent,
+                :restore_entities, :preload_entity_sets, :entity_load_mode,
+                :entity_provider, :namespace_validation_mode,
+                :entity_restoration_mode, :entity_mode, :ox_skip, :ox_mode
+
+    def strict_parsing=(value)
+      @strict_parsing = value
+      sync_ractor_snapshot!
+    end
+
+    def builder_strict=(value)
+      @builder_strict = value
+      sync_ractor_snapshot!
+    end
+
+    def default_encoding=(value)
+      @default_encoding = value
+      sync_ractor_snapshot!
+    end
+
+    def default_indent=(value)
+      @default_indent = value
+      sync_ractor_snapshot!
+    end
+
+    def restore_entities=(value)
+      @restore_entities = value
+      sync_ractor_snapshot!
+    end
+
+    def preload_entity_sets=(value)
+      @preload_entity_sets = value
+      sync_ractor_snapshot!
+    end
+
+    def entity_provider=(value)
+      @entity_provider = value
+      sync_ractor_snapshot!
+    end
 
     def ox_skip=(value)
       unless OX_VALID_SKIPS.include?(value)
@@ -177,6 +274,7 @@ module Moxml
       end
 
       @ox_skip = value
+      sync_ractor_snapshot!
     end
 
     def ox_mode=(value)
@@ -186,6 +284,7 @@ module Moxml
       end
 
       @ox_mode = value
+      sync_ractor_snapshot!
     end
 
     def default_line_ending=(value)
@@ -196,6 +295,7 @@ module Moxml
       end
 
       @default_line_ending = value
+      sync_ractor_snapshot!
     end
 
     def initialize(adapter_name = nil, strict_parsing = nil,
@@ -238,6 +338,7 @@ module Moxml
       end
 
       @adapter_name = name
+      sync_ractor_snapshot!
       # Load lazily (the #adapter reader): assignment must not require
       # the adapter's gem. Moxml.new(:rexml) on a nokogiri-less machine
       # crashed here because Config#initialize consults Config.default,
@@ -263,6 +364,7 @@ module Moxml
       end
 
       @entity_load_mode = mode
+      sync_ractor_snapshot!
     end
 
     def namespace_validation_mode=(mode)
@@ -273,6 +375,7 @@ module Moxml
       end
 
       @namespace_validation_mode = mode
+      sync_ractor_snapshot!
     end
 
     def entity_mode=(mode)
@@ -283,6 +386,7 @@ module Moxml
       end
 
       @entity_mode = mode
+      sync_ractor_snapshot!
     end
 
     def entity_restoration_mode=(mode)
@@ -293,6 +397,7 @@ module Moxml
       end
 
       @entity_restoration_mode = mode
+      sync_ractor_snapshot!
     end
 
     # Backward compatibility: convert old boolean to new symbol
@@ -302,10 +407,84 @@ module Moxml
                           when false then :disabled
                           else value
                           end
+      sync_ractor_snapshot!
     end
 
     def load_external_entities
       @entity_load_mode == :required
     end
+
+    # Internal: mark this Config as the main Ractor's default so its
+    # changes are snapshotted for new Ractors, and seed a per-Ractor
+    # Config from that snapshot.
+    def mark_default_source!
+      @ractor_default_source = true
+      sync_ractor_snapshot!
+    end
+
+    def apply_ractor_snapshot!(snapshot)
+      @adapter = nil
+      @adapter_name = snapshot[:adapter_name]
+      @strict_parsing = snapshot[:strict_parsing]
+      @ox_skip = snapshot[:ox_skip]
+      @ox_mode = snapshot[:ox_mode]
+      @default_encoding = snapshot[:default_encoding]
+      @default_indent = snapshot[:default_indent]
+      @default_line_ending = snapshot[:default_line_ending]
+      @restore_entities = snapshot[:restore_entities]
+      @preload_entity_sets = snapshot[:preload_entity_sets].dup
+      @entity_load_mode = snapshot[:entity_load_mode]
+      @entity_provider = snapshot[:entity_provider]
+      @namespace_validation_mode = snapshot[:namespace_validation_mode]
+      @entity_restoration_mode = snapshot[:entity_restoration_mode]
+      @builder_strict = snapshot[:builder_strict]
+      @entity_mode = snapshot[:entity_mode]
+      self
+    end
+
+    def sync_ractor_snapshot!
+      return unless @ractor_default_source
+
+      self.class.store_ractor_snapshot!(ractor_snapshot_values)
+    end
+    private :sync_ractor_snapshot!
+
+    def ractor_snapshot_values
+      provider = @entity_provider
+      unless defined?(::Ractor) && ::Ractor.respond_to?(:shareable?) &&
+          ::Ractor.shareable?(provider)
+        provider = nil
+      end
+
+      values = {
+        adapter_name: @adapter_name,
+        strict_parsing: @strict_parsing,
+        default_encoding: freeze_ractor_value(@default_encoding),
+        default_indent: @default_indent,
+        default_line_ending: @default_line_ending,
+        restore_entities: @restore_entities,
+        preload_entity_sets: Array(@preload_entity_sets)
+          .map { |v| freeze_ractor_value(v) }.freeze,
+        entity_load_mode: @entity_load_mode,
+        entity_provider: provider,
+        namespace_validation_mode: @namespace_validation_mode,
+        entity_restoration_mode: @entity_restoration_mode,
+        entity_mode: @entity_mode,
+        ox_skip: @ox_skip,
+        ox_mode: @ox_mode,
+        builder_strict: @builder_strict,
+      }.freeze
+      if defined?(::Ractor) && ::Ractor.respond_to?(:make_shareable)
+        ::Ractor.make_shareable(values)
+      else
+        values
+      end
+    end
+    private :ractor_snapshot_values
+
+    def freeze_ractor_value(value)
+      value.is_a?(String) ? value.dup.freeze : value
+    end
+    private :freeze_ractor_value
   end
 end

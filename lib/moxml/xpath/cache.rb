@@ -8,6 +8,55 @@ module Moxml
     class Cache
       DEFAULT_SIZE = 1000
 
+      # Returns a shareable cache reference whose storage is per
+      # Ractor. Constants holding a plain Cache cannot be read from
+      # non-main Ractors.
+      def self.shared(key, max_size = DEFAULT_SIZE)
+        return new(max_size) unless RactorLocal.available?
+
+        proxy = Shared.new(:"__moxml_cache_#{key}", max_size)
+        ::Ractor.make_shareable(proxy)
+      end
+
+      # Per-Ractor storage behind a shared cache constant.
+      class Shared
+        def initialize(key, max_size)
+          @key = key
+          @max_size = max_size
+          freeze
+        end
+
+        def get_or_set(key, &block)
+          cache.get_or_set(key, &block)
+        end
+
+        def set(key, value)
+          cache.set(key, value)
+        end
+
+        def get(key)
+          cache.get(key)
+        end
+
+        def clear
+          cache.clear
+        end
+
+        def size
+          cache.size
+        end
+
+        def key?(key)
+          cache.key?(key)
+        end
+
+        private
+
+        def cache
+          RactorLocal.fetch(@key) { Cache.new(@max_size) }
+        end
+      end
+
       # @param [Integer] max_size Maximum number of entries to cache
       def initialize(max_size = DEFAULT_SIZE)
         @max_size = max_size

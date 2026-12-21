@@ -228,8 +228,9 @@ module Moxml
         end
       end
 
-      if Gem::Version.new(::Leptris::VERSION.to_s) <
-          Gem::Version.new(MINIMUM_BINDING_VERSION)
+      unless Moxml::VersionCompare.at_least?(
+        ::Leptris::VERSION.to_s, MINIMUM_BINDING_VERSION
+      )
         raise Moxml::AdapterError.new(
           "the leptris binding is #{::Leptris::VERSION}; moxml requires " \
           ">= #{MINIMUM_BINDING_VERSION} (the tested floor — older " \
@@ -382,19 +383,19 @@ module Moxml
         NATIVE_READ_LAYER && NN.method_defined?(:add_child_native)
 
       if NATIVE_READ_LAYER
-        NN_ATTRIBUTE = NN.instance_method(:attribute)
-        NN_NAME = NN.instance_method(:name)
-        NN_PARENT = NN.instance_method(:parent)
-        NN_NEXT_SIBLING = NN.instance_method(:next_sibling)
-        NN_CONTENT = NN.instance_method(:content)
-        NN_CHILDREN = NN.instance_method(:children)
+        NN_ATTRIBUTE = RactorLocal::MethodProxy.for(NN, :attribute)
+        NN_NAME = RactorLocal::MethodProxy.for(NN, :name)
+        NN_PARENT = RactorLocal::MethodProxy.for(NN, :parent)
+        NN_NEXT_SIBLING = RactorLocal::MethodProxy.for(NN, :next_sibling)
+        NN_CONTENT = RactorLocal::MethodProxy.for(NN, :content)
+        NN_CHILDREN = RactorLocal::MethodProxy.for(NN, :children)
         # The C element filter — captured because ElementBehavior's
         # element_children alias shadows the face on Identity natives
         # (a plain dispatch would recurse into the wrapper method).
-        NN_ELEMENT_CHILDREN = NN.instance_method(:element_children)
-        NN_NODE_TYPE = NN.instance_method(:node_type)
-        NN_DOCUMENT = NN.instance_method(:document)
-        NN_ADD_CHILD = NN.instance_method(:add_child)
+        NN_ELEMENT_CHILDREN = RactorLocal::MethodProxy.for(NN, :element_children)
+        NN_NODE_TYPE = RactorLocal::MethodProxy.for(NN, :node_type)
+        NN_DOCUMENT = RactorLocal::MethodProxy.for(NN, :document)
+        NN_ADD_CHILD = RactorLocal::MethodProxy.for(NN, :add_child)
       end
 
       # 1.9.181 (lockstep): Node#source_position — {line, col_start,
@@ -543,6 +544,8 @@ module Moxml
       # identity loss is the same trade the 65,536 context valve
       # made before the weak registry replaced it.
       BINDING_OF_CAP = 8_192
+      BINDING_OF_KEY = :__moxml_leptris_binding_of__
+      NATIVE_DOC_ROOTS_KEY = :__moxml_leptris_native_doc_roots__
 
       class << self
         # The engine capability report (#493): one structured face
@@ -571,7 +574,17 @@ module Moxml
         # append per the engine's contract; the binding re-encodes
         # nothing, the model names them).
         def capabilities
-          @capabilities ||= {
+          if RactorLocal.available?
+            RactorLocal.fetch(:__moxml_leptris_capabilities__) do
+              build_capabilities
+            end
+          else
+            @capabilities ||= build_capabilities
+          end
+        end
+
+        def build_capabilities
+          {
             binding_version: ::Leptris::VERSION,
             engine_version:
               (::Leptris::XML::FFI.leptris_version if
@@ -614,10 +627,16 @@ module Moxml
         end
 
         def engine_descriptor
-          @engine_descriptor ||=
-            if defined?(::Leptris::XML.capabilities)
-              ::Leptris::XML.capabilities
+          if RactorLocal.available?
+            RactorLocal.fetch(:__moxml_leptris_engine_descriptor__) do
+              ::Leptris::XML.capabilities if defined?(::Leptris::XML.capabilities)
             end
+          else
+            @engine_descriptor ||=
+              if defined?(::Leptris::XML.capabilities)
+                ::Leptris::XML.capabilities
+              end
+          end
         end
 
         # WeakMap has no #clear — 0.5.100's valve crashed every parse
@@ -834,7 +853,7 @@ module Moxml
           # process (lutaml-model#1352), so the memo is used only where
           # the registry is weak.
           if Context::WEAK_WRAPPERS
-            bridged = @binding_of[node]
+            bridged = binding_registry[node]
             return bridged if bridged
           end
 
@@ -842,10 +861,30 @@ module Moxml
           ptr = ::FFI::Pointer.new(node.address)
           bridged = ::Leptris::XML::Node.wrap(ptr, doc)
           if Context::WEAK_WRAPPERS
-            @binding_of = fresh_node_registry if @binding_of.size >= BINDING_OF_CAP
-            @binding_of[node] = bridged unless bridged.nil?
+            registry = binding_registry
+            if registry.size >= BINDING_OF_CAP
+              reset_binding_registry!
+              registry = binding_registry
+            end
+            registry[node] = bridged unless bridged.nil?
           end
           bridged
+        end
+
+        def binding_registry
+          if RactorLocal.available?
+            RactorLocal.fetch(BINDING_OF_KEY) { fresh_node_registry }
+          else
+            @binding_of
+          end
+        end
+
+        def reset_binding_registry!
+          if RactorLocal.available?
+            RactorLocal.store(BINDING_OF_KEY, fresh_node_registry)
+          else
+            @binding_of = fresh_node_registry
+          end
         end
       end
 
@@ -984,7 +1023,7 @@ module Moxml
             # dispatch reaches at method-cache cost — beats
             # UnboundMethod#bind_call (~86ns) on every bare read.
             ELEMENT_CONTRACT_READ =
-              ::Moxml::ElementBehavior.instance_method(:[])
+              RactorLocal::MethodProxy.for(::Moxml::ElementBehavior, :[])
 
             # Bindings >= 1.9.194.1 (the floor) carry unshadowed
 
@@ -1292,8 +1331,28 @@ module Moxml
           def record_native_doc(root_native, doc)
             return if NATIVE_MUTATIONS_COHERENT
 
-            @native_doc_roots = fresh_node_registry if @native_doc_roots.size >= NATIVE_DOC_ROOTS_CAP
-            @native_doc_roots[root_native] = doc
+            registry = native_doc_roots_registry
+            if registry.size >= NATIVE_DOC_ROOTS_CAP
+              reset_native_doc_roots_registry!
+              registry = native_doc_roots_registry
+            end
+            registry[root_native] = doc
+          end
+
+          def native_doc_roots_registry
+            if RactorLocal.available?
+              RactorLocal.fetch(NATIVE_DOC_ROOTS_KEY) { fresh_node_registry }
+            else
+              @native_doc_roots
+            end
+          end
+
+          def reset_native_doc_roots_registry!
+            if RactorLocal.available?
+              RactorLocal.store(NATIVE_DOC_ROOTS_KEY, fresh_node_registry)
+            else
+              @native_doc_roots = fresh_node_registry
+            end
           end
 
           # Protocol-level node equality: one engine can hand out
@@ -1345,7 +1404,7 @@ module Moxml
 
             current = node
             current = current.parent while current&.parent
-            @native_doc_roots[current]
+            native_doc_roots_registry[current]
           end
         end
       end
@@ -1433,21 +1492,29 @@ module Moxml
       end
 
       def self.native_c14n_byte_safe?
+        if RactorLocal.available?
+          return RactorLocal.fetch(:__moxml_leptris_c14n_byte_safe__) do
+            probe_native_c14n_byte_safe
+          end
+        end
+
         return @native_c14n_byte_safe unless @native_c14n_byte_safe.nil?
 
-        @native_c14n_byte_safe = begin
-          probe_xml = %(<?xml version="1.0"?><doc xmlns:p="urn:p" xmlns="urn:d" b="2" a="1"><e p:x="v" z="w">t &amp; u</e><!-- c --></doc>)
-          native_doc = ::Leptris::XML::Document.parse(probe_xml)
-          native = native_doc.root.canonicalize(
-            ::Leptris::XML::FFI::C14N_1_0, nil,
-            mode: ::Leptris::XML::FFI::C14N_MODE_CANONICAL
-          )
-          wrapper = Moxml::Wrappers::Document.new(native_doc, Moxml::Context.new(:leptris))
-          reference = Moxml::C14n::Inclusive10.new.canonicalize(wrapper.root)
-          native == reference
-        rescue StandardError
-          false
-        end
+        @native_c14n_byte_safe = probe_native_c14n_byte_safe
+      end
+
+      def self.probe_native_c14n_byte_safe
+        probe_xml = %(<?xml version="1.0"?><doc xmlns:p="urn:p" xmlns="urn:d" b="2" a="1"><e p:x="v" z="w">t &amp; u</e><!-- c --></doc>)
+        native_doc = ::Leptris::XML::Document.parse(probe_xml)
+        native = native_doc.root.canonicalize(
+          ::Leptris::XML::FFI::C14N_1_0, nil,
+          mode: ::Leptris::XML::FFI::C14N_MODE_CANONICAL
+        )
+        wrapper = Moxml::Wrappers::Document.new(native_doc, Moxml::Context.new(:leptris))
+        reference = Moxml::C14n::Inclusive10.new.canonicalize(wrapper.root)
+        native == reference
+      rescue StandardError
+        false
       end
 
       # Bumped whenever a document's :entity_markers flag is written
@@ -1455,13 +1522,25 @@ module Moxml
       # entity_bearing? memos invalidate.
       # attr_reader beats the ||= memo on every guarded read (the
       # entity guard consults this per bare read / text read).
-      class << self
-        attr_reader :serialize_generation
-      end
+      SERIALIZE_GENERATION_KEY = :__moxml_leptris_serialize_generation__
       @serialize_generation = 0
 
+      class << self
+        def serialize_generation
+          if RactorLocal.available?
+            RactorLocal.get(SERIALIZE_GENERATION_KEY) || 0
+          else
+            @serialize_generation
+          end
+        end
+      end
+
       def self.bump_serialize_generation
-        @serialize_generation += 1
+        if RactorLocal.available?
+          RactorLocal.store(SERIALIZE_GENERATION_KEY, serialize_generation + 1)
+        else
+          @serialize_generation += 1
+        end
       end
 
       # leptris-ruby#103: prefixed attribute tests inside predicates
@@ -1634,7 +1713,7 @@ module Moxml
 
       class << self
         def attachments
-          @attachments ||= Moxml::NativeAttachment.new
+          Moxml::NativeAttachment.for(:leptris)
         end
 
         # --- engine XPath index guard ---------------------------------
@@ -1685,19 +1764,27 @@ module Moxml
         # to see the inserted element. True on fixed builds, so the
         # guard auto-retires without a moxml release.
         def native_xpath_index_fixed?
+          if RactorLocal.available?
+            return RactorLocal.fetch(:__moxml_leptris_xpath_index_fixed__) do
+              probe_native_xpath_index_fixed
+            end
+          end
+
           return @native_xpath_index_fixed unless @native_xpath_index_fixed.nil?
 
-          @native_xpath_index_fixed = begin
-            native_doc = ::Leptris::XML::Document.parse("<r><a/><b/></r>")
-            root = native_doc.root
-            root.xpath("child::*")
-            b = root.children.to_a[1]
-            b.add_previous_sibling(native_doc.create_element("c"))
-            names = root.xpath("child::*").to_a.map { |n| n.name.to_s }
-            names == %w[a c b]
-          rescue StandardError
-            false
-          end
+          @native_xpath_index_fixed = probe_native_xpath_index_fixed
+        end
+
+        def probe_native_xpath_index_fixed
+          native_doc = ::Leptris::XML::Document.parse("<r><a/><b/></r>")
+          root = native_doc.root
+          root.xpath("child::*")
+          b = root.children.to_a[1]
+          b.add_previous_sibling(native_doc.create_element("c"))
+          names = root.xpath("child::*").to_a.map { |n| n.name.to_s }
+          names == %w[a c b]
+        rescue StandardError
+          false
         end
 
         # 1.9.381.0: the children_read face served a version-stamped
@@ -1713,28 +1800,35 @@ module Moxml
         # restore the fast path automatically. Bindings without the
         # memo faces have nothing to go stale.
         def children_read_splice_safe?
+          if RactorLocal.available?
+            return RactorLocal.fetch(:__moxml_leptris_children_read_splice_safe__) do
+              probe_children_read_splice_safe
+            end
+          end
+
           return @children_read_splice_safe unless @children_read_splice_safe.nil?
 
-          @children_read_splice_safe =
-            if !NN.method_defined?(:children_read) ||
-                !::Leptris::XML::Document.method_defined?(:native_node)
-              true
-            else
-              begin
-                native_doc = ::Leptris::XML::Document.parse("<r><a/>\n<b/></r>")
-                root = native_doc.native_node
-                root.children_read.to_a # prime the version-stamped memo
-                a = root.children.to_a.first
-                bridged = ::Leptris::XML::Node.wrap(
-                  ::FFI::Pointer.new(a.address), native_doc
-                )
-                bridged.add_next_sibling(native_doc.create_element("x"))
-                names = root.children_read.to_a.map { |n| n.name.to_s }
-                names[0] == "a" && names[1] == "x"
-              rescue StandardError
-                false
-              end
-            end
+          @children_read_splice_safe = probe_children_read_splice_safe
+        end
+
+        def probe_children_read_splice_safe
+          if !NN.method_defined?(:children_read) ||
+              !::Leptris::XML::Document.method_defined?(:native_node)
+            return true
+          end
+
+          native_doc = ::Leptris::XML::Document.parse("<r><a/>\n<b/></r>")
+          root = native_doc.native_node
+          root.children_read.to_a # prime the version-stamped memo
+          a = root.children.to_a.first
+          bridged = ::Leptris::XML::Node.wrap(
+            ::FFI::Pointer.new(a.address), native_doc
+          )
+          bridged.add_next_sibling(native_doc.create_element("x"))
+          names = root.children_read.to_a.map { |n| n.name.to_s }
+          names[0] == "a" && names[1] == "x"
+        rescue StandardError
+          false
         end
 
         def xpath_index_document(node)
@@ -2040,9 +2134,13 @@ module Moxml
         # paired, raw text escaped, no declaration. The indent knobs
         # thread the #354 machinery.
         def serialize_xhtml(node, options = {})
-          node.to_xml(no_decl: true, **options.slice(:indent,
-                                                     :indent_text, :encoding)
-                                                     .compact)
+          kwargs = { no_decl: true }
+          kwargs.merge!(options.slice(:indent, :indent_text, :encoding).compact)
+          if node.is_a?(::Leptris::XML::Document)
+            safe_document_to_xml(node, kwargs)
+          else
+            safe_element_to_xml(node, kwargs)
+          end
         end
 
         def parse_html_fragment(html, context_tag = :body, _context = nil)
@@ -2279,6 +2377,8 @@ module Moxml
         # stay shadowed. Memoized lazily: the Native module can be
         # defined after this file evaluates.
         def hot_kind_classes
+          return nil if RactorLocal.available? && !RactorLocal.main?
+
           @hot_kind_classes ||=
             if NATIVE_READ_LAYER &&
                 defined?(::Leptris::XML::Native) &&
@@ -3474,18 +3574,23 @@ module Moxml
         LOCAL_NAME_INTERN_MAX = 4096
 
         def local_name_intern
-          @local_name_intern ||= {}
+          if RactorLocal.available?
+            RactorLocal.fetch(:__moxml_leptris_local_name_intern__) { {} }
+          else
+            @local_name_intern ||= {}
+          end
         end
 
         def local_name(name)
           return name unless name.include?(":")
 
-          cached = local_name_intern[name]
+          intern = local_name_intern
+          cached = intern[name]
           return cached if cached
 
           local = name.split(":", 2)[1].freeze
-          if local_name_intern.size < LOCAL_NAME_INTERN_MAX
-            local_name_intern[name] = local
+          if intern.size < LOCAL_NAME_INTERN_MAX
+            intern[name] = local
           end
           local
         end
@@ -4536,14 +4641,14 @@ module Moxml
         # and expressions whose results are attribute nodes (native
         # returns those without name accessors). Both engines resolve
         # expression prefixes against document-declared namespaces.
-        NATIVE_XPATH_CACHE = XPath::Cache.new(100)
+        NATIVE_XPATH_CACHE = XPath::Cache.shared(:leptris_native_xpath, 100)
         # The gate decision is expression-intrinsic; re-walking the
         # cached AST three times per xpath call cost ~23% of repeated
         # selective queries, so the boolean caches beside it.
-        NATIVE_GATE_CACHE = XPath::Cache.new(100)
+        NATIVE_GATE_CACHE = XPath::Cache.shared(:leptris_native_gate, 100)
         # Root-context queries alone take the parent-axis guard; the
         # AST walk is per-expression, so the verdict caches too.
-        PARENT_AXIS_CACHE = XPath::Cache.new(100)
+        PARENT_AXIS_CACHE = XPath::Cache.shared(:leptris_parent_axis, 100)
 
         def xpath(node, expression, namespaces = {}, context: nil)
           namespaces = normalize_xpath_namespaces(namespaces)
@@ -4767,8 +4872,8 @@ module Moxml
         PARENT_AXIS_NATIVE = true
         NON_PARENT_REVERSE_AXES = %w[ancestor ancestor-or-self
                                      preceding preceding-sibling].freeze
-        REVERSE_AXIS_CACHE = XPath::Cache.new(200)
-        NON_PARENT_REVERSE_CACHE = XPath::Cache.new(200)
+        REVERSE_AXIS_CACHE = XPath::Cache.shared(:leptris_reverse_axis, 200)
+        NON_PARENT_REVERSE_CACHE = XPath::Cache.shared(:leptris_non_parent_reverse, 200)
 
         def expression_uses_parent_axis?(expression)
           ast = XPath::Parser.parse_with_cache(expression)
@@ -4874,17 +4979,25 @@ module Moxml
         # whose reserved-prefix branch matches default-namespace
         # elements.
         def xmlns_native?
+          if RactorLocal.available?
+            return RactorLocal.fetch(:__moxml_leptris_xmlns_native__) do
+              probe_xmlns_native
+            end
+          end
+
           return @xmlns_native unless @xmlns_native.nil?
 
-          @xmlns_native = begin
-            probe = parse('<r xmlns="urn:p"><a>1</a></r>', {}, nil)
-            raw = to_binding(probe.root.native)
-            res = raw.xpath("./xmlns:a", { "xmlns" => "urn:p" })
-            list = res.respond_to?(:to_a) ? res.to_a : [res].compact
-            list.size == 1 && list.first.text.to_s == "1"
-          rescue StandardError
-            false
-          end
+          @xmlns_native = probe_xmlns_native
+        end
+
+        def probe_xmlns_native
+          probe = parse('<r xmlns="urn:p"><a>1</a></r>', {}, nil)
+          raw = to_binding(probe.root.native)
+          res = raw.xpath("./xmlns:a", { "xmlns" => "urn:p" })
+          list = res.respond_to?(:to_a) ? res.to_a : [res].compact
+          list.size == 1 && list.first.text.to_s == "1"
+        rescue StandardError
+          false
         end
 
         def uses_xmlns_prefix?(ast)

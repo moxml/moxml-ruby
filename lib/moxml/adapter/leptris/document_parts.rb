@@ -269,7 +269,7 @@ module Moxml
           if INDENT_UNIT_SUPPORTED && options[:indent_text].is_a?(String)
             kwargs[:indent_text] = options[:indent_text]
           end
-          output = doc.to_xml(**kwargs)
+          output = safe_document_to_xml(doc, kwargs)
           return nil if output.nil? || output.empty?
 
           if include_decl && !output.start_with?(default_declaration_xml(doc, options))

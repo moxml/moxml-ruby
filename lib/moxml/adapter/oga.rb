@@ -17,7 +17,7 @@ module Moxml
 
       class << self
         def attachments
-          @attachments ||= Moxml::NativeAttachment.new
+          Moxml::NativeAttachment.for(:oga)
         end
 
         def set_root(doc, element)

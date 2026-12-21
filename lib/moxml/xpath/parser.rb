@@ -27,7 +27,7 @@ module Moxml
     #   ast = Parser.parse_with_cache("//book[@id='123']")
     class Parser
       # Parse cache for compiled expressions
-      CACHE = Cache.new(100)
+      CACHE = Cache.shared(:xpath_parser, 100)
 
       # Parse an XPath expression
       #

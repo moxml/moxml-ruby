@@ -84,6 +84,8 @@ module Moxml
 
   autoload :VERSION, "moxml/version"
   autoload :Config, "moxml/config"
+  autoload :RactorLocal, "moxml/ractor_local"
+  autoload :VersionCompare, "moxml/version_compare"
   autoload :Context, "moxml/context"
   autoload :Node, "moxml/node"
   autoload :Wrappers, "moxml/wrappers"
