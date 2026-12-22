@@ -369,6 +369,18 @@ RSpec.describe "Nokogiri-compatible node sugar" do
     end
   end
 
+  describe "NodeSet sibling insertion" do
+    it "add_next_sibling inserts a NodeSet in order after self" do
+      doc = Moxml.parse("<r><u><a/><b/></u><z/></r>")
+      u = doc.at("//u")
+
+      moved = u.add_next_sibling(u.children)
+
+      expect(moved.map(&:name)).to eq(%w[a b])
+      expect(doc.root.element_children.map(&:name)).to eq(%w[u a b z])
+    end
+  end
+
   describe "default_namespace= idempotence" do
     it "does not duplicate an identical in-scope default namespace" do
       doc = Moxml.parse(%(<r xmlns="urn:x"><math xmlns="urn:m"/></r>))

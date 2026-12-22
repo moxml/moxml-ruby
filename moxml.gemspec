@@ -29,6 +29,7 @@ Gem::Specification.new do |spec|
   # lazy require of an undeclared gem raises LoadError even when the
   # gem is installed system-wide (moxml#669).
   spec.add_dependency "rexml"
+  spec.add_dependency "yeptris"
 
   # Specify which files should be added to the gem when it is released.
   # The `git ls-files -z` loads the files in the

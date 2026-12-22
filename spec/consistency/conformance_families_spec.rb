@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require "json"
+require "yeptris"
 require "tmpdir"
 require "spec_helper"
 
@@ -38,7 +38,7 @@ RSpec.describe "conformance families: c14n and xsd_structural (schema 5)" do
     it "is exported by the dataset with the committed rows" do
       path = File.expand_path("../../conformance/moxml-conformance.json",
                               __dir__)
-      family = JSON.parse(File.read(path)).dig("cases", "c14n") || []
+      family = Yeptris::JSON.load(File.read(path)).dig("cases", "c14n") || []
       expect(family.map { |row| row["id"] })
         .to eq(Moxml::C14nCases::CONFORMANCE_CASES.map(&:first))
     end
@@ -63,7 +63,7 @@ RSpec.describe "conformance families: c14n and xsd_structural (schema 5)" do
     it "is exported by the dataset with the committed rows" do
       path = File.expand_path("../../conformance/moxml-conformance.json",
                               __dir__)
-      family = JSON.parse(File.read(path)).dig("cases", "xsd_structural") || []
+      family = Yeptris::JSON.load(File.read(path)).dig("cases", "xsd_structural") || []
       expect(family.map { |row| row["id"] })
         .to eq(Moxml::XsdStructuralCases::CONFORMANCE_CASES.map(&:first))
     end

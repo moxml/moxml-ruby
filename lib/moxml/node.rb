@@ -241,6 +241,16 @@ module Moxml
         end
         return NodeSet.new(nodes.map(&:native), context)
       end
+      if node.is_a?(NodeSet)
+        anchor = self
+        nodes = node.to_a.map { |n| adopt(n) }
+        nodes.each do |n|
+          attach_next_sibling_to(anchor, n)
+          anchor = n
+        end
+        return NodeSet.new(nodes.map(&:native), context)
+      end
+
       attach_next_sibling_to(self, node)
       self
     end
