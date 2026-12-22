@@ -131,7 +131,9 @@ module Moxml
                 end
           # The binding's FFI strings come back binary-tagged; the
           # engine encoded the bytes per this option, so tag them.
-          xml.force_encoding(options[:encoding]) if options[:encoding]
+          # Dup first: plain-text serialization may return the node's
+          # cached content string itself, which must not be retagged.
+          xml = xml.dup.force_encoding(options[:encoding]) if options[:encoding]
           xml
         end
 

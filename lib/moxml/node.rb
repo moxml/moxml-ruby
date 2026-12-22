@@ -398,6 +398,12 @@ module Moxml
       node
     end
 
+    # Nokogiri parity (#732): swap is replace returning the receiver.
+    def swap(node)
+      replace(node)
+      self
+    end
+
     # Nokogiri parity (#720): wrap the receiver in +markup+ (or a
     # Node) — the first parsed node takes the receiver's place and
     # adopts it as its last child. Returns the receiver.
@@ -455,7 +461,7 @@ module Moxml
       # Restore entity markers to named entity references; skipped
       # when the adapter knows the document carries no markers.
       result = adapter.restore_entities(result) if entity_bearing?
-      result
+      apply_serialization_encoding(result, serialize_options[:encoding])
     end
 
     # Nokogiri-compatible: string interpolation of a node serializes
@@ -660,6 +666,17 @@ module Moxml
 
     def attribute_nodes
       element? ? attributes : []
+    end
+
+    # Nokogiri-compatible (#732): the attribute node whose local name
+    # and namespace URI match, or nil. Non-elements answer nil.
+    def attribute_with_ns(name, namespace_uri)
+      return nil unless element?
+
+      name = name.to_s
+      attributes.find do |attribute|
+        attribute.name == name && attribute.namespace&.uri == namespace_uri
+      end
     end
 
     # Returns the namespace of this node
@@ -888,10 +905,12 @@ module Moxml
 
     def before(node)
       add_previous_sibling(node)
+      self
     end
 
     def after(node)
       add_next_sibling(node)
+      self
     end
 
     # All sibling nodes excluding self, in document order.
@@ -1059,6 +1078,38 @@ module Moxml
       return xml if line_ending == Config::LINE_ENDING_LF || !xml.include?("\n")
 
       xml.gsub(/\r?\n/, line_ending)
+    end
+
+    # Nokogiri parity (#733): to_xml(encoding:) returns a string in
+    # the requested encoding, with unrepresentable characters written
+    # as decimal numeric references. Engines that already transcode
+    # (Nokogiri/libxml2) only need their result tagged back to the
+    # target encoding; the others serialize UTF-8 and are transcoded
+    # here.
+    def apply_serialization_encoding(xml, encoding)
+      return xml if encoding.nil?
+
+      target = encoding.is_a?(Encoding) ? encoding : Encoding.find(encoding.to_s)
+      return xml if target == Encoding::UTF_8
+
+      if adapter.serialization_applies_encoding?
+        tagged = xml.dup.force_encoding(target)
+        return tagged if tagged.valid_encoding?
+      end
+      source = serialization_utf8_source(xml)
+      source.encode(target, fallback: ->(char) { "&##{char.ord};" })
+    end
+
+    def serialization_utf8_source(xml)
+      if xml.encoding == Encoding::UTF_8 && xml.valid_encoding?
+        return xml
+      end
+
+      utf8 = xml.dup.force_encoding(Encoding::UTF_8)
+      return utf8 if utf8.valid_encoding?
+      return xml.encode(Encoding::UTF_8) if xml.valid_encoding?
+
+      utf8
     end
   end
 

@@ -4,8 +4,9 @@ module Moxml
   class Builder
     RESERVED_METHOD_PATTERN = /\A(to_|as_json|marshal_|inspect|freeze|dup|clone)/
 
-    attr_reader :document
-    alias_method :doc, :document
+    def doc
+      @document
+    end
 
     def initialize(context, strict: nil, fragment: false)
       # A Document wrapper builds INTO it (#582 bug 3): the context
@@ -54,6 +55,7 @@ module Moxml
       @strict = strict.nil? ? @context.config.builder_strict : strict
       @arity = nil
       @caller_context = nil
+      @building = false
     end
 
     def strict?
@@ -72,18 +74,33 @@ module Moxml
     # for every nested block; an argument-less block is evaluated
     # against the builder, which also delegates unknown methods to the
     # caller's context.
-    def build(&block)
+    def build(*args, **kwargs, &block)
+      return create_dsl_element("build", args, kwargs, block) if @building
+
       if block
         @arity = block.arity
-        if @arity <= 0
-          @caller_context = block.binding.receiver
-          instance_eval(&block)
-        else
-          @caller_context = nil
-          yield(self)
+        @building = true
+        begin
+          if @arity <= 0
+            @caller_context = block.binding.receiver
+            instance_eval(&block)
+          else
+            @caller_context = nil
+            yield(self)
+          end
+        ensure
+          @building = false
         end
       end
       flush_face
+      @document
+    end
+
+    # Nokogiri parity (#734): #doc stays the document accessor while
+    # building; inside a build block #document is a tag.
+    def document(*args, **kwargs, &block)
+      return create_dsl_element("document", args, kwargs, block) if @building
+
       @document
     end
 
@@ -168,7 +185,15 @@ module Moxml
       @face_deferred << [operation, args, @face_stack.dup]
     end
 
-    def declaration(version: "1.0", encoding: "UTF-8", standalone: nil)
+    def declaration(*args, **kwargs, &block)
+      if block || !args.empty? ||
+          (kwargs.keys - %i[version encoding standalone]).any?
+        return create_dsl_element("declaration", args, kwargs, block)
+      end
+
+      version = kwargs.fetch(:version, "1.0")
+      encoding = kwargs.fetch(:encoding, "UTF-8")
+      standalone = kwargs.fetch(:standalone, nil)
       args = [version, encoding, standalone]
       return face_defer(:declaration, args) if @face && @face_stack.any?
 
@@ -178,16 +203,16 @@ module Moxml
       )
     end
 
-    # When called with a String name: creates element via instance_eval (DSL block context).
-    # When called with a Hash (e.g., element(name: "foo")): creates <element> tag
-    # via yield — handles collision where "element" is both a builder method
-    # and a valid XML tag name (XSD/RelaxNG).
+    # When called with a String name: creates an element with that tag.
+    # With a Hash or no arguments: creates the <element> tag itself
+    # (Nokogiri's builder has no element method).
     def element(name_or_attrs = nil, attributes = {}, &block)
       if name_or_attrs.is_a?(Hash)
         return create_element_node("element", name_or_attrs, block: block)
       end
-
-      raise ArgumentError, "element requires a tag name" if name_or_attrs.nil?
+      if name_or_attrs.nil?
+        return create_element_node("element", attributes, block: block)
+      end
 
       create_element_node(name_or_attrs, attributes, block: block)
     end
@@ -239,7 +264,12 @@ module Moxml
       @current.add_child(@document.create_comment(content))
     end
 
-    def entity_reference(name)
+    def entity_reference(*args, **kwargs, &block)
+      if block || !kwargs.empty? || args.length != 1
+        return create_dsl_element("entity_reference", args, kwargs, block)
+      end
+
+      name = args.first
       # In-position through the marker face: the reference lands as
       # marker text exactly where the DSL puts it, and the flush
       # arms the document's entity-marker restoration.
@@ -253,7 +283,13 @@ module Moxml
       @current.add_child(@document.create_entity_reference(name))
     end
 
-    def processing_instruction(target, content)
+    def processing_instruction(*args, **kwargs, &block)
+      if block || !kwargs.empty? || args.length != 2
+        return create_dsl_element("processing_instruction", args, kwargs,
+                                  block)
+      end
+
+      target, content = args
       if @face
         if @face_stack.empty?
           flush_face
@@ -267,7 +303,12 @@ module Moxml
       )
     end
 
-    def namespace(prefix, uri)
+    def namespace(*args, **kwargs, &block)
+      if block || !kwargs.empty? || args.length != 2
+        return create_dsl_element("namespace", args, kwargs, block)
+      end
+
+      prefix, uri = args
       return face_defer(:namespace, [prefix, uri]) if @face && @face_stack.any?
 
       flush_face
@@ -275,8 +316,10 @@ module Moxml
       @namespaces[prefix] = uri
     end
 
-    # Convenience method for DOCTYPE
-    def doctype(name, external_id = nil, system_id = nil)
+    # Nokogiri parity (#734): the builder has no #doctype method, so
+    # xml.doctype creates the <doctype> element. DOCTYPE declarations
+    # use this explicitly named helper.
+    def doctype_declaration(name, external_id = nil, system_id = nil)
       args = [name, external_id, system_id]
       return face_defer(:doctype, args) if @face && @face_stack.any?
 
@@ -434,6 +477,16 @@ module Moxml
     def run_builder_block(block)
       @arity ||= block.arity
       @arity <= 0 ? instance_eval(&block) : block.call(self)
+    end
+
+    # A helper-named call with Nokogiri's tag call shape creates the
+    # element of that name (#734).
+    def create_dsl_element(tag_name, args, kwargs, block)
+      normalized = kwargs.empty? ? args : args + [kwargs]
+      attrs, text_content = normalize_tag_args(normalized)
+      create_element_node(tag_name, attrs,
+                          text_content: text_content,
+                          block: block)
     end
 
     def face_escape(value)

@@ -20,6 +20,13 @@ module Moxml
           nil
         end
 
+        # Whether serialize(encoding:) already transcodes the output
+        # bytes itself; Node#to_xml transcodes centrally for engines
+        # that only record the requested encoding.
+        def serialization_applies_encoding?
+          false
+        end
+
         # Engine-native namespace strip (#717): the stripped node when
         # the engine stripped its namespaces itself (Nokogiri's
         # Document#remove_namespaces!), nil otherwise — the default

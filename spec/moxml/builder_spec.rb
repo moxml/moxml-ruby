@@ -54,11 +54,10 @@ RSpec.describe Moxml::Builder do
   end
 
   describe "#element with no arguments" do
-    it "raises ArgumentError" do
-      builder = described_class.new(context)
-      expect do
-        builder.build { element }
-      end.to raise_error(ArgumentError, "element requires a tag name")
+    it "creates an <element> tag like Nokogiri" do
+      doc = described_class.new(context).build { element }
+
+      expect(doc.root.name).to eq("element")
     end
   end
 
@@ -470,6 +469,75 @@ RSpec.describe Moxml::Builder do
 
       doc = delegating_class.new.run(Moxml.new(:leptris))
       expect(doc.root.element_children.map(&:name)).to eq(["child"])
+    end
+  end
+
+  describe "Nokogiri tag-name shadowing (#734)" do
+    it "creates a <doctype> element instead of a DOCTYPE declaration" do
+      builder = Moxml.fragment(:leptris)
+      builder.build do |xml|
+        xml.doctype { |n| n << "x" }
+      end
+
+      expect(builder.to_xml).to eq("<doctype>x</doctype>")
+    end
+
+    it "passes attributes and content to the <doctype> element" do
+      builder = Moxml.fragment(:leptris)
+      builder.build do |xml|
+        xml.doctype(abbreviation: "x") { |n| n << "y" }
+      end
+
+      expect(builder.to_xml).to eq('<doctype abbreviation="x">y</doctype>')
+    end
+
+    it "creates <doctype> inside a document builder" do
+      ctx = Moxml.new(:leptris)
+      doc = described_class.new(ctx).build do |xml|
+        xml.root do
+          xml.doctype(abbreviation: "x") { |n| n << "y" }
+        end
+      end
+
+      expect(doc.to_xml).to include('<doctype abbreviation="x">y</doctype>')
+    end
+
+    it "routes tag-shaped calls for the other helper names to elements" do
+      builder = Moxml.fragment(:leptris)
+      builder.build do |xml|
+        xml.root do
+          xml.element { |n| n << "e" }
+          xml.build { |n| n << "b" }
+          xml.document { |n| n << "d" }
+          xml.declaration { |n| n << "decl" }
+          xml.namespace(abbreviation: "x") { |n| n << "ns" }
+          xml.entity_reference { |n| n << "er" }
+          xml.processing_instruction { |n| n << "pi" }
+        end
+      end
+
+      expect(builder.to_xml).to eq(
+        "<root>" \
+        "<element>e</element>" \
+        "<build>b</build>" \
+        "<document>d</document>" \
+        "<declaration>decl</declaration>" \
+        '<namespace abbreviation="x">ns</namespace>' \
+        "<entity_reference>er</entity_reference>" \
+        "<processing_instruction>pi</processing_instruction>" \
+        "</root>",
+      )
+    end
+
+    it "keeps the renamed DOCTYPE declaration helper" do
+      ctx = Moxml.new(:leptris)
+      doc = described_class.new(ctx).build do
+        doctype_declaration("root", nil, "test.dtd")
+        element("root") { text "x" }
+      end
+
+      expect(doc.to_xml).to include('<!DOCTYPE root SYSTEM "test.dtd">')
+      expect(doc.root.name).to eq("root")
     end
   end
 
