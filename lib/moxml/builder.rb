@@ -82,7 +82,12 @@ module Moxml
         @building = true
         begin
           if @arity <= 0
-            @caller_context = block.binding.receiver
+            @caller_context = begin
+              block.binding.receiver
+            rescue ArgumentError
+              # A Symbol#to_proc (or other C-level Proc) has no binding.
+              nil
+            end
             instance_eval(&block)
           else
             @caller_context = nil
