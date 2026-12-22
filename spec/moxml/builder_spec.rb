@@ -395,6 +395,84 @@ RSpec.describe Moxml::Builder do
     end
   end
 
+  describe "Nokogiri sticky block arity (#729)" do
+    let(:converter_class) do
+      Class.new do
+        def helper(builder)
+          builder.tag("from-helper")
+        end
+
+        def run(context)
+          Moxml::Builder.new(context).build do |xml|
+            xml.ext do
+              helper(xml)
+            end
+          end
+        end
+
+        def run_fragment(adapter)
+          Moxml.fragment(adapter) do |xml|
+            xml.ext do
+              helper(xml)
+            end
+          end.to_xml
+        end
+      end
+    end
+
+    it "keeps the caller's self for a zero-arity inner block (face path)" do
+      doc = converter_class.new.run(Moxml.new(:leptris))
+
+      expect(doc.root.name).to eq("ext")
+      expect(doc.root.element_children.map(&:name)).to eq(["tag"])
+    end
+
+    it "keeps the caller's self for a zero-arity inner block (tree path)" do
+      expect(converter_class.new.run_fragment(:leptris))
+        .to eq("<ext><tag>from-helper</tag></ext>")
+    end
+
+    it "keeps the sticky arity through nested zero-arity blocks" do
+      nested_class = Class.new do
+        def helper(builder)
+          builder.tag("from-helper")
+        end
+
+        def run(context)
+          Moxml::Builder.new(context).build do |xml|
+            xml.root do
+              xml.mid do
+                helper(xml)
+              end
+            end
+          end
+        end
+      end
+
+      doc = nested_class.new.run(Moxml.new(:leptris))
+      expect(doc.root.element_children.map(&:name)).to eq(["mid"])
+      expect(doc.root.element_children.first.element_children.map(&:name))
+        .to eq(["tag"])
+    end
+
+    it "delegates unknown methods to the caller context for a zero-arity top-level block" do
+      delegating_class = Class.new do
+        def helper(builder)
+          builder.child("delegated")
+        end
+
+        def run(context)
+          Moxml::Builder.new(context).build do
+            root { helper(self) }
+          end
+        end
+      end
+
+      doc = delegating_class.new.run(Moxml.new(:leptris))
+      expect(doc.root.element_children.map(&:name)).to eq(["child"])
+    end
+  end
+
   describe "Builder#<<" do
     it "parses a String operand as markup (#712)" do
       builder = Moxml.fragment(:leptris)

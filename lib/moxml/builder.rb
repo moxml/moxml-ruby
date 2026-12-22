@@ -52,6 +52,8 @@ module Moxml
       # (Context#build(strict:)), else the context's
       # config.builder_strict.
       @strict = strict.nil? ? @context.config.builder_strict : strict
+      @arity = nil
+      @caller_context = nil
     end
 
     def strict?
@@ -62,17 +64,22 @@ module Moxml
     # create_element_node stays private.
     def create_tag(tag_name, attrs = {}, text_content: nil, block: nil)
       create_element_node(tag_name, attrs, text_content: text_content,
-                                           block: block, eval_block: false)
+                                           block: block)
     end
 
-    # Nokogiri Builder parity (#710): a build block that takes the
-    # builder argument keeps the caller's self; an argument-less block
-    # is evaluated against the builder.
+    # Nokogiri Builder parity (#710, #729): a build block that takes the
+    # builder argument keeps the caller's self, and its arity is sticky
+    # for every nested block; an argument-less block is evaluated
+    # against the builder, which also delegates unknown methods to the
+    # caller's context.
     def build(&block)
       if block
-        if block.arity.zero?
+        @arity = block.arity
+        if @arity <= 0
+          @caller_context = block.binding.receiver
           instance_eval(&block)
         else
+          @caller_context = nil
           yield(self)
         end
       end
@@ -177,14 +184,12 @@ module Moxml
     # and a valid XML tag name (XSD/RelaxNG).
     def element(name_or_attrs = nil, attributes = {}, &block)
       if name_or_attrs.is_a?(Hash)
-        return create_element_node("element", name_or_attrs, block: block,
-                                                             eval_block: false)
+        return create_element_node("element", name_or_attrs, block: block)
       end
 
       raise ArgumentError, "element requires a tag name" if name_or_attrs.nil?
 
-      create_element_node(name_or_attrs, attributes, block: block,
-                                                     eval_block: true)
+      create_element_node(name_or_attrs, attributes, block: block)
     end
 
     # Nokogiri Builder parity (#712): `<<` parses a String operand as
@@ -288,6 +293,9 @@ module Moxml
     # Supported call shapes: (), (String), (Hash), (String, Hash).
     def method_missing(method_name, *args, &block)
       return super if RESERVED_METHOD_PATTERN.match?(method_name.to_s)
+      if @caller_context.respond_to?(method_name)
+        return @caller_context.public_send(method_name, *args, &block)
+      end
 
       if @strict
         raise NoMethodError,
@@ -303,7 +311,7 @@ module Moxml
       tag_name = method_name.to_s.chomp("_")
 
       create_element_node(tag_name, attrs, text_content: text_content,
-                                           block: block, eval_block: false)
+                                           block: block)
     end
 
     # Nokogiri's create_element argument normalization (#718): Hash
@@ -354,10 +362,9 @@ module Moxml
     # fall outside the face's name shape and ride the raw hatch with
     # manual escaping. Returns no wrapper: nothing exists until the
     # flush.
-    def face_element(tag_name, attrs, text_content, block, eval_block)
+    def face_element(tag_name, attrs, text_content, block)
       unless FACE_NAME.match?(tag_name)
-        return face_raw_element(tag_name, attrs, text_content, block,
-                                eval_block)
+        return face_raw_element(tag_name, attrs, text_content, block)
       end
 
       face_attrs = {}
@@ -378,7 +385,7 @@ module Moxml
         if block || text_content
           @face_markup << open << ">"
           face_text(text_content) if text_content
-          run_builder_block(block, eval_block) if block
+          run_builder_block(block) if block
           @face_markup << "</#{tag_name}>" if @face
         else
           @face_markup << open << "></#{tag_name}>"
@@ -386,7 +393,7 @@ module Moxml
       end
     end
 
-    def face_raw_element(tag_name, attrs, text_content, block, eval_block)
+    def face_raw_element(tag_name, attrs, text_content, block)
       open = "<#{tag_name}"
       attrs.each do |key, value|
         k = key.to_s
@@ -399,7 +406,7 @@ module Moxml
         if block || text_content
           @face_markup << open << ">"
           face_text(text_content) if text_content
-          run_builder_block(block, eval_block) if block
+          run_builder_block(block) if block
           @face_markup << "</#{tag_name}>" if @face
         else
           @face_markup << open << "/>"
@@ -420,17 +427,13 @@ module Moxml
       @current = face_path_node(@face_stack) unless @face
     end
 
-    def run_builder_block(block, eval_block)
-      eval_block ? instance_eval(&block) : yield_scope(block)
-    end
-
-    # #598: a one-arg element block receives the Builder itself with
-    # its position on the new element - the face stack (face path)
-    # and the @current switch (tree path) already place writes there,
-    # so `n << val` appends and `n.child` nests, the nokogiri
-    # NodeBuilder contract the metanorma converters build through.
-    def yield_scope(block)
-      block.arity.zero? ? instance_eval(&block) : block.call(self)
+    # Nokogiri's sticky block arity: the top-level build block's arity
+    # decides instance_eval vs yield for every nested block (#729). A
+    # direct builder used without #build sets it from the first block,
+    # matching Nokogiri's Builder#insert.
+    def run_builder_block(block)
+      @arity ||= block.arity
+      @arity <= 0 ? instance_eval(&block) : block.call(self)
     end
 
     def face_escape(value)
@@ -500,12 +503,10 @@ module Moxml
     end
 
     # Single method for all element creation.
-    # eval_block: true  → instance_eval (build DSL context)
-    # eval_block: false → yield (preserves caller's self)
     def create_element_node(tag_name, attrs = {}, text_content: nil,
-block: nil, eval_block: true)
+block: nil)
       if @face
-        face_element(tag_name, attrs, text_content, block, eval_block)
+        face_element(tag_name, attrs, text_content, block)
         return nil
       end
 
@@ -530,7 +531,7 @@ block: nil, eval_block: true)
         previous = @current
         @current = el
         begin
-          eval_block ? instance_eval(&block) : yield_scope(block)
+          run_builder_block(block)
         ensure
           @current = previous
         end
