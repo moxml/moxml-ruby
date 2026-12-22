@@ -19,7 +19,11 @@ module Moxml
       end
 
       def self.from_node(moxml_node)
-        @source_map = {}
+        if RactorLocal.available?
+          RactorLocal.store(:__moxml_c14n_source_map__, {})
+        else
+          @source_map = {}
+        end
         return build_from_document(moxml_node) if moxml_node.is_a?(::Moxml::Document)
 
         root = Nodes::RootNode.new
@@ -35,7 +39,13 @@ module Moxml
       # match side climbs parents counting buildable siblings (the
       # same types build_node answers non-nil for).
       class << self
-        attr_reader :source_map
+        def source_map
+          if RactorLocal.available?
+            RactorLocal.fetch(:__moxml_c14n_source_map__) { {} }
+          else
+            @source_map ||= {}
+          end
+        end
       end
 
       BUILDABLE_TYPES = [::Moxml::Element, ::Moxml::Text, ::Moxml::Cdata,

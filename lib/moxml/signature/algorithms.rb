@@ -13,9 +13,25 @@ module Moxml
     module Algorithms
       CATEGORIES = %i[digest signature_method canonicalization transform].freeze
 
+      BUILTINS = {
+        digest: %i[SHA1 SHA224 SHA256 SHA384 SHA512].freeze,
+        signature_method: %i[RsaPkcs1Sha HmacSha EcdsaSha DsaSha].freeze,
+        canonicalization: %i[ExcC14n10 InclusiveC14n10 InclusiveC14n11].freeze,
+        transform: %i[Base64Transform EnvelopedSignatureTransform].freeze,
+      }.freeze
+
+      REGISTRY_KEY = :__moxml_signature_algorithm_registry__
+      BUILTINS_KEY = :__moxml_signature_algorithms_builtins__
+
       class << self
         def registry
-          @registry ||= CATEGORIES.to_h { |c| [c, {}] }
+          if RactorLocal.available?
+            RactorLocal.fetch(REGISTRY_KEY) do
+              CATEGORIES.to_h { |c| [c, {}] }
+            end
+          else
+            @registry ||= CATEGORIES.to_h { |c| [c, {}] }
+          end
         end
 
         def register(category, uri, klass)
@@ -25,13 +41,13 @@ module Moxml
         end
 
         def lookup(category, uri)
-          load_builtins! unless @builtins_loaded
+          load_builtins!
           registry[category][uri] ||
             raise(UnknownAlgorithm.new(category, uri))
         end
 
         def registered?(category, uri)
-          load_builtins! unless @builtins_loaded
+          load_builtins!
           registry[category].key?(uri)
         end
 
@@ -41,30 +57,38 @@ module Moxml
         end
 
         # Forces autoload of every built-in algorithm class so that
-        # self-registration runs. Pure autoload — no `require` calls.
+        # self-registration runs, and seeds the current Ractor's
+        # registry from the loaded classes. Pure autoload — no `require`
+        # calls.
         def load_builtins!
-          return if @builtins_loaded
+          return if builtins_loaded?
 
-          # Digests
-          SHA1
-          SHA224
-          SHA256
-          SHA384
-          SHA512
-          # Signature methods
-          RsaPkcs1Sha
-          HmacSha
-          EcdsaSha
-          DsaSha
-          # Canonicalization
-          ExcC14n10
-          InclusiveC14n10
-          InclusiveC14n11
-          # Transforms
-          Base64Transform
-          EnvelopedSignatureTransform
+          BUILTINS.each do |category, class_names|
+            class_names.each do |class_name|
+              klass = const_get(class_name)
+              klass.identifier_uris.each do |uri|
+                register(category, uri, klass)
+              end
+            end
+          end
 
-          @builtins_loaded = true
+          mark_builtins_loaded!
+        end
+
+        def builtins_loaded?
+          if RactorLocal.available?
+            RactorLocal.get(BUILTINS_KEY) == true
+          else
+            @builtins_loaded == true
+          end
+        end
+
+        def mark_builtins_loaded!
+          if RactorLocal.available?
+            RactorLocal.store(BUILTINS_KEY, true)
+          else
+            @builtins_loaded = true
+          end
         end
 
         private

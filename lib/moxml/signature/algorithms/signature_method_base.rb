@@ -17,7 +17,12 @@ module Moxml
           def identifier(uri, digest_uri: nil)
             @identifier_uri = uri
             @digest_uri = digest_uri
+            @identifier_uris = ((@identifier_uris || []) + [uri]).freeze
             Algorithms.register(:signature_method, uri, self)
+          end
+
+          def identifier_uris
+            @identifier_uris || (@identifier_uri ? [@identifier_uri].freeze : [].freeze)
           end
         end
 

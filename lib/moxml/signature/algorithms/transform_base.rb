@@ -15,7 +15,12 @@ module Moxml
 
           def identifier(uri)
             @identifier_uri = uri
+            @identifier_uris = ((@identifier_uris || []) + [uri]).freeze
             Algorithms.register(:transform, uri, self)
+          end
+
+          def identifier_uris
+            @identifier_uris || (@identifier_uri ? [@identifier_uri].freeze : [].freeze)
           end
 
           def input_type; :octets; end

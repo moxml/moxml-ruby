@@ -23,7 +23,12 @@ module Moxml
           def output_type; :octets; end
 
           def identifier(uri)
+            @identifier_uris = ((@identifier_uris || []) + [uri]).freeze
             Algorithms.register(:canonicalization, uri, self)
+          end
+
+          def identifier_uris
+            @identifier_uris || [].freeze
           end
 
           def for_uri(uri, **opts)

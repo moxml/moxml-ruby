@@ -322,6 +322,18 @@ RSpec.describe Moxml::Adapter::Leptris do
       expect(q_el.namespace&.uri).to eq("urn:x")
     end
 
+    it "invalidates a memoized namespace before clearing it (#738)" do
+      doc = ctx.parse(%(<s xmlns="urn:x"><p id="1"><q/></p></s>))
+      doc.xpath("//x:p", "x" => "urn:x")
+      p_el = doc.root.elements.first
+      q_el = p_el.elements.first
+
+      p_el.namespace = nil
+
+      expect(p_el.namespace).to be_nil
+      expect(q_el.namespace&.uri).to eq("urn:x")
+    end
+
     it "clears a root namespace without a duplicate xmlns (#738)" do
       doc = ctx.parse(%(<s xmlns="urn:x"><p><q/></p></s>))
       doc.root.namespace = nil
