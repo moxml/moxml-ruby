@@ -470,6 +470,12 @@ RSpec.describe Moxml::Builder do
       doc = delegating_class.new.run(Moxml.new(:leptris))
       expect(doc.root.element_children.map(&:name)).to eq(["child"])
     end
+
+    it "accepts a symbol-to-proc block, which has no binding" do
+      doc = Moxml.new(:leptris).build(&:wrapper)
+
+      expect(doc.root.name).to eq("wrapper")
+    end
   end
 
   describe "Nokogiri tag-name shadowing (#734)" do
