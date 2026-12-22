@@ -18,6 +18,10 @@ module Moxml
           Moxml::NativeAttachment.for(:nokogiri)
         end
 
+        def serialization_applies_encoding?
+          true
+        end
+
         def bare_set_qname_safe?
           true
         end

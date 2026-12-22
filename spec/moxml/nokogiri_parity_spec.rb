@@ -173,4 +173,98 @@ RSpec.describe "Nokogiri node parity batch" do
       expect(frag2.children.map(&:name)).to eq(["a"])
     end
   end
+
+  describe "Node#after / #before (#731)" do
+    it "inserts the markup and returns self" do
+      doc = context.parse("<r><a/></r>")
+      a = doc.at("//a")
+
+      expect(a.after("<b/>")).to equal(a)
+      expect(a.before("<c/>")).to equal(a)
+      expect(doc.root.element_children.map(&:name)).to eq(%w[c a b])
+    end
+
+    it "keeps add_next_sibling / add_previous_sibling returning a NodeSet" do
+      doc = context.parse("<r><a/></r>")
+      a = doc.at("//a")
+
+      expect(a.add_next_sibling("<b/>")).to be_a(Moxml::NodeSet)
+      expect(a.add_previous_sibling("<c/>")).to be_a(Moxml::NodeSet)
+    end
+  end
+
+  describe "Node#swap and #attribute_with_ns (#732)" do
+    it "swap replaces the node and returns self" do
+      doc = context.parse("<r><a/><b/></r>")
+      a = doc.at("//a")
+
+      expect(a.swap("<x/>")).to equal(a)
+      expect(doc.root.element_children.map(&:name)).to eq(%w[x b])
+      expect(a.parent).to be_nil
+    end
+
+    it "swap accepts a Node operand" do
+      doc = context.parse("<r><a/><b/></r>")
+      a = doc.at("//a")
+      replacement = doc.create_element("x")
+
+      expect(a.swap(replacement)).to equal(a)
+      expect(doc.root.element_children.map(&:name)).to eq(%w[x b])
+    end
+
+    it "finds attributes by local name and namespace URI" do
+      doc = context.parse(
+        '<r xml:lang="en" xmlns:x="urn:x" x:foo="bar" id="7"><a>t</a></r>',
+      )
+      root = doc.root
+
+      expect(root.attribute_with_ns("lang", "http://www.w3.org/XML/1998/namespace").value)
+        .to eq("en")
+      expect(root.attribute_with_ns("foo", "urn:x").value).to eq("bar")
+      expect(root.attribute_with_ns("id", nil).value).to eq("7")
+      expect(root.attribute_with_ns("lang", nil)).to be_nil
+      expect(root.attribute_with_ns("missing", "urn:x")).to be_nil
+      expect(doc.at("//a").children.first.attribute_with_ns("id", nil))
+        .to be_nil
+    end
+  end
+
+  describe "Node#to_xml encoding (#733)" do
+    it "emits decimal numeric references for US-ASCII" do
+      doc = context.parse("<r/>")
+
+      out = doc.create_text("é").to_xml(encoding: "US-ASCII")
+      expect(out).to eq("&#233;")
+      expect(out.encoding).to eq(Encoding::US_ASCII)
+    end
+
+    it "does not mutate text content on repeated encoded serialization" do
+      ctx = Moxml.new(:leptris)
+      text = ctx.parse("<r/>").create_text("é")
+
+      expect(text.to_xml(encoding: "US-ASCII")).to eq("&#233;")
+      expect(text.to_xml(encoding: "US-ASCII")).to eq("&#233;")
+    end
+
+    it "applies the requested encoding across adapters" do
+      Moxml::Adapter::AVAILABLE_ADAPTERS.each do |adapter_name|
+        doc = Moxml.new(adapter_name).parse('<r a="é">café 日本</r>')
+
+        ascii = doc.root.to_xml(encoding: "US-ASCII")
+        expect(ascii.encoding).to eq(Encoding::US_ASCII)
+        expect(ascii).to eq(
+          '<r a="&#233;">caf&#233; &#26085;&#26412;</r>',
+        ), adapter_name.to_s
+
+        latin1 = doc.root.to_xml(encoding: "ISO-8859-1")
+        expect(latin1.encoding).to eq(Encoding::ISO_8859_1)
+        expect(latin1.valid_encoding?).to be(true)
+        expect(latin1.bytes).to include(0xE9)
+        expect(latin1).to include("&#26085;&#26412;")
+
+        utf8 = doc.root.to_xml(encoding: "UTF-8")
+        expect(utf8).to include("café 日本")
+      end
+    end
+  end
 end
