@@ -302,14 +302,35 @@ RSpec.describe Moxml::Adapter::Leptris do
       end
     end
 
-    it "clears the namespace with nil — full contract (issue #164)" do
+    it "clears the namespace with nil — Nokogiri contract (issue #164, #738)" do
       doc = ctx.parse(%(<r xmlns="urn:clear"><c>t</c></r>))
       child = doc.root.children.first
       child.namespace = nil
       expect(child.namespace).to be_nil
-      expect(doc.to_xml).to include(%(<c xmlns="">t</c>))
-      reparsed = ctx.parse(doc.to_xml)
-      expect(reparsed.root.children.first.namespace).to be_nil
+      expect(doc.to_xml).to include("<c>t</c>")
+      expect(doc.to_xml).not_to include('xmlns=""')
+    end
+
+    it "keeps descendant namespaces when a nested element is cleared (#738)" do
+      doc = ctx.parse(%(<s xmlns="urn:x"><p><q/></p></s>))
+      p_el = doc.root.elements.first
+      q_el = p_el.elements.first
+
+      p_el.namespace = nil
+
+      expect(p_el.namespace).to be_nil
+      expect(q_el.namespace&.uri).to eq("urn:x")
+    end
+
+    it "clears a root namespace without a duplicate xmlns (#738)" do
+      doc = ctx.parse(%(<s xmlns="urn:x"><p><q/></p></s>))
+      doc.root.namespace = nil
+
+      expect(doc.root.namespace).to be_nil
+      expect(doc.root.declared_namespaces).to eq([[nil, "urn:x"]])
+      expect(doc.root.elements.first.namespace&.uri).to eq("urn:x")
+      expect(doc.to_xml.scan('xmlns="urn:x"').size).to eq(1)
+      expect(doc.to_xml).not_to include('xmlns=""')
     end
 
     it "does not raise clearing a namespace from a prefixed element (issue #164)" do
