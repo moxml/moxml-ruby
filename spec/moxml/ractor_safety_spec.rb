@@ -159,4 +159,347 @@ RSpec.describe "Ractor safety" do
       expect(out).to include("RACTOR_OK"), "subprocess output:\n#{out}"
     end
   end
+
+  describe "worker operations" do
+    it "handles node, XPath, CSS, encoding, and C14n work in a non-main Ractor" do
+      out = run_ractor_script(<<~'RUBY')
+        require "moxml"
+        warm = Moxml.parse(%q(<s xmlns="urn:x"><p><q/></p></s>))
+        warm.xpath("//x:p", "x" => "urn:x")
+        warm.css("p")
+        Moxml::C14n.canonicalize(warm)
+        Moxml.fragment(:leptris) { |xml| xml.warm }
+
+        r = Ractor.new do
+          checks = {}
+          doc = Moxml.parse(%q(<s xmlns="urn:x"><p id="1"><q/></p></s>))
+          checks[:xpath_local] = doc.xpath("//*[local-name()='p']").size == 1
+          checks[:xpath_namespaced] =
+            doc.xpath("//x:p", "x" => "urn:x").size == 1
+          checks[:at] = doc.at("//*[local-name()='q']")&.name == "q"
+          p_el = doc.root.elements.first
+          q_el = p_el.elements.first
+          p_el.namespace = nil
+          checks[:namespace_clear] =
+            p_el.namespace.nil? && q_el.namespace&.uri == "urn:x"
+          enc = Moxml.parse("<r>é</r>").root.to_xml(encoding: "US-ASCII")
+          checks[:encoding] =
+            enc == "<r>&#233;</r>" && enc.encoding == Encoding::US_ASCII
+          swap_doc = Moxml.parse("<r><a/><b/></r>")
+          a = swap_doc.at("//a")
+          swapped = a.swap("<x/>")
+          checks[:swap] = swapped.equal?(a) &&
+            swap_doc.root.elements.map(&:name) == %w[x b]
+          after_doc = Moxml.parse("<r><a/></r>")
+          an = after_doc.at("//a")
+          checks[:after] = an.after("<b/>").equal?(an) &&
+            after_doc.root.elements.map(&:name) == %w[a b]
+          mn = Moxml.parse(%q(<r xml:lang="en"/>))
+          checks[:attribute_with_ns] = mn.root.attribute_with_ns(
+            "lang", "http://www.w3.org/XML/1998/namespace"
+          )&.value == "en"
+          raw = Moxml.parse("<r><a>x</a></r>")
+          checks[:c14n] =
+            Moxml::C14n.canonicalize(raw) == "<r><a>x</a></r>"
+          checks[:c14n_exclusive] =
+            Moxml::C14n.canonicalize_exclusive(raw) == "<r><a>x</a></r>"
+          subset = Moxml::C14n.canonicalize_subset(
+            Moxml.parse("<r><a>x</a><b>y</b></r>"),
+            "//*[local-name()='a']",
+          )
+          checks[:c14n_subset] = subset.include?("<a>x</a>")
+          checks[:css] =
+            Moxml.parse(%q(<root><p class="x">t</p></root>)).css("p.x").size == 1
+          bad = checks.reject { |_, ok| ok }.keys
+          bad.empty? ? [:ok].freeze : [:bad, bad].freeze
+        rescue StandardError => e
+          [:error, e.class.name, e.message].freeze
+        end
+        value = r.respond_to?(:value) ? r.value : r.take
+        abort "bad worker result: #{value.inspect}" unless value == [:ok]
+        puts "RACTOR_OK"
+      RUBY
+      expect(out).to include("RACTOR_OK"), "subprocess output:\n#{out}"
+    end
+
+    it "builds via the Builder DSL in a non-main Ractor" do
+      out = run_ractor_script(<<~'RUBY')
+        require "moxml"
+        Moxml.fragment(:leptris) { |xml| xml.warm { |n| n << "x" } }
+        Moxml.new(:leptris).build(&:warm)
+
+        r = Ractor.new do
+          checks = {}
+          builder = Moxml.fragment(:leptris)
+          builder.build do |xml|
+            xml.root do
+              xml.doctype(abbreviation: "x") { |n| n << "y" }
+              xml.item { |n| n << "t" }
+            end
+          end
+          frag = builder.to_xml
+          checks[:doctype_tag] =
+            frag.include?(%q(<doctype abbreviation="x">y</doctype>)) &&
+            frag.include?("<item>t</item>")
+          klass = Class.new do
+            def helper(builder) = builder.tag("from-helper")
+            def run(ctx)
+              Moxml::Builder.new(ctx).build do |xml|
+                xml.ext { helper(xml) }
+              end
+            end
+          end
+          doc = klass.new.run(Moxml.new(:leptris))
+          checks[:sticky_arity] =
+            doc.root.element_children.map(&:name) == ["tag"]
+          sym_doc = Moxml.new(:leptris).build(&:wrapper)
+          checks[:symbol_proc] = sym_doc.root.name == "wrapper"
+          ns_doc = Moxml.new(:leptris).build do |xml|
+            xml.root(xmlns: "urn:d") { xml.child("v") }
+          end
+          checks[:namespaces] = ns_doc.root.namespace_uri == "urn:d"
+          bad = checks.reject { |_, ok| ok }.keys
+          bad.empty? ? [:ok].freeze : [:bad, bad].freeze
+        rescue StandardError => e
+          [:error, e.class.name, e.message].freeze
+        end
+        value = r.respond_to?(:value) ? r.value : r.take
+        abort "bad builder result: #{value.inspect}" unless value == [:ok]
+        puts "RACTOR_OK"
+      RUBY
+      expect(out).to include("RACTOR_OK"), "subprocess output:\n#{out}"
+    end
+
+    it "runs HTML, SAX, Reader, and Plan work in a worker" do
+      out = run_ractor_script(<<~'RUBY')
+        require "moxml"
+        def warm_streaming_apis
+          warm = Moxml.new(:leptris)
+          warm.parse_html_fragment("<p>x</p>").to_html
+          warm.parse_html("<!DOCTYPE html><html><body><p>x</p></body></html>").to_html
+          warm.sax_parse("<r><a>t</a></r>", Moxml::SAX::ElementHandler.new)
+          reader = Moxml::Reader.new("<catalog><book/></catalog>", :leptris)
+          reader.read
+          plan = Moxml::Plan.new { on("record") { |attrs, _t, kids| [attrs, kids] } }
+          plan.parse("<r><record><field>v</field></record></r>", warm)
+        end
+        warm_streaming_apis
+
+        r = Ractor.new do
+          checks = {}
+          ctx = Moxml.new(:leptris)
+          checks[:html_fragment] =
+            ctx.parse_html_fragment("<p>a</p>tail").to_html == "<p>a</p>tail"
+          html = ctx.parse_html("<!DOCTYPE html><html><body><br><p>x</p></body></html>")
+          checks[:html] = html.to_html.include?("<br>")
+          handler = Class.new(Moxml::SAX::Handler) do
+            attr_reader :seen
+            def initialize
+              @seen = []
+            end
+            def on_start_element(name, _attrs, _namespaces)
+              @seen << name
+            end
+          end.new
+          ctx.sax_parse("<r><a>t</a></r>", handler)
+          checks[:sax] = handler.seen == %w[r a]
+          reader = Moxml::Reader.new("<catalog><book/></catalog>", :leptris)
+          visits = []
+          while reader.read
+            visits << [reader.node_type, reader.name]
+          end
+          checks[:reader] = visits.include?(
+            [Moxml::Reader::TYPE_ELEMENT, "book"],
+          )
+          plan = Moxml::Plan.new do
+            on("record") { |attrs, _text, kids| [attrs["id"], kids] }
+            on("field") { |_attrs, text, _| text }
+          end
+          rows = plan.parse(
+            %q(<catalog><record id="r1"><field>v</field></record></catalog>),
+            ctx,
+          )
+          checks[:plan] = rows == [["r1", ["v"]]]
+          bad = checks.reject { |_, ok| ok }.keys
+          bad.empty? ? [:ok].freeze : [:bad, bad].freeze
+        rescue StandardError => e
+          [:error, e.class.name, e.message].freeze
+        end
+        value = r.respond_to?(:value) ? r.value : r.take
+        abort "bad streaming API result: #{value.inspect}" unless value == [:ok]
+        puts "RACTOR_OK"
+      RUBY
+      expect(out).to include("RACTOR_OK"), "subprocess output:\n#{out}"
+    end
+
+    it "runs schema validation, XSLT, and REXML work in a worker" do
+      out = run_ractor_script(<<~'RUBY')
+        require "moxml"
+        warm = Moxml.new(:leptris)
+        if Moxml::XSD.supported?(warm)
+          warm.xsd(%q(<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"><xs:element name="note" type="xs:string"/></xs:schema>))
+        end
+        if Moxml::RelaxNG.supported?(warm)
+          warm.relaxng(%q(<element name="r" xmlns="http://relaxng.org/ns/structure/1.0"><attribute name="a"><text/></attribute></element>))
+        end
+        if Moxml::XSLT.supported?(warm)
+          warm.xslt(%q(<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0"><xsl:template match="/"><out><xsl:value-of select="count(//i)"/></out></xsl:template></xsl:stylesheet>))
+        end
+        Moxml.new(:rexml).parse("<r/>")
+
+        r = Ractor.new do
+          checks = {}
+          ctx = Moxml.new(:leptris)
+          if Moxml::XSD.supported?(ctx)
+            schema = ctx.xsd(%q(<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"><xs:element name="note" type="xs:string"/></xs:schema>))
+            checks[:xsd] = schema.valid?("<note>x</note>") &&
+              !schema.valid?("<wrong/>")
+          end
+          if Moxml::RelaxNG.supported?(ctx)
+            schema = ctx.relaxng(%q(<element name="r" xmlns="http://relaxng.org/ns/structure/1.0"><attribute name="a"><text/></attribute></element>))
+            checks[:relaxng] = schema.valid?(ctx.parse(%q(<r a="x"/>))) &&
+              !schema.valid?(ctx.parse("<r/>"))
+          end
+          if Moxml::XSLT.supported?(ctx)
+            sheet = ctx.xslt(%q(<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0"><xsl:template match="/"><out><xsl:value-of select="count(//i)"/></out></xsl:template></xsl:stylesheet>))
+            checks[:xslt] =
+              sheet.apply_to_string(ctx.parse("<r><i/><i/></r>")).include?(">2<")
+          end
+          checks[:rexml] = Moxml.new(:rexml).parse("<r/>").root.name == "r"
+          bad = checks.reject { |_, ok| ok }.keys
+          bad.empty? ? [:ok].freeze : [:bad, bad].freeze
+        rescue StandardError => e
+          [:error, e.class.name, e.message].freeze
+        end
+        value = r.respond_to?(:value) ? r.value : r.take
+        abort "bad schema/XSLT result: #{value.inspect}" unless value == [:ok]
+        puts "RACTOR_OK"
+      RUBY
+      expect(out).to include("RACTOR_OK"), "subprocess output:\n#{out}"
+    end
+
+    it "runs XML Signature round trips in a non-main Ractor" do
+      out = run_ractor_script(<<~'RUBY')
+        require "moxml"
+        require "moxml/signature"
+        require "openssl"
+        warm_ctx = Moxml.new(:leptris)
+        warm_doc = warm_ctx.parse("<doc><greeting>Hello</greeting></doc>")
+        warm_sig = Moxml::Signature.sign(
+          document: warm_doc, key: "s", context: warm_ctx,
+          signature_method: "http://www.w3.org/2001/04/xmldsig-more#hmac-sha256",
+          canonicalization_method: "http://www.w3.org/2001/10/xml-exc-c14n#",
+          digest_method: "http://www.w3.org/2001/04/xmlenc#sha256",
+          reference_uri: "",
+          transforms: ["http://www.w3.org/2000/09/xmldsig#enveloped-signature"],
+        )
+        Moxml::Signature::Serializer.new(context: warm_ctx).serialize(warm_sig)
+
+        r = Ractor.new do
+          checks = {}
+          sign_and_verify = lambda do |key, method_uri|
+            ctx = Moxml.new(:leptris)
+            doc = ctx.parse("<doc><greeting>Hello</greeting></doc>")
+            sig = Moxml::Signature.sign(
+              document: doc, key: key, context: ctx,
+              signature_method: method_uri,
+              canonicalization_method: "http://www.w3.org/2001/10/xml-exc-c14n#",
+              digest_method: "http://www.w3.org/2001/04/xmlenc#sha256",
+              reference_uri: "",
+              transforms: ["http://www.w3.org/2000/09/xmldsig#enveloped-signature"],
+            )
+            serialized = Moxml::Signature::Serializer.new(context: ctx).serialize(sig)
+            doc.root.add_child(serialized.root)
+            Moxml::Signature.verify(context: ctx, document: doc, key: key).valid?
+          end
+          checks[:hmac] = sign_and_verify.call(
+            "shared-secret",
+            "http://www.w3.org/2001/04/xmldsig-more#hmac-sha256",
+          )
+          rsa_key = OpenSSL::PKey::RSA.generate(2048)
+          checks[:rsa] = sign_and_verify.call(
+            rsa_key,
+            "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256",
+          )
+          bad = checks.reject { |_, ok| ok }.keys
+          bad.empty? ? [:ok].freeze : [:bad, bad].freeze
+        rescue StandardError => e
+          [:error, e.class.name, e.message].freeze
+        end
+        value = r.respond_to?(:value) ? r.value : r.take
+        abort "bad signature result: #{value.inspect}" unless value == [:ok]
+        puts "RACTOR_OK"
+      RUBY
+      expect(out).to include("RACTOR_OK"), "subprocess output:\n#{out}"
+    end
+
+    it "runs a cold worker across caches, Builder, and signature lookup" do
+      skip "requires per-Ractor require support (Ruby >= 3.4)" if
+        (RUBY_VERSION.split(".").map(&:to_i) <=> [3, 4]).negative?
+
+      out = run_ractor_script(<<~'RUBY')
+        require "moxml"
+        r = Ractor.new do
+          begin
+            doc = Moxml.parse(%q(<s xmlns="urn:x"><p><q/></p></s>))
+            q_el = doc.root.elements.first.elements.first
+            c14n = Moxml::C14n.canonicalize(doc)
+            digest = Moxml::Signature::Algorithms.lookup(
+              :digest, "http://www.w3.org/2001/04/xmlenc#sha256"
+            )
+            hmac = Moxml::Signature::Algorithms.lookup(
+              :signature_method,
+              "http://www.w3.org/2001/04/xmldsig-more#hmac-sha256",
+            )
+            builder = Moxml.fragment(:leptris)
+            builder.build { |xml| xml.r { xml.item("x") } }
+            ok = q_el.namespace&.uri == "urn:x" &&
+              c14n.include?("<q></q>") &&
+              digest.name.end_with?("SHA256") &&
+              hmac.name.end_with?("HmacSha") &&
+              builder.to_xml.include?("<item>x</item>")
+            ok ? [:ok].freeze : [:bad].freeze
+          rescue StandardError => e
+            [:error, e.class.name, e.message].freeze
+          end
+        end
+        value = r.respond_to?(:value) ? r.value : r.take
+        abort "bad cold worker result: #{value.inspect}" unless value == [:ok]
+        puts "RACTOR_OK"
+      RUBY
+      expect(out).to include("RACTOR_OK"), "subprocess output:\n#{out}"
+    end
+
+    it "keeps concurrent Ractors isolated across shared caches" do
+      out = run_ractor_script(<<~'RUBY')
+        require "moxml"
+        Moxml.parse("<warm/>")
+        Moxml::C14n.canonicalize(Moxml.parse("<warm/>"))
+        Moxml.fragment(:leptris).tap { |b| b.build { |xml| xml.warm } }
+
+        workers = 8.times.map do |i|
+          Ractor.new(i) do |index|
+            doc = Moxml.parse(%Q(<r><a id="#{index}">té#{index}</a><b/></r>))
+            found = doc.xpath(%Q(//a[@id="#{index}"]))
+            c14n = Moxml::C14n.canonicalize(doc)
+            enc = doc.root.to_xml(encoding: "US-ASCII")
+            builder = Moxml.fragment(:leptris)
+            builder.build { |xml| xml.r { xml.item(index.to_s) } }
+            Moxml::Config.default.default_indent = index
+            ok = found.size == 1 && found.first.text == "té#{index}" &&
+              c14n.include?(%Q(id="#{index}")) &&
+              enc.include?("t&#233;#{index}") &&
+              builder.to_xml.include?("<item>#{index}</item>") &&
+              Moxml::Config.default.default_indent == index
+            [index, ok].freeze
+          end
+        end
+        values = workers.map { |w| w.respond_to?(:value) ? w.value : w.take }
+        bad = values.reject { |_, ok| ok }
+        abort "bad concurrent results: #{bad.inspect}" unless bad.empty?
+        puts "RACTOR_OK"
+      RUBY
+      expect(out).to include("RACTOR_OK"), "subprocess output:\n#{out}"
+    end
+  end
 end

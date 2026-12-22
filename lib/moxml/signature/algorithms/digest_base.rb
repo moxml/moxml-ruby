@@ -18,7 +18,12 @@ module Moxml
 
           def identifier(uri)
             @identifier_uri = uri
+            @identifier_uris = ((@identifier_uris || []) + [uri]).freeze
             Algorithms.register(:digest, uri, self)
+          end
+
+          def identifier_uris
+            @identifier_uris || (@identifier_uri ? [@identifier_uri].freeze : [].freeze)
           end
 
           def digest_bits(bits)
@@ -26,9 +31,11 @@ module Moxml
           end
 
           def openssl_digest_name(name)
-            define_method(:compute_digest) do |data|
-              OpenSSL::Digest.digest(name, data)
-            end
+            @openssl_digest_name = name
+          end
+
+          def digest_algorithm_name
+            @openssl_digest_name
           end
         end
 
@@ -40,10 +47,15 @@ module Moxml
           Base64.strict_encode64(digest(data))
         end
 
-        def compute_digest(_data)
-          raise NotImplementedError,
-                "#{self.class} must implement #compute_digest " \
-                "or declare openssl_digest_name"
+        def compute_digest(data)
+          name = self.class.digest_algorithm_name
+          if name
+            OpenSSL::Digest.digest(name, data)
+          else
+            raise NotImplementedError,
+                  "#{self.class} must implement #compute_digest " \
+                  "or declare openssl_digest_name"
+          end
         end
       end
     end

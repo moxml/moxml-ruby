@@ -581,6 +581,10 @@ module Moxml
     # bumps; in-scope reads are generation-keyed, so other wrappers
     # recompute on the bump.
     def invalidate_namespace_cache!
+      if defined?(@namespace)
+        @namespace = nil
+        @namespace_gen = nil
+      end
       return unless context.namespace_scopes_active?
 
       @namespaces = nil
