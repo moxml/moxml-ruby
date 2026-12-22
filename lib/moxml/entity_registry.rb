@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require "json"
+require "yeptris"
 require "set"
 
 module Moxml
@@ -146,7 +146,7 @@ module Moxml
                 "Entity data not found. Set MOXML_ENTITY_DEFINITIONS_PATH or ensure data/#{ENTITY_DATA_FILE} exists."
         end
 
-        JSON.parse(data)["characters"]
+        Yeptris::JSON.load(data)["characters"]
       rescue StandardError => e
         raise EntityDataError, "Failed to load entity definitions: #{e.message}"
       end

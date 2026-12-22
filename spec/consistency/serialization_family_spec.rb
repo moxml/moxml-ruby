@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require "json"
+require "yeptris"
 require "spec_helper"
 
 # The serialization conformance family (#490 item 8, family 5): the
@@ -30,7 +30,7 @@ RSpec.describe "serialization conformance family (schema 4)" do
   it "is exported by the dataset with the committed rows" do
     path = File.expand_path("../../conformance/moxml-conformance.json",
                             __dir__)
-    dataset = JSON.parse(File.read(path))
+    dataset = Yeptris::JSON.load(File.read(path))
     family = dataset.dig("cases", "serialization") || []
     expect(family.size).to eq(
       Moxml::SerializationCases::CONFORMANCE_CASES.size,

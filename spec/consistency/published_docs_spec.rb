@@ -2,7 +2,7 @@
 
 require "spec_helper"
 require "support/model_coverage"
-require "json"
+require "yeptris"
 
 # Published documentation is part of the specification apparatus
 # (TODO.sota/07): generated blocks must be views of committed data. A
@@ -19,7 +19,7 @@ RSpec.describe "published documentation" do
   end
 
   it "keeps every published scoreboard row in sync with the JSON data" do
-    data = JSON.parse(File.read("benchmark/scoreboard.json"))
+    data = Yeptris::JSON.load(File.read("benchmark/scoreboard.json"))
     page = File.read("docs/_pages/performance.adoc")
     block = page[/SCOREBOARD:BEGIN(.*?)SCOREBOARD:END/m, 1]
     expect(block).not_to be_nil, "performance page is missing its markers"
@@ -36,7 +36,7 @@ RSpec.describe "published documentation" do
   end
 
   it "names the measured engine version in the scoreboard metadata" do
-    data = JSON.parse(File.read("benchmark/scoreboard.json"))
+    data = Yeptris::JSON.load(File.read("benchmark/scoreboard.json"))
     protocol = data["protocol"]
     page = File.read("docs/_pages/performance.adoc")
     block = page[/SCOREBOARD:BEGIN(.*?)SCOREBOARD:END/m, 1]
