@@ -71,7 +71,7 @@ module Moxml
             indent: indent, no_decl: no_decl, encoding: encoding,
           )
           ::Leptris::XML::FFI.serialize_into_string(
-            ::Leptris::XML::Serialization::ELEMENT_SERIALIZE_INTO,
+            ::Leptris::XML::Serialization.element_serialize_into,
             c_ptr, opts.pointer
           )
         end
