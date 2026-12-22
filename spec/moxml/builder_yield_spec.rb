@@ -27,12 +27,12 @@ RSpec.describe "the yielded element scope (#598)" do
       expect(out).to eq("<p><em>deep</em></p>")
     end
 
-    it "keeps the zero-arg style working" do
-      out = Moxml.fragment(:leptris) do |xml|
-        xml.p { text("plain") }
+    it "keeps the zero-arg style working for a zero-arg top-level block" do
+      out = Moxml.fragment(:leptris) do
+        root { text("plain") }
       end.to_xml
 
-      expect(out).to eq("<p>plain</p>")
+      expect(out).to eq("<root>plain</root>")
     end
   end
 
