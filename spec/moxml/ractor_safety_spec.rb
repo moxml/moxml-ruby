@@ -161,6 +161,34 @@ RSpec.describe "Ractor safety" do
   end
 
   describe "worker operations" do
+    it "serializes elements without NATIVE_FAST in a non-main Ractor (#745)" do
+      out = run_ractor_script(<<~'RUBY')
+        require "moxml"
+        require "leptris"
+        Leptris::XML.module_eval do
+          remove_const(:NATIVE_FAST) if const_defined?(:NATIVE_FAST, false)
+        end
+        Moxml.parse("<warm/>")
+        r = Ractor.new do
+          begin
+            doc = Moxml.parse("<r><a>x</a></r>")
+            root_xml = doc.root.to_xml(expand_empty: false)
+            doc_xml = doc.to_xml(expand_empty: false)
+            ok = root_xml.include?("<a>x</a>") &&
+              doc_xml.include?("<a>x</a>")
+            ok ? [:ok].freeze : [:bad, root_xml, doc_xml].freeze
+          rescue StandardError => e
+            [:error, e.class.name, e.message].freeze
+          end
+        end
+        value = r.respond_to?(:value) ? r.value : r.take
+        abort "bad fallback serialization: #{value.inspect}" unless
+          value == [:ok]
+        puts "RACTOR_OK"
+      RUBY
+      expect(out).to include("RACTOR_OK"), "subprocess output:\n#{out}"
+    end
+
     it "handles node, XPath, CSS, encoding, and C14n work in a non-main Ractor" do
       out = run_ractor_script(<<~'RUBY')
         require "moxml"
