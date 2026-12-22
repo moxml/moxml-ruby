@@ -2542,7 +2542,9 @@ module Moxml
 
         def create_native_namespace(element, prefix, uri)
           element = to_binding(element) if NATIVE_READ_LAYER
-          element.add_namespace_definition(prefix, uri)
+          result = element.add_namespace_definition(prefix, uri)
+          attachments.delete(element, :namespace_cleared) if prefix.nil?
+          result
         end
 
         # The engine's declaration face (present on the binding floor,
@@ -2580,22 +2582,21 @@ module Moxml
 
           element = node
           if namespace.nil?
-            # Supported un-prefix (#245, relaton migration): rename
-            # the node to its local part (name = local) — the
-            # serializer re-attaches the old prefix after namespace=
-            # nil on prefixed elements until leptris-ruby#244 lands.
-            # Nil-clear contract (issue #164): undeclare the default
-            # namespace (xmlns="") and drop any name prefix — the
-            # element then reports no namespace, matching the other
-            # adapters. Elements that carried a PREFIX cannot fully
-            # detach the engine's namespace link (leptris-ruby#132):
-            # the name is unqualified and the undeclaration added, but
-            # the serializer may re-attach the old prefix until the
-            # engine grows a clear entry.
-            element.name = element.name.split(":", 2)[-1] if element.name.include?(":")
-            element.default_namespace = ""
+            # Nokogiri contract (#164, #738): detach this element's
+            # namespace only. Rename prefixed elements to their local
+            # part (the engine drops the namespace link with it); for
+            # unprefixed elements record the cleared state on the
+            # element, leaving the tree's declarations untouched so
+            # descendants keep their own namespaces and a root does not
+            # gain a duplicate xmlns="".
+            unless element.prefix.to_s.empty?
+              element.name = element.name.split(":", 2)[-1]
+            end
+            attachments.set(element, :namespace_cleared, true)
             return element
           end
+
+          attachments.delete(element, :namespace_cleared)
           prefix = namespace.is_a?(String) ? nil : namespace.prefix
           uri = namespace.is_a?(String) ? namespace : namespace.href
           if prefix.nil? || prefix.empty?
@@ -2655,6 +2656,10 @@ module Moxml
 
         def namespace(node)
           node = to_binding(node) if NATIVE_READ_LAYER
+          if node.is_a?(::Leptris::XML::Element) &&
+              attachments.get(node, :namespace_cleared)
+            return nil
+          end
 
           # SnapshotAttribute: resolve the prefix against the owning
           # element's scope (same contract as the Attr branch below);
