@@ -2095,6 +2095,10 @@ module Moxml
           # re-wrapping at the caller would race the context map's
           # weak values and silently drop the chain.
           root_wrapper = doc.root
+          # Malformed markup with nothing recoverable into a root
+          # answers a rootless document; there are no fragment nodes.
+          return [] if root_wrapper.nil?
+
           root_wrapper.parent_node = doc
           children(root_wrapper.native).map do |child|
             wrapped = Node.wrap(child, doc.context)

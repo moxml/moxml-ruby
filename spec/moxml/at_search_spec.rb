@@ -362,6 +362,13 @@ RSpec.describe "Nokogiri-compatible node sugar" do
       expect(doc.at("//r/a/c")).not_to be_nil
     end
 
+    it "inserts nothing for malformed markup with no recoverable nodes" do
+      doc = Moxml.parse("<r><a/></r>")
+      a = doc.at("//a")
+      expect(a.add_child("<root").to_a).to eq([])
+      expect(a.children.to_a).to eq([])
+    end
+
     it "inherits the in-scope namespaces for markup operands" do
       doc = Moxml.parse('<r xmlns="urn:x" xmlns:p="urn:p"><a/></r>')
       a = doc.root.element_children.first
