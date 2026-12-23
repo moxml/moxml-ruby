@@ -4762,6 +4762,13 @@ module Moxml
             return nil
           end
 
+          # The native engine answers union results in reverse document
+          # order when the context node is detached from its document
+          # (a remove'd subtree has no document root to order against);
+          # route those to the Ruby engine, which sorts by ancestry path.
+          return nil if expression.include?("|") &&
+            !context_reaches_document?(node)
+
           compiled = NATIVE_XPATH_CACHE.get_or_set(expression) do
             ::Leptris::XML::XPath.compile(expression)
           end
@@ -4859,6 +4866,22 @@ module Moxml
 
           node.is_a?(::Leptris::XML::Document) ||
             node.is_a?(::Leptris::XML::Element)
+        end
+
+        # Whether walking the binding parent chain from +node+ reaches
+        # its document (or the document's root, whose parent is the
+        # document wrapper in this binding).
+        def context_reaches_document?(node)
+          return true if node.is_a?(::Leptris::XML::Document)
+
+          doc = node.document
+          return false if doc.nil?
+
+          current = node
+          while (parent = current.parent)
+            current = parent
+          end
+          current.equal?(doc)
         end
 
         # Reverse axes answer in reverse document order from the

@@ -46,4 +46,20 @@ RSpec.describe "XPath union compilation" do
     expect(plain.xpath("count(./a | ./a)")).to eq(1.0)
     expect(plain.xpath("count(.//*[self::a or self::b])")).to eq(2.0)
   end
+
+  it "filters a parenthesized expression with predicates" do
+    r = ctx.parse("<r><a>1</a><b>2</b><c>3</c></r>").root
+    expect(r.xpath("(./a | ./b | ./c)[last()]").map(&:name)).to eq(%w[c])
+    expect(r.xpath("(./a | ./b)[1]").map(&:name)).to eq(%w[a])
+    expect(r.at("(./a | ./b | ./c)[2]")&.name).to eq("b")
+  end
+
+  it "orders union results on a detached subtree" do
+    doc = ctx.parse('<root><dl><dt id="t1">a</dt><dd id="d1">b</dd>' \
+                    '<dt id="t2">c</dt><dd id="d2">d</dd></dl></root>')
+    dl = doc.at("//dl")
+    dl.remove
+    expect(dl.xpath("./dt | ./dd").map { |n| n["id"] })
+      .to eq(%w[t1 d1 t2 d2])
+  end
 end
