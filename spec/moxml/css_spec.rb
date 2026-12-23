@@ -70,6 +70,14 @@ RSpec.describe "Moxml CSS selection (#362.1)" do
       expect(xp("div, section", absolute: true)).to include(" | ")
     end
 
+    it "matches type selectors by local-name with local_names: true" do
+      expect(Moxml::Css.to_xpath("div > p", local_names: true))
+        .to eq(".//*[local-name() = 'div']/*[local-name() = 'p']")
+      doc = Moxml.parse('<r xmlns="urn:x"><div><p/></div></r>')
+      xpath = Moxml::Css.to_xpath("div > p", local_names: true)
+      expect(doc.xpath(xpath).map(&:name)).to eq(%w[p])
+    end
+
     it "raises Css::Error on unsupported shapes" do
       expect { xp("p:hover") }.to raise_error(Moxml::Css::Error, /pseudo/)
       expect { xp("> p") }.to raise_error(Moxml::Css::Error)

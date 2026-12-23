@@ -189,9 +189,9 @@ RSpec.describe "Nokogiri-compatible node sugar" do
 
     it "filters ancestors by CSS selector list (Nokogiri parity)" do
       doc = Moxml.parse(
-        "<r><requirement><table><p/></table></requirement></r>",
+        '<r xmlns="urn:x"><requirement><table><p/></table></requirement></r>',
       )
-      p_node = doc.at("//p")
+      p_node = doc.at("//*[local-name() = 'p']")
       expect(p_node.ancestors("requirement, recommendation, permission")
         .map(&:name)).to eq(%w[requirement])
       expect(p_node.ancestors("r, table").map(&:name)).to eq(%w[table r])

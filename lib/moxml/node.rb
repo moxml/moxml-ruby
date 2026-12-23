@@ -828,10 +828,11 @@ module Moxml
       return all if all.empty?
 
       selector = selector.to_s
-      matched = if selector.lstrip.start_with?("/", "(", ".")
+      matched = if /\A(\.\/|\/|\.\.|\.\z)/.match?(selector)
                   all.last.xpath(selector)
                 else
-                  all.last.xpath(Moxml::Css.to_xpath(selector))
+                  all.last.xpath(Moxml::Css.to_xpath(selector,
+                                                     local_names: true))
                 end
       all.select { |a| matched.include?(a) }
     end
