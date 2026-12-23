@@ -313,7 +313,11 @@ module Moxml
         context.mark_namespaces_active! if oc.namespace_scopes_active?
       end
       a = adapter
-      a.add_child(@native, node.native)
+      inserted = a.add_child(@native, node.native)
+      if a.add_child_returns_native? && inserted &&
+          !inserted.equal?(node.native)
+        node.refresh_native!(inserted)
+      end
       # Refresh native in case adapter changed identity (e.g., LibXML
       # doc.root=); stable-identity adapters skip the round trip.
       unless a.native_identity_stable?

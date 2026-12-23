@@ -1921,6 +1921,13 @@ module Moxml
           true
         end
 
+        # Cross-document adoption rebuilds/moves the child into the
+        # parent's pool and answers the installed native; the caller
+        # wrapper must re-point at it (see NodeBehavior#attach_child).
+        def add_child_returns_native?
+          true
+        end
+
         # Identity-stable natives resolve their parent through the
         # adapter (remove/replace fall back to that resolution when
         # the wrapper-side link is unset), and every mutation bumps

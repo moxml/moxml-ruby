@@ -363,6 +363,16 @@ RSpec.describe "Nokogiri-compatible node sugar" do
       expect(a.at("./x:b/p:c",
                   "x" => "urn:x", "p" => "urn:p")).not_to be_nil
     end
+
+    it "returns markup nodes attached with their parent and scope" do
+      doc = Moxml.parse('<r xmlns="urn:x"><table/></r>')
+      table = doc.root.element_children.first
+      tr = table.add_child("<tr><td/></tr>").first
+      expect(tr.parent.name).to eq("table")
+      expect(tr.namespaces.map(&:uri)).to include("urn:x")
+      expect(tr.at("./xmlns:td")).not_to be_nil
+      expect(tr.add_child("<th/>").first.namespace_uri).to eq("urn:x")
+    end
   end
 
   describe "Markup-string insertion returns a NodeSet of new nodes" do
