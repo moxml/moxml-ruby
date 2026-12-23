@@ -8,11 +8,25 @@ module Moxml
       @document
     end
 
-    def initialize(context, strict: nil, fragment: false)
+    # Nokogiri::XML::Builder.with parity: build into an existing node —
+    # the DSL creates children under +node+ rather than a fresh
+    # document. Returns the builder; a block runs as in #build.
+    def self.with(node, &block)
+      builder = new(node.context, root: node)
+      builder.build(&block) if block
+      builder
+    end
+
+    def initialize(context, strict: nil, fragment: false, root: nil)
       # A Document wrapper builds INTO it (#582 bug 3): the context
       # rides the wrapper, the DSL attaches to the passed document.
-      # A Context mints a fresh document (the historical path).
-      if context.is_a?(Moxml::Context)
+      # A Context mints a fresh document (the historical path). A root
+      # node (Builder.with) builds into that node's document at it.
+      if root
+        @context = root.context
+        @document = root.document
+        @current = root
+      elsif context.is_a?(Moxml::Context)
         @context = context
         @current = @document = context.create_document
       else
@@ -38,6 +52,8 @@ module Moxml
         @fragment_root = @document.create_element("moxml-fragment")
         @document.root = @fragment_root
         @current = @fragment_root
+        @face = nil
+      elsif root
         @face = nil
       else
         @face = @context.config.adapter.builder_face(@document.native)
@@ -224,8 +240,10 @@ module Moxml
 
     # Nokogiri Builder parity (#712): `<<` parses a String operand as
     # markup and inserts the resulting nodes; #text stays the escaped
-    # text face.
+    # text face. A nil operand is a no-op (Nokogiri's fragment(nil)).
     def <<(content)
+      return self if content.nil?
+
       if @face
         if @face_stack.any?
           @face_markup << content.to_s

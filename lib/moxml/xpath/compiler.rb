@@ -41,7 +41,7 @@ module Moxml
       # in on_pipe and bypassed the document-order wrapper — union
       # results answered in expression order (M3).
       RETURN_NODESET = %i[path absolute_path relative_path axis
-                          predicate union].freeze
+                          predicate union filter_expr].freeze
 
       # Compiles and caches an AST
       #
@@ -357,6 +357,27 @@ module Moxml
         process(result_ast, input, &block)
       end
 
+      # Filter expression: a primary expression followed by predicates,
+      # e.g. (a | b)[last()] or (./p)[2]. The parser emits :filter_expr
+      # with the primary expression and :predicate wrappers; chain them
+      # exactly like a step's predicates.
+      def on_filter_expr(ast, input, &block)
+        expr, *predicates = ast.children
+
+        result_ast = expr
+        predicates.each do |pred_wrapper|
+          predicate_expr = pred_wrapper
+          if pred_wrapper.is_a?(AST::Node) &&
+              pred_wrapper.type == :predicate
+            predicate_expr = pred_wrapper.children[0]
+          end
+          result_ast = AST::Node.new(:predicate,
+                                     [result_ast, predicate_expr, nil])
+        end
+
+        process(result_ast, input, &block)
+      end
+
       # AXIS: child - direct children
       def on_axis_child(ast, input)
         child = unique_literal(:child)
@@ -466,6 +487,40 @@ module Moxml
               condition.if_true { yield sibling }
             else
               condition.if_true { sibling }
+            end
+          end
+        end
+      end
+
+      # AXIS: following - all nodes after the context node in document
+      # order, excluding its descendants
+      def on_axis_following(ast, input)
+        node = unique_literal(:following)
+
+        document_or_node(input).if_true do
+          input.following_nodes.each.add_block(node) do
+            condition = process(ast, node)
+            if block_given?
+              condition.if_true { yield node }
+            else
+              condition.if_true { node }
+            end
+          end
+        end
+      end
+
+      # AXIS: preceding - all nodes before the context node in reverse
+      # document order (nearest first), excluding its ancestors
+      def on_axis_preceding(ast, input)
+        node = unique_literal(:preceding)
+
+        document_or_node(input).if_true do
+          input.preceding_nodes.each.add_block(node) do
+            condition = process(ast, node)
+            if block_given?
+              condition.if_true { yield node }
+            else
+              condition.if_true { node }
             end
           end
         end

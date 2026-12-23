@@ -27,6 +27,33 @@ RSpec.describe Moxml::Builder do
     end
   end
 
+  describe ".with" do
+    it "builds children into an existing node" do
+      doc = Moxml.parse("<r><td/></r>")
+      td = doc.root.element_children.first
+      described_class.with(td) do |xml|
+        xml.span(class: "x") { |s| s.text("hi") }
+        xml.p(id: "p1")
+      end
+      expect(td.element_children.map(&:name)).to eq(%w[span p])
+      expect(td.at("./span").text).to eq("hi")
+      expect(doc.at("//r/td/p")["id"]).to eq("p1")
+    end
+  end
+
+  describe "#<<" do
+    it "ignores nil like Nokogiri's Builder" do
+      builder = described_class.new(Moxml.new)
+      builder.build do |xml|
+        xml.root do |r|
+          r << nil
+          r << "text"
+        end
+      end
+      expect(builder.doc.root.text).to eq("text")
+    end
+  end
+
   describe "#build" do
     it "builds a document with DSL" do
       doc = described_class.new(context).build do

@@ -186,6 +186,17 @@ RSpec.describe "Nokogiri-compatible node sugar" do
       expect(p_node.ancestors("table").map(&:name)).to eq(%w[table])
       expect(p_node.ancestors.map(&:name)).to include("td", "tr", "table")
     end
+
+    it "filters ancestors by CSS selector list (Nokogiri parity)" do
+      doc = Moxml.parse(
+        '<r xmlns="urn:x"><requirement><table><p/></table></requirement></r>',
+      )
+      p_node = doc.at("//*[local-name() = 'p']")
+      expect(p_node.ancestors("requirement, recommendation, permission")
+        .map(&:name)).to eq(%w[requirement])
+      expect(p_node.ancestors("r, table").map(&:name)).to eq(%w[table r])
+      expect(p_node.ancestors("r").map(&:name)).to eq(%w[r])
+    end
   end
 
   describe "Node#next_element/previous_element" do
@@ -349,6 +360,36 @@ RSpec.describe "Nokogiri-compatible node sugar" do
       expect(a.children.map(&:name)).to eq(%w[c])
       expect(doc.root.children.map(&:name)).to eq(%w[b a d])
       expect(doc.at("//r/a/c")).not_to be_nil
+    end
+
+    it "inserts nothing for malformed markup with no recoverable nodes" do
+      doc = Moxml.parse("<r><a/></r>")
+      a = doc.at("//a")
+      expect(a.add_child("<root").to_a).to eq([])
+      expect(a.children.to_a).to eq([])
+    end
+
+    it "inherits the in-scope namespaces for markup operands" do
+      doc = Moxml.parse('<r xmlns="urn:x" xmlns:p="urn:p"><a/></r>')
+      a = doc.root.element_children.first
+      a.add_child("<b><p:c/></b>")
+      b = a.element_children.first
+      c = b.element_children.first
+      expect(b.name).to eq("b")
+      expect(b.namespace_uri).to eq("urn:x")
+      expect(c.namespace_uri).to eq("urn:p")
+      expect(a.at("./x:b/p:c",
+                  "x" => "urn:x", "p" => "urn:p")).not_to be_nil
+    end
+
+    it "returns markup nodes attached with their parent and scope" do
+      doc = Moxml.parse('<r xmlns="urn:x"><table/></r>')
+      table = doc.root.element_children.first
+      tr = table.add_child("<tr><td/></tr>").first
+      expect(tr.parent.name).to eq("table")
+      expect(tr.namespaces.map(&:uri)).to include("urn:x")
+      expect(tr.at("./xmlns:td")).not_to be_nil
+      expect(tr.add_child("<th/>").first.namespace_uri).to eq("urn:x")
     end
   end
 

@@ -1921,6 +1921,13 @@ module Moxml
           true
         end
 
+        # Cross-document adoption rebuilds/moves the child into the
+        # parent's pool and answers the installed native; the caller
+        # wrapper must re-point at it (see NodeBehavior#attach_child).
+        def add_child_returns_native?
+          true
+        end
+
         # Identity-stable natives resolve their parent through the
         # adapter (remove/replace fall back to that resolution when
         # the wrapper-side link is unset), and every mutation bumps
@@ -2088,6 +2095,10 @@ module Moxml
           # re-wrapping at the caller would race the context map's
           # weak values and silently drop the chain.
           root_wrapper = doc.root
+          # Malformed markup with nothing recoverable into a root
+          # answers a rootless document; there are no fragment nodes.
+          return [] if root_wrapper.nil?
+
           root_wrapper.parent_node = doc
           children(root_wrapper.native).map do |child|
             wrapped = Node.wrap(child, doc.context)
@@ -4762,6 +4773,13 @@ module Moxml
             return nil
           end
 
+          # The native engine answers union results in reverse document
+          # order when the context node is detached from its document
+          # (a remove'd subtree has no document root to order against);
+          # route those to the Ruby engine, which sorts by ancestry path.
+          return nil if expression.include?("|") &&
+            !context_reaches_document?(node)
+
           compiled = NATIVE_XPATH_CACHE.get_or_set(expression) do
             ::Leptris::XML::XPath.compile(expression)
           end
@@ -4859,6 +4877,22 @@ module Moxml
 
           node.is_a?(::Leptris::XML::Document) ||
             node.is_a?(::Leptris::XML::Element)
+        end
+
+        # Whether walking the binding parent chain from +node+ reaches
+        # its document (or the document's root, whose parent is the
+        # document wrapper in this binding).
+        def context_reaches_document?(node)
+          return true if node.is_a?(::Leptris::XML::Document)
+
+          doc = node.document
+          return false if doc.nil?
+
+          current = node
+          while (parent = current.parent)
+            current = parent
+          end
+          current.equal?(doc)
         end
 
         # Reverse axes answer in reverse document order from the

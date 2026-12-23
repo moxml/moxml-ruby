@@ -622,6 +622,14 @@ namespace_validation_mode: :strict)
           false
         end
 
+        # Whether add_child answers the attached child's native
+        # (leptris returns the installed handle after cross-document
+        # adoption; the wrapper re-points at it so the returned node
+        # resolves its new parent and in-scope namespaces).
+        def add_child_returns_native?
+          false
+        end
+
         # Whether attach_child records the wrapper-side parent link
         # (@parent_node) on the attached node. Adapters whose natives
         # cannot resolve a parent through the adapter layer (raw-text

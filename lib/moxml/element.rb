@@ -481,7 +481,7 @@ module Moxml
       # input (TODO.refactor/03): the fragment face is the same one
       # add_child(String) uses, so semantics match and no wrapper
       # name can collide with content.
-      nodes = context.parse_fragment(xml).to_a
+      nodes = parse_markup_fragment(xml)
       @text = nil
       # Whole-list replacement rides the children generation like
       # children= does (moxml#310) — text and elements memos across

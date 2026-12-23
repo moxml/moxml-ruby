@@ -49,6 +49,7 @@ RSpec.describe "XPath Axes" do
       expect(implemented).to include("child", "self", "parent")
       expect(implemented).to include("descendant_or_self", "attribute",
                                      "descendant")
+      expect(implemented).to include("following", "preceding")
     end
   end
 
@@ -283,9 +284,21 @@ RSpec.describe "XPath Axes" do
         expect(select("//c/../*").size).to eq(4)
       end
 
-      it "raises a clear error for unimplemented axes" do
-        expect { select("//c/following::*") }
-          .to raise_error(Moxml::XPath::Error, /not supported/)
+      it "selects following nodes in document order" do
+        expect(select("//b[@id='1']/following::*")).to eq(%w[b c d])
+        expect(select("//c/following::*")).to eq(%w[d])
+      end
+
+      it "selects preceding nodes excluding ancestors" do
+        expect(select("//c/preceding::*")).to eq(%w[b b])
+        expect(select("//d/preceding::*")).to eq(%w[b b c])
+      end
+
+      it "indexes preceding-axis predicates in reverse document order" do
+        text_doc = context.parse("<r><a>one</a><b>two</b><c>three</c></r>")
+        b = text_doc.root.children.to_a.find { |n| n.name == "b" }
+        expect(b.at("./preceding::text()[1]").text).to eq("one")
+        expect(b.at("./following::text()[1]").text).to eq("three")
       end
     end
 

@@ -13,6 +13,8 @@ module Moxml
       declaration doctype namespace attribute unknown entity_reference
     ].freeze
 
+    RESERVED_NAMESPACE_PREFIXES = %w[xml xmlns].freeze
+
     attr_reader :native, :context
 
     # adapter/node_type are primed by Node.wrap, which resolves both
@@ -195,7 +197,7 @@ module Moxml
       # for markup (misc.add_child("<UnitsML/>").first idiom), self
       # for nodes.
       if node.is_a?(String)
-        nodes = context.parse_fragment(node).to_a
+        nodes = parse_markup_fragment(node)
         nodes.each { |child| attach_child(child) }
         return NodeSet.new(nodes.map(&:native), context)
       end
@@ -211,7 +213,7 @@ module Moxml
       # nodes as a NodeSet (metanorma idiom: sect.add_next_sibling(
       # "<bibliography/>").first).
       if node.is_a?(String)
-        nodes = context.parse_fragment(node).to_a
+        nodes = parse_markup_fragment(node)
         nodes.each { |n| attach_previous_sibling(n) }
         return NodeSet.new(nodes.map(&:native), context)
       end
@@ -233,7 +235,7 @@ module Moxml
 
     def add_next_sibling(node)
       if node.is_a?(String)
-        nodes = context.parse_fragment(node).to_a
+        nodes = parse_markup_fragment(node)
         anchor = self
         nodes.each do |n|
           attach_next_sibling_to(anchor, n)
@@ -254,6 +256,40 @@ module Moxml
       attach_next_sibling_to(self, node)
       self
     end
+
+    # Parse +markup+ as an XML fragment in this node's namespace
+    # context, matching Nokogiri's in-context fragment parse:
+    # unprefixed elements inherit the in-scope default namespace and
+    # prefixed elements resolve against the in-scope declarations.
+    def parse_markup_fragment(markup)
+      declarations = in_scope_namespace_declarations
+      return context.parse_fragment(markup).to_a if declarations.empty?
+
+      wrapper = context.parse_fragment(
+        "<__moxml_fragment_context__ #{declarations}>#{markup}" \
+        "</__moxml_fragment_context__>",
+      ).first
+      return [] unless wrapper
+
+      wrapper.children.to_a
+    end
+
+    def in_scope_namespace_declarations
+      namespaces.filter_map do |ns|
+        prefix = ns.prefix.to_s
+        href = ns.href.to_s
+        next if RESERVED_NAMESPACE_PREFIXES.include?(prefix)
+        next if prefix.empty? && href.empty?
+
+        name = prefix.empty? ? "xmlns" : "xmlns:#{prefix}"
+        %(#{name}="#{escape_namespace_uri(href)}")
+      end.join(" ")
+    end
+
+    def escape_namespace_uri(uri)
+      uri.gsub("&", "&amp;").gsub('"', "&quot;").gsub("<", "&lt;")
+    end
+    private :in_scope_namespace_declarations, :escape_namespace_uri
 
     def attach_child(node)
       context.bump_children_generation
@@ -277,7 +313,11 @@ module Moxml
         context.mark_namespaces_active! if oc.namespace_scopes_active?
       end
       a = adapter
-      a.add_child(@native, node.native)
+      inserted = a.add_child(@native, node.native)
+      if a.add_child_returns_native? && inserted &&
+          !inserted.equal?(node.native)
+        node.refresh_native!(inserted)
+      end
       # Refresh native in case adapter changed identity (e.g., LibXML
       # doc.root=); stable-identity adapters skip the round trip.
       unless a.native_identity_stable?
@@ -384,7 +424,7 @@ module Moxml
     def replace(node)
       context.bump_children_generation
       if node.is_a?(String) || node.is_a?(NodeSet)
-        nodes = node.is_a?(String) ? context.parse_fragment(node).to_a : node.to_a
+        nodes = node.is_a?(String) ? parse_markup_fragment(node) : node.to_a
         inserted = []
         nodes.each do |n|
           add_previous_sibling(adopt(n))
@@ -420,7 +460,7 @@ module Moxml
     def wrap(markup)
       new_parent = case markup
                    when String
-                     context.parse_fragment(markup).to_a.first ||
+                     parse_markup_fragment(markup).first ||
                        raise(ArgumentError,
                              "Failed to parse #{markup.inspect}")
                    when Moxml::Node
@@ -778,12 +818,23 @@ module Moxml
     # the document node.
     #
     # @return [NodeSet] ancestors ordered nearest-first
-    # Nokogiri-compatible: an element-name argument filters the set.
+    # Nokogiri-compatible: a selector — an element name, a CSS
+    # selector list ("clause, annex"), or an XPath expression —
+    # filters the set. Nokogiri searches from the topmost parent and
+    # keeps the ancestors among the hits.
     def ancestors(selector = nil)
       all = _ancestors_all
       return all unless selector
+      return all if all.empty?
 
-      all.select { |a| a.name == selector.to_s }
+      selector = selector.to_s
+      matched = if /\A(\.\/|\/|\.\.|\.\z)/.match?(selector)
+                  all.last.xpath(selector)
+                else
+                  all.last.xpath(Moxml::Css.to_xpath(selector,
+                                                     local_names: true))
+                end
+      all.select { |a| matched.include?(a) }
     end
 
     def _ancestors_all
@@ -836,6 +887,41 @@ module Moxml
       return NodeSet.new([], context) if index.nil?
 
       NodeSet.new(siblings[0...index].map(&:native), context)
+    end
+
+    # Returns all nodes on the XPath following axis: nodes after this
+    # node in document order, excluding its descendants.
+    #
+    # @return [NodeSet]
+    def following_nodes
+      nodes = []
+      current = self
+      until current.nil? || current.document?
+        current.following_siblings.each do |sibling|
+          nodes << sibling
+          nodes.concat(sibling.descendants.to_a)
+        end
+        current = current.parent
+      end
+      NodeSet.new(nodes.map(&:native), context)
+    end
+
+    # Returns all nodes on the XPath preceding axis in reverse document
+    # order (nearest first, the reverse-axis order predicates index),
+    # excluding this node's ancestors.
+    #
+    # @return [NodeSet]
+    def preceding_nodes
+      nodes = []
+      current = self
+      until current.nil? || current.document?
+        current.preceding_siblings.to_a.reverse_each do |sibling|
+          sibling.descendants.to_a.reverse_each { |d| nodes << d }
+          nodes << sibling
+        end
+        current = current.parent
+      end
+      NodeSet.new(nodes.map(&:native), context)
     end
 
     # Deep copy of the node (both dup and clone create deep copies for XML nodes)

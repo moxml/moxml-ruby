@@ -26,13 +26,17 @@ module Moxml
     # "//" anchor addresses the whole tree (and avoids engines
     # that resolve "." at a document node to the root element);
     # false (an element) scopes to the subtree with ".//".
-    def to_xpath(selector, absolute: false)
+    # local_names: true matches type selectors by local-name()
+    # (Nokogiri's CSS semantics on XML: unprefixed type selectors
+    # match elements in any namespace).
+    def to_xpath(selector, absolute: false, local_names: false)
       selectors = split_top_level(selector.to_s)
       raise Error, "empty selector" if selectors.empty?
 
       anchor = absolute ? "" : "."
-      selectors.map { |s| "#{anchor}#{to_xpath_one(s.strip)}" }
-        .uniq.join(" | ")
+      selectors.map do |s|
+        "#{anchor}#{to_xpath_one(s.strip, local_names: local_names)}"
+      end.uniq.join(" | ")
     end
 
     # Bracket- and quote-aware tokenization: combinator characters
@@ -82,7 +86,7 @@ module Moxml
       tokens
     end
 
-    def to_xpath_one(selector)
+    def to_xpath_one(selector, local_names: false)
       xpath = ""
       seen_step = false
       pending_combinator = :descendant
@@ -101,7 +105,8 @@ module Moxml
         elsif kind == :comma
           raise Error, "trailing comma"
         else
-          step = simple_selector_to_xpath(value, pending_combinator)
+          step = simple_selector_to_xpath(value, pending_combinator,
+                                          local_names: local_names)
           sep = if !seen_step
                   pending_combinator == :descendant ? "//" : "/"
                 elsif pending_combinator == :descendant
@@ -122,10 +127,17 @@ module Moxml
       xpath
     end
 
-    def simple_selector_to_xpath(simple, combinator)
-      tag, preds = parse_simple(simple)
+    def simple_selector_to_xpath(simple, combinator, local_names: false)
+      tag, preds = parse_simple(simple, local_names: local_names)
 
-      predicate = preds.empty? ? "" : "[#{preds.join(' and ')}]"
+      if local_names && tag != "*"
+        conditions = ["local-name() = '#{tag}'"] + preds
+        step = "*[#{conditions.join(' and ')}]"
+        predicate = ""
+      else
+        step = tag
+        predicate = preds.empty? ? "" : "[#{preds.join(' and ')}]"
+      end
 
       case combinator
       when :adjacent
@@ -133,18 +145,23 @@ module Moxml
         # predicates (the CSS + semantics) — one combined
         # predicate, which oga's XPath subset parses (chained
         # [1][self::x] it does not).
-        combined = (["position() = 1", "name() = '#{tag}'"] +
+        name_test = if local_names
+                      tag == "*" ? nil : "local-name() = '#{tag}'"
+                    else
+                      "name() = '#{tag}'"
+                    end
+        combined = (["position() = 1", name_test] +
                     (preds.empty? ? [] : [preds.join(" and ")]))
-          .join(" and ")
+          .compact.join(" and ")
         "following-sibling::*[#{combined}]"
       when :sibling
-        "following-sibling::#{tag}#{predicate}"
+        "following-sibling::#{step}#{predicate}"
       else
-        "#{tag}#{predicate}"
+        "#{step}#{predicate}"
       end
     end
 
-    def parse_simple(simple)
+    def parse_simple(simple, local_names: false)
       tag = "*"
       preds = []
 
@@ -156,7 +173,7 @@ module Moxml
         elsif id
           preds << "@id = '#{id}'"
         elsif pseudo
-          preds << pseudo_predicate(pseudo)
+          preds << pseudo_predicate(pseudo, local_names: local_names)
         elsif attr
           preds << attr_predicate(attr)
         end
@@ -165,7 +182,7 @@ module Moxml
       [tag, preds]
     end
 
-    def pseudo_predicate(pseudo)
+    def pseudo_predicate(pseudo, local_names: false)
       case pseudo
       when "first-child"
         "count(preceding-sibling::*) = 0"
@@ -179,21 +196,27 @@ module Moxml
         "count(preceding-sibling::*) mod 2 = 1"
       when /\Anot\((.+)\)\z/
         inner = Regexp.last_match(1).strip
-        negate(inner)
+        negate(inner, local_names: local_names)
       else
         raise Error, "unsupported pseudo :#{pseudo}"
       end
     end
 
-    def negate(inner_selector)
+    def negate(inner_selector, local_names: false)
       raise Error, ":not supports a single simple selector" if
         inner_selector.match?(/[\s>+~,]/)
 
-      tag, preds = parse_simple(inner_selector)
+      tag, preds = parse_simple(inner_selector, local_names: local_names)
       return "false()" if tag == "*" && preds.empty?
 
       checks = []
-      checks << "not(self::#{tag})" unless tag == "*"
+      unless tag == "*"
+        checks << if local_names
+                    "not(local-name() = '#{tag}')"
+                  else
+                    "not(self::#{tag})"
+                  end
+      end
       checks.concat(preds.map { |p| "not(#{p})" })
       "(#{checks.join(' and ')})"
     end
