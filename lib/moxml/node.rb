@@ -818,12 +818,22 @@ module Moxml
     # the document node.
     #
     # @return [NodeSet] ancestors ordered nearest-first
-    # Nokogiri-compatible: an element-name argument filters the set.
+    # Nokogiri-compatible: a selector — an element name, a CSS
+    # selector list ("clause, annex"), or an XPath expression —
+    # filters the set. Nokogiri searches from the topmost parent and
+    # keeps the ancestors among the hits.
     def ancestors(selector = nil)
       all = _ancestors_all
       return all unless selector
+      return all if all.empty?
 
-      all.select { |a| a.name == selector.to_s }
+      selector = selector.to_s
+      matched = if selector.lstrip.start_with?("/", "(", ".")
+                  all.last.xpath(selector)
+                else
+                  all.last.xpath(Moxml::Css.to_xpath(selector))
+                end
+      all.select { |a| matched.include?(a) }
     end
 
     def _ancestors_all
