@@ -2918,9 +2918,185 @@ module Moxml
             CustomizedLeptris::Doctype.new(node.name, node.external_id, node.system_id)
           when CustomizedLeptris::EntityReference
             CustomizedLeptris::EntityReference.new(node.name)
+          when ::Leptris::XML::Element
+            # Nokogiri parity: a duplicated node belongs to the source
+            # node's document (detached, no parent), so attaching it
+            # there is a same-document move rather than a cross-document
+            # adoption.
+            doc = node.document
+            doc ? duplicate_element_in_document(doc, node) : node.dup
+          when ::Leptris::XML::Text, ::Leptris::XML::CDATA,
+               ::Leptris::XML::Comment, ::Leptris::XML::ProcessingInstruction
+            doc = node.document
+            doc ? duplicate_content_in_document(doc, node) : node.dup
+          when ::Leptris::XML::EntityReference
+            doc = node.document
+            doc ? doc.create_entity_reference(node.name.to_s) : node.dup
           else
             node.dup
           end
+        end
+
+        # Copy a content node into +doc+ (Nokogiri dup keeps the source
+        # document).
+        def duplicate_content_in_document(doc, node)
+          case node
+          when ::Leptris::XML::Text
+            doc.create_text_node(node.content.to_s)
+          when ::Leptris::XML::CDATA
+            doc.create_cdata(node.content.to_s)
+          when ::Leptris::XML::Comment
+            doc.create_comment(node.content.to_s)
+          when ::Leptris::XML::ProcessingInstruction
+            doc.create_processing_instruction(node.target.to_s, node.content.to_s)
+          else
+            node.dup
+          end
+        end
+
+        # Deep-copy an element subtree inside its own document. Own
+        # declarations are copied verbatim; namespace bindings the
+        # subtree inherits from ancestors outside the copy (element
+        # names and attribute prefixes) are materialized on the copy
+        # root, as libxml2 does when duplicating a node.
+        def duplicate_element_in_document(doc, src)
+          needed = {}
+          copy = duplicate_element_copy(doc, src, {}, needed)
+          needed.each do |prefix, uri|
+            key = prefix.to_s
+            next if copy.namespace_definitions.any? do |decl|
+              decl.prefix.to_s == key
+            end
+
+            copy.add_namespace_definition(key.empty? ? nil : key, uri)
+          rescue ::Leptris::XML::Error
+            nil
+          end
+          copy
+        end
+
+        def duplicate_element_copy(doc, src, scope, needed)
+          sub = doc.create_element(duplicated_element_name(src))
+          child_scope = scope
+          src.namespace_definitions.each do |decl|
+            prefix = decl.prefix.to_s
+            sub.add_namespace_definition(prefix.empty? ? nil : prefix, decl.href)
+            child_scope = child_scope.merge(prefix => decl.href.to_s)
+          rescue ::Leptris::XML::Error
+            nil
+          end
+          record_inherited_element_namespace(src, child_scope, needed)
+          attrs = src.respond_to?(:attribute_pairs) ? src.attribute_pairs : []
+          attrs.each do |qualified, value|
+            qualified = qualified.to_s
+            record_inherited_attribute_namespace(src, qualified, child_scope, needed)
+            sub[qualified] = value.to_s
+          end
+          src.children.to_a.each do |child|
+            case child
+            when ::Leptris::XML::Text
+              sub.add_child(doc.create_text_node(child.content.to_s))
+            when ::Leptris::XML::Element
+              sub.add_child(duplicate_element_copy(doc, child, child_scope, needed))
+            when ::Leptris::XML::CDATA
+              sub.add_child(doc.create_cdata(child.content.to_s))
+            when ::Leptris::XML::Comment
+              sub.add_child(doc.create_comment(child.content.to_s))
+            when ::Leptris::XML::ProcessingInstruction
+              sub.add_child(
+                doc.create_processing_instruction(child.target.to_s, child.content.to_s),
+              )
+            when ::Leptris::XML::EntityReference
+              sub.add_child(doc.create_entity_reference(child.name.to_s))
+            end
+          end
+          sub
+        end
+
+        def duplicated_element_name(src)
+          prefix = src.prefix.to_s
+          local = src.name.to_s
+          return local if prefix.empty?
+          return local if local.start_with?("#{prefix}:")
+
+          "#{prefix}:#{local}"
+        end
+
+        def record_inherited_element_namespace(src, scope, needed)
+          ns = src.namespace
+          return unless ns
+
+          prefix = ns.prefix.to_s
+          href = ns.href.to_s
+          return if scope[prefix] == href
+
+          needed[prefix] ||= href
+        end
+
+        def record_inherited_attribute_namespace(src, qualified, scope, needed)
+          return unless qualified.include?(":")
+
+          prefix = qualified.split(":", 2).first
+          return if prefix == "xml"
+
+          decl = resolve_prefix_ns(src, prefix)
+          return unless decl
+          return if scope[prefix] == decl.href.to_s
+
+          needed[prefix] ||= decl.href.to_s
+        end
+
+        # Nokogiri/libxml2 parity: an attached element that re-declares
+        # a prefix its new ancestor scope already binds to the same URI
+        # drops the redundant declaration. Applied to the whole attached
+        # subtree, since descendants can carry declarations of their own.
+        def reconcile_attached_namespaces(node)
+          element = node.is_a?(::Leptris::XML::NativeNode) ? to_binding(node) : node
+          return unless element.is_a?(::Leptris::XML::Element)
+
+          reconcile_namespace_declarations(element)
+        end
+
+        def reconcile_namespace_declarations(root)
+          stack = [root]
+          until stack.empty?
+            element = stack.pop
+            parent = element.parent
+            if parent.is_a?(::Leptris::XML::Element)
+              element.namespace_definitions.each do |decl|
+                ancestor = resolve_prefix_ns(parent, decl.prefix)
+                next unless ancestor &&
+                  ancestor.href.to_s == decl.href.to_s
+
+                element.remove_namespace_definition(decl.prefix)
+              end
+            end
+            element.children.each do |child|
+              stack << child if child.is_a?(::Leptris::XML::Element)
+            end
+          end
+        end
+
+        # A cross-document sibling insert installs a copy in the anchor's
+        # document, but the returned/anchored binding object can still
+        # name the source (absorbed) document. Answer the sibling as the
+        # anchor's document sees it so the facade can re-point the
+        # caller's wrapper there.
+        def installed_sibling_native(anchor, candidate, direction)
+          anchor_binding = anchor.is_a?(NN) ? to_binding(anchor) : anchor
+          return candidate unless anchor_binding.is_a?(::Leptris::XML::Node)
+
+          candidate_binding = candidate.is_a?(NN) ? to_binding(candidate) : candidate
+          sibling = direction == :previous ? anchor_binding.previous_sibling : anchor_binding.next_sibling
+          return candidate unless sibling.is_a?(::Leptris::XML::Node)
+          if candidate_binding.is_a?(::Leptris::XML::Node) &&
+              sibling.document.equal?(candidate_binding.document)
+            return candidate
+          end
+
+          sibling
+        rescue ::Leptris::XML::Error
+          candidate
         end
 
         NATIVE_ROOT_ADOPT = NATIVE_READ_LAYER
@@ -3894,6 +4070,11 @@ module Moxml
           parent_doc = parent.is_a?(NN) ? NN_DOCUMENT.bind_call(parent) : parent.document
           return if parent_doc.nil? || child_doc.equal?(parent_doc)
 
+          # Nokogiri parity: a cross-document attach MOVES the node —
+          # detach it from its old parent first. The engine's insert
+          # copies an attached source, which otherwise leaves the
+          # original in place and duplicates the subtree.
+          detach_cross_document_source(child)
           inherit_document_facts(parent_doc, child_doc)
 
           # moxml#308: one source document's children attach
@@ -3906,6 +4087,18 @@ module Moxml
 
           docs << owner
           attachments.set(parent_doc, :adopted_docs, docs)
+        end
+
+        def detach_cross_document_source(child)
+          node = child.is_a?(NN) ? to_binding(child) : child
+          return unless node.is_a?(::Leptris::XML::Node)
+
+          old_parent = node.parent
+          return unless old_parent
+
+          node.unlink
+        rescue ::Leptris::XML::Error, NoMethodError
+          nil
         end
 
         # Document-level facts travel with moved content (marker
@@ -4023,6 +4216,7 @@ module Moxml
           # document index; the upstream sibling-insert bug leaves it
           # stale (see native_xpath), so a rebuild clears the guard.
           clear_xpath_index_stale(parent) if result
+          reconcile_attached_namespaces(result) if result
           result
         end
 
@@ -4151,10 +4345,15 @@ module Moxml
           end
         end
 
+        def add_sibling_returns_inserted?
+          true
+        end
+
         def add_previous_sibling(node, new_node)
           result = add_previous_sibling_impl(node, new_node)
           mark_xpath_index_stale(node)
-          result
+          reconcile_attached_namespaces(result || new_node)
+          installed_sibling_native(node, result || new_node, :previous)
         end
 
         def add_previous_sibling_impl(node, new_node)
@@ -4214,7 +4413,8 @@ module Moxml
         def add_next_sibling(node, new_node)
           result = add_next_sibling_impl(node, new_node)
           mark_xpath_index_stale(node)
-          result
+          reconcile_attached_namespaces(result || new_node)
+          installed_sibling_native(node, result || new_node, :next)
         end
 
         def add_next_sibling_impl(node, new_node)
@@ -4281,7 +4481,11 @@ module Moxml
         # memos). Without it, a children memo warmed before the
         # insert serves the pre-insert tree forever.
         def advance_mutation_version(node)
-          doc = node.respond_to?(:document) ? node.document : nil
+          doc = if NATIVE_READ_LAYER && node.is_a?(NN)
+                  NN_DOCUMENT.bind_call(node)
+                elsif node.respond_to?(:document)
+                  node.document
+                end
           doc.advance_version if doc.respond_to?(:advance_version)
         rescue ::Leptris::XML::Error
           nil
@@ -4362,6 +4566,7 @@ module Moxml
             # segfault + empty attribute names in the output).
             installed = node.add_next_sibling(new_node)
             node.unlink
+            reconcile_attached_namespaces(installed || new_node)
             return installed || new_node
           end
 
