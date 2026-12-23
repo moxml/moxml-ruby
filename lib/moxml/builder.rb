@@ -240,8 +240,10 @@ module Moxml
 
     # Nokogiri Builder parity (#712): `<<` parses a String operand as
     # markup and inserts the resulting nodes; #text stays the escaped
-    # text face.
+    # text face. A nil operand is a no-op (Nokogiri's fragment(nil)).
     def <<(content)
+      return self if content.nil?
+
       if @face
         if @face_stack.any?
           @face_markup << content.to_s

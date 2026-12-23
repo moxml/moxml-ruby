@@ -41,6 +41,19 @@ RSpec.describe Moxml::Builder do
     end
   end
 
+  describe "#<<" do
+    it "ignores nil like Nokogiri's Builder" do
+      builder = described_class.new(Moxml.new)
+      builder.build do |xml|
+        xml.root do |r|
+          r << nil
+          r << "text"
+        end
+      end
+      expect(builder.doc.root.text).to eq("text")
+    end
+  end
+
   describe "#build" do
     it "builds a document with DSL" do
       doc = described_class.new(context).build do
