@@ -51,9 +51,18 @@ module Moxml
       # strong engines each entry pins its native and the native's
       # whole document for this context's lifetime: a long-lived
       # context scopes (#for_document) or releases (#release) — #648.
-      @wrappers = WEAK_WRAPPERS ? ObjectSpace::WeakMap.new : {}.compare_by_identity
+      # Workers keep the strong registry: WeakMap semantics under
+      # concurrent Ractors are unvalidated (the Ruby 3.4 battery
+      # crashes there), and a worker context lives with one document.
+      weak_wrappers =
+        WEAK_WRAPPERS && !(RactorLocal.available? && !RactorLocal.main?)
+      @wrappers = if weak_wrappers
+                    ObjectSpace::WeakMap.new
+                  else
+                    {}.compare_by_identity
+                  end
       # Static per context (the registry flavor never changes).
-      @wrappers_strong = !WEAK_WRAPPERS
+      @wrappers_strong = !weak_wrappers
       # Resolved on first registration — the adapter-resolution
       # chain ran per mint and the decision never changes for a
       # context's adapter (re-configuring an adapter mid-context is
@@ -85,10 +94,10 @@ module Moxml
     # WeakMap has no delete — a nil value tombstones the entry (reads
     # as a miss) and dies with the native like any other.
     def unregister_wrapper(native)
-      if WEAK_WRAPPERS
-        @wrappers[native] = nil
-      else
+      if @wrappers_strong
         @wrappers.delete(native)
+      else
+        @wrappers[native] = nil
       end
     end
 
@@ -105,7 +114,7 @@ module Moxml
     def release
       # WeakMap has no clear; a fresh table leaves the old entries to
       # die with their natives as usual.
-      @wrappers = WEAK_WRAPPERS ? ObjectSpace::WeakMap.new : @wrappers.clear
+      @wrappers = @wrappers_strong ? @wrappers.clear : ObjectSpace::WeakMap.new
       self
     end
 
