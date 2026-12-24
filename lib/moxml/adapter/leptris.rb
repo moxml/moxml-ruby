@@ -383,7 +383,6 @@ module Moxml
         NATIVE_READ_LAYER && NN.method_defined?(:add_child_native)
 
       if NATIVE_READ_LAYER
-        NN_ATTRIBUTE = RactorLocal::MethodProxy.for(NN, :attribute)
         NN_NAME = RactorLocal::MethodProxy.for(NN, :name)
         NN_PARENT = RactorLocal::MethodProxy.for(NN, :parent)
         NN_NEXT_SIBLING = RactorLocal::MethodProxy.for(NN, :next_sibling)
@@ -1062,7 +1061,16 @@ module Moxml
 
               def [](key)
                 if key.is_a?(String) && !key.include?(":")
-                  value = attr_read(key)
+                  # Uncached address read: the C attribute face
+                  # (attr_read) memoizes per-name values in a hash
+                  # stamped with the document version, and a miss
+                  # after a mutation re-stamps the whole stale hash
+                  # (leptris native.c nn_attribute), resurrecting
+                  # deleted attribute values. fast_attribute reads
+                  # the live tree.
+                  value = ::Leptris::XML::Native.fast_attribute(
+                    address, key
+                  )
                   return value unless value.is_a?(String) && doc_entity_bearing?
 
                   return ::Moxml::Adapter::Leptris.restore_entities(value)
@@ -1899,12 +1907,16 @@ module Moxml
           # attributes (the documented contract — a bare "y" never
           # resolves a "p:y" sibling). Address tokens take the
           # address-keyed attribute face.
-          value = if element.is_a?(AddressNode)
+          # Direct address read: NativeNode#attribute memoizes
+          # per-name values in a hash keyed on the document version,
+          # and a post-mutation miss re-stamps the whole stale hash
+          # (leptris native.c nn_attribute), resurrecting deleted
+          # attribute values. The address-keyed face reads uncached.
+          value = if element.is_a?(AddressNode) ||
+              (NATIVE_READ_LAYER && element.is_a?(NN))
                     ::Leptris::XML::Native.fast_attribute(
                       element.address, name.to_s
                     )
-                  elsif NATIVE_READ_LAYER && element.is_a?(NN)
-                    NN_ATTRIBUTE.bind_call(element, name.to_s)
                   else
                     element[name.to_s]
                   end
@@ -2566,6 +2578,42 @@ module Moxml
           element = to_binding(element) if NATIVE_READ_LAYER
           element.remove_namespace_definition(prefix)
           nil
+        end
+
+        # remove_namespaces!: strip every declaration and clear the raw
+        # binding namespace links so the engine's native XPath (which
+        # matches on native namespace membership) sees the same
+        # unqualified tree the wrapper faces report.
+        def native_remove_namespaces(node)
+          binding = node.is_a?(NN) ? to_binding(node) : node
+          unless binding.is_a?(::Leptris::XML::Node) ||
+              binding.is_a?(::Leptris::XML::Document)
+            return nil
+          end
+
+          clear_element_namespaces!(binding)
+          binding
+        end
+
+        def clear_element_namespaces!(node)
+          if node.is_a?(::Leptris::XML::Element)
+            node.attribute_pairs.each do |qualified, value|
+              qualified = qualified.to_s
+              next unless qualified.include?(":")
+
+              node.remove_attribute(qualified)
+              node[qualified.split(":", 2).last] = value.to_s
+            end
+            node.namespace_definitions.each do |decl|
+              node.remove_namespace_definition(decl.prefix)
+            rescue ::Leptris::XML::Error
+              nil
+            end
+            node.namespace = nil
+          end
+          node.children.each do |child|
+            clear_element_namespaces!(child) if child.is_a?(::Leptris::XML::Element)
+          end
         end
 
         def set_namespace(node, namespace)
@@ -4010,7 +4058,10 @@ module Moxml
         end
 
         def copy_binding_subtree(doc, src)
-          sub = doc.create_element(src.name.to_s)
+          # Qualified name: the binding's #name is the local name, so
+          # copying it verbatim drops the declared prefix and the
+          # rebuilt element resolves to the default namespace.
+          sub = doc.create_element(duplicated_element_name(src))
           (src.respond_to?(:attributes) ? src.attributes : {}).each do |k, v|
             sub[k.to_s] = v.to_s
           end
@@ -4352,8 +4403,9 @@ module Moxml
         def add_previous_sibling(node, new_node)
           result = add_previous_sibling_impl(node, new_node)
           mark_xpath_index_stale(node)
-          reconcile_attached_namespaces(result || new_node)
-          installed_sibling_native(node, result || new_node, :previous)
+          installed = installed_sibling_native(node, result || new_node, :previous)
+          reconcile_attached_namespaces(installed)
+          installed
         end
 
         def add_previous_sibling_impl(node, new_node)
@@ -4413,8 +4465,9 @@ module Moxml
         def add_next_sibling(node, new_node)
           result = add_next_sibling_impl(node, new_node)
           mark_xpath_index_stale(node)
-          reconcile_attached_namespaces(result || new_node)
-          installed_sibling_native(node, result || new_node, :next)
+          installed = installed_sibling_native(node, result || new_node, :next)
+          reconcile_attached_namespaces(installed)
+          installed
         end
 
         def add_next_sibling_impl(node, new_node)
@@ -4635,6 +4688,7 @@ module Moxml
                 NN_ADD_CHILD.bind_call(node, child)
               end
             end
+            reconcile_children_namespaces(node)
             return node
           end
           if NATIVE_READ_LAYER
@@ -4647,9 +4701,24 @@ module Moxml
             ::Leptris::XML::FFI.check_status(
               ::Leptris::XML::FFI.leptris_element_remove_children(node.c_ptr),
             )
-            return node.append_children(new_children)
+            result = node.append_children(new_children)
+            reconcile_children_namespaces(node)
+            return result
           end
-          node.children = new_children
+          result = (node.children = new_children)
+          reconcile_children_namespaces(node)
+          result
+        end
+
+        def reconcile_children_namespaces(node)
+          binding = node.is_a?(NN) ? to_binding(node) : node
+          return unless binding.is_a?(::Leptris::XML::Element)
+
+          binding.children.each do |child|
+            reconcile_attached_namespaces(child) if child.is_a?(::Leptris::XML::Element)
+          end
+        rescue ::Leptris::XML::Error
+          nil
         end
 
         def text_content(node)
