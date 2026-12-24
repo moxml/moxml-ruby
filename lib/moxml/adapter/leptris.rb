@@ -4574,6 +4574,25 @@ module Moxml
           nil
         end
 
+        # The binding's Document#wrapper_cache holds one wrapper per C
+        # node address for the document's lifetime. A destructive write
+        # releases the replaced nodes' memory, which the engine may
+        # reuse for new nodes: a later wrap at a reused address would
+        # then return the old node's wrapper (and its cached content).
+        # Drop the cache after destructive writes.
+        def invalidate_binding_wrappers(node)
+          doc = if NATIVE_READ_LAYER && node.is_a?(NN)
+                  NN_DOCUMENT.bind_call(node)
+                elsif node.respond_to?(:wrapper_cache)
+                  node
+                elsif node.respond_to?(:document)
+                  node.document
+                end
+          doc.wrapper_cache.clear if doc.respond_to?(:wrapper_cache)
+        rescue ::Leptris::XML::Error
+          nil
+        end
+
         def remove(node)
           node = to_binding(node) if NATIVE_READ_LAYER
           clear_xpath_name_stale(node)
@@ -4722,6 +4741,7 @@ module Moxml
               end
             end
             reconcile_children_namespaces(node)
+            invalidate_binding_wrappers(node)
             return node
           end
           if NATIVE_READ_LAYER
@@ -4736,10 +4756,12 @@ module Moxml
             )
             result = node.append_children(new_children)
             reconcile_children_namespaces(node)
+            invalidate_binding_wrappers(node)
             return result
           end
           result = (node.children = new_children)
           reconcile_children_namespaces(node)
+          invalidate_binding_wrappers(node)
           result
         end
 
@@ -4821,6 +4843,7 @@ module Moxml
           if SET_TEXT_NATIVE && node.is_a?(::Leptris::XML::NativeNode)
             begin
               node.set_text_native(content.to_s)
+              invalidate_binding_wrappers(node)
               return
             rescue ::Leptris::XML::Error => e
               # Same #401 contract as the fallback below: a detached
@@ -4843,6 +4866,7 @@ module Moxml
             ::Leptris::XML::Native.set_binding_text(
               doc, node.address, content.to_s
             )
+            invalidate_binding_wrappers(node)
             return
           end
 
@@ -4853,6 +4877,7 @@ module Moxml
           else
             node.content = content.to_s
           end
+          invalidate_binding_wrappers(node)
         rescue ::Leptris::XML::Error => e
           # Detached (parentless) nodes answer the engine's bare
           # "Invalid argument" (issue #401); created-unattached nodes
