@@ -657,12 +657,21 @@ module Moxml
           )
         end
 
+        # WeakMap registries are main-Ractor state: their semantics
+        # under concurrent Ractors are unvalidated (the Ruby 3.4
+        # battery crashes in the concurrent example). Workers keep
+        # the strong identity Hash, like every non-3.4 runtime.
+        def weak_registries?
+          Context::WEAK_WRAPPERS &&
+            !(RactorLocal.available? && !RactorLocal.main?)
+        end
+
         # WeakMap has no #clear — 0.5.100's valve crashed every parse
         # crossing the cap on 3.4+ (NoMethodError). Replace the
         # registry wholesale, type-preserving: the WeakMap flavor
         # stays weak, the strong Hash keeps compare_by_identity.
         def fresh_node_registry
-          if Context::WEAK_WRAPPERS
+          if weak_registries?
             ObjectSpace::WeakMap.new
           else
             {}.compare_by_identity
@@ -865,12 +874,12 @@ module Moxml
           # The registry memo is a fast path: the binding's own
           # per-document wrap cache already answers the same bridge for
           # the same pointer, which is what makes the bridge
-          # identity-stable. On the strong engines (Ruby >= 4.0,
-          # Context::WEAK_WRAPPERS false) a class-level memo pins every
-          # bridged native — and, through it, its document — for the
-          # process (lutaml#1352), so the memo is used only where
-          # the registry is weak.
-          if Context::WEAK_WRAPPERS
+          # identity-stable. On the strong engines (workers, and
+          # Ruby >= 4.0 where Context::WEAK_WRAPPERS is false) a
+          # class-level memo pins every bridged native — and, through
+          # it, its document — for the process (lutaml#1352), so the
+          # memo is used only where the registry is weak.
+          if weak_registries?
             bridged = binding_registry[node]
             return bridged if bridged
           end
@@ -878,7 +887,7 @@ module Moxml
           doc = node.is_a?(AddressNode) ? node.document : doc_for(node)
           ptr = ::FFI::Pointer.new(node.address)
           bridged = ::Leptris::XML::Node.wrap(ptr, doc)
-          if Context::WEAK_WRAPPERS
+          if weak_registries?
             registry = binding_registry
             if registry.size >= BINDING_OF_CAP
               reset_binding_registry!
@@ -1931,6 +1940,14 @@ module Moxml
             ::Leptris::XML::FFI::C14N_1_0, nil,
             mode: ::Leptris::XML::FFI::C14N_MODE_CANONICAL
           )
+          # The engine tags ASCII-only output US-ASCII and non-ASCII
+          # output UTF-8. A shared Regexp body is re-prepared per
+          # string encoding, which is not Ractor-safe (Ruby 3.3/3.4
+          # corrupt the heap when Ractors mix them); keep every use
+          # of NATIVE_C14N_PI_SEPARATOR on UTF-8.
+          unless canonical.encoding == Encoding::UTF_8
+            canonical = canonical.dup.force_encoding(Encoding::UTF_8)
+          end
           canonical.gsub(NATIVE_C14N_PI_SEPARATOR, '<?\1 ')
         end
 
