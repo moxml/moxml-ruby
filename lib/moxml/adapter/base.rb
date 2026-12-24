@@ -428,9 +428,8 @@ module Moxml
           raise Moxml::NotImplementedError, XSLT_UNSUPPORTED_MESSAGE
         end
 
-        # Plain string: no Moxml::XSLT reference at load time (Opal
-        # resolves the autoload differently); keep in sync with
-        # Moxml::XSLT::SUPPORTED_ADAPTERS.
+        # Plain string: no Moxml::XSLT reference at load time;
+        # keep in sync with Moxml::XSLT::SUPPORTED_ADAPTERS.
         XSLT_UNSUPPORTED_MESSAGE =
           "XSLT requires an engine; supported adapters: nokogiri, leptris"
 

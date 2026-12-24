@@ -19,13 +19,12 @@ adapter's floor — `Moxml::Adapter::Leptris::MINIMUM_BINDING_VERSION`
 that reflect their parts immediately, and every capability surface
 the adapter assumes. Below the floor the default falls back to
 Nokogiri rather than driving a binding the adapter no longer
-accommodates. Under Opal the default is rexml (stock oga requires
-its C extension and libleptris does not build for Opal).
+accommodates.
 
 [source,ruby]
 ----
 Moxml.new                     # => Leptris context when capable
-ctx.config.adapter_name        # => :leptris / :nokogiri / :rexml (Opal)
+ctx.config.adapter_name        # => :leptris / :nokogiri / :rexml
 ----
 
 == Parse options

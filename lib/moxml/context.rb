@@ -2,17 +2,16 @@
 
 module Moxml
   class Context
-    # Opal's default runtime excludes ObjectSpace entirely; the weak
-    # registry needs WeakMap, so the strong Hash (with its
-    # wholesale-clear valve) covers that platform.
+    # Runtimes without ObjectSpace::WeakMap take the strong Hash
+    # registry (with its wholesale-clear valve).
     # MRI 3.3's ObjectSpace::WeakMap has a mark-time hazard: a
     # dangling VALUE in the weak table is dereferenced during
     # incremental-GC marking (SIGSEGV in wmap_mark_weak_table_i —
     # lutaml/moxml#303, reproduced with the leptris adapter on the
     # xmi suite; 100% crash rate 1.9.261-1.9.282, clean with these
     # registries strong). Ruby 3.4 rewrote WeakMap and is safe.
-    # MRI < 3.4 takes the strong identity-Hash fallback (the Opal
-    # shape, with the 65,536 valve in register_wrapper).
+    # MRI < 3.4 takes the strong identity-Hash fallback (with the
+    # 65,536 valve in register_wrapper).
     # Ruby >= 4.0 joins the strong fallback (ruby#489 / #487 class):
     # 4.0's GC rework drops the weak wrapper entries mid-hydration —
     # orphaned Leptris documents, freed pools, segfaults in
@@ -77,7 +76,7 @@ module Moxml
       end
       return unless @register_wrappers
 
-      # The strong fallback (Opal) needs the wholesale-clear valve;
+      # The strong fallback needs the wholesale-clear valve;
       # the WeakMap registry is self-cleaning.
       @wrappers.clear if @wrappers_strong && @wrappers.size >= 65_536
       @wrappers[native] = wrapper

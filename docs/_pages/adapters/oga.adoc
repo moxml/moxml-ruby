@@ -15,7 +15,7 @@ or desired.
 === Overview
 
 link:https://github.com/yorickpeterse/oga[Oga] is a pure Ruby XML parser that
-requires no C extensions. It's perfect for JRuby, TruffleRuby, Opal, or any
+requires no C extensions. It's perfect for JRuby, TruffleRuby, or any
 environment where native extensions are problematic.
 
 === Installation
@@ -99,7 +99,6 @@ Complete support for all XML node types:
 
 * No C extension compilation required
 * Works on JRuby and TruffleRuby
-* Compatible with Opal for browser environments
 * Easier debugging and introspection
 * No platform-specific build issues
 
@@ -145,7 +144,6 @@ Based on benchmarks:
 
 * Pure Ruby environment is required (JRuby, TruffleRuby)
 * C extensions cannot be compiled or used
-* Browser deployment via Opal is needed
 * Full XPath 1.0 support is required without C dependencies
 * Easier debugging of XML processing is desired
 
