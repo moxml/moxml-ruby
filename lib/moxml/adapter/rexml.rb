@@ -3,6 +3,8 @@
 require "rexml/document"
 require "rexml/xpath"
 require "rexml/streamlistener"
+require "rexml/parsers/streamparser"
+require "rexml/source"
 require "set"
 
 module Moxml
@@ -97,9 +99,6 @@ module Moxml
         # @param handler [Moxml::SAX::Handler] Moxml SAX handler
         # @return [void]
         def sax_parse(xml, handler)
-          require "rexml/parsers/streamparser"
-          require "rexml/source"
-
           bridge = REXMLStreamBridge.new(handler)
 
           xml_string = xml.is_a?(IO) || xml.is_a?(StringIO) ? xml.read : xml.to_s

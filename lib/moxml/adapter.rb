@@ -23,6 +23,12 @@ module Moxml
 
     AVAILABLE_ADAPTERS = %i[nokogiri oga rexml libxml leptris].freeze
 
+    # Engines whose Ruby binding can run in a non-main Ractor. The
+    # C-extension bindings (nokogiri, libxml, oga) raise raw
+    # Ractor::UnsafeError/IsolationError on first use; Adapter.load
+    # names that boundary instead of leaking the gem error.
+    RACTOR_CAPABLE_ADAPTERS = %i[leptris rexml].freeze
+
     # Registry mapping adapter names to their class name suffixes.
     # Special cases live here instead of a case statement, keeping the
     # dispatch open for extension.
@@ -63,6 +69,15 @@ module Moxml
       def load(name)
         validate_platform!(name)
         const_name = const_name_for(name)
+        if RactorLocal.available? && !RactorLocal.main? &&
+            !ractor_capable?(name)
+          raise Moxml::AdapterError.new(
+            "the :#{name} adapter cannot run in a non-main Ractor; " \
+            "use :leptris or :rexml",
+            adapter: name,
+            operation: "ractor_load",
+          )
+        end
         # A non-main Ractor cannot require (Ruby < 3.4), so reuse an
         # adapter constant the main Ractor already loaded.
         if RactorLocal.available? && !RactorLocal.main? &&
@@ -71,7 +86,9 @@ module Moxml
         end
 
         require_adapter(name)
-        const_get(const_name)
+        klass = const_get(const_name)
+        preload_adapter_global_content!(name, const_name)
+        klass
       rescue LoadError => e
         raise Moxml::AdapterError.new(
           "Could not load #{name} adapter. Please ensure the #{name} gem is installed",
@@ -83,6 +100,10 @@ module Moxml
 
       def available?(name)
         platform_adapters.include?(name.to_sym)
+      end
+
+      def ractor_capable?(name)
+        RACTOR_CAPABLE_ADAPTERS.include?(name.to_sym)
       end
 
       def platform_adapters
@@ -120,6 +141,61 @@ module Moxml
             operation: "require",
             native_error: e,
           )
+        end
+      end
+
+      # Resolve the adapter's own nested autoloads on the Ractor that
+      # loaded it: non-main Ractors on Ruby < 3.4 cannot trigger
+      # autoload later. The adapter's gem is already required here.
+      # A non-main Ractor that loads the adapter itself (Ruby >= 3.4
+      # per-Ractor require) keeps the lazy path: eagerly resolving a
+      # gem's whole namespace can touch Ractor-unsafe setup.
+      def preload_adapter_global_content!(name, const_name)
+        return unless RactorLocal.available? && RactorLocal.main?
+
+        preload_namespace_autoloads!(const_get(const_name, false))
+        custom_name = "Customized#{const_name}"
+        if const_defined?(custom_name, false)
+          preload_namespace_autoloads!(const_get(custom_name, false))
+        end
+        # The leptris binding lazy-loads its node kind classes
+        # (Namespace, DocType, ...); the adapter's node_type walks
+        # them, so resolve the binding's namespace here too.
+        preload_external_autoloads!(::Leptris::XML) if name == :leptris
+      rescue LoadError
+        nil
+      end
+
+      def preload_namespace_autoloads!(namespace, seen = {}.compare_by_identity)
+        return unless namespace.is_a?(Module)
+        return if seen[namespace]
+
+        seen[namespace] = true
+        namespace.constants(false).each do |name|
+          value = begin
+            namespace.const_get(name, false)
+          rescue LoadError
+            next
+          end
+          next unless value.is_a?(Module) &&
+            value.name.to_s.start_with?("Moxml")
+
+          preload_namespace_autoloads!(value, seen)
+        end
+      end
+
+      def preload_external_autoloads!(namespace, seen = {}.compare_by_identity)
+        return unless namespace.is_a?(Module)
+        return if seen[namespace]
+
+        seen[namespace] = true
+        namespace.constants(false).each do |name|
+          value = begin
+            namespace.const_get(name, false)
+          rescue LoadError
+            next
+          end
+          preload_external_autoloads!(value, seen) if value.is_a?(Module)
         end
       end
     end

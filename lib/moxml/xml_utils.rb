@@ -45,8 +45,10 @@ module Moxml
     # Real documents reuse a handful of distinct element names; the
     # memo turns the per-create regex into a hash probe after the
     # first sight of a name. Capped — hostile vocabularies fall back
-    # to the regex.
-    VALID_ELEMENT_NAMES = {}.compare_by_identity
+    # to the regex. Ractor-capable runtimes keep the memo in
+    # Ractor-local storage; the constant exists only where that
+    # storage is unavailable (a mutable Hash constant is unshareable).
+    VALID_ELEMENT_NAMES = {}.compare_by_identity unless RactorLocal.available?
 
     def valid_element_names_cache
       if RactorLocal.available?

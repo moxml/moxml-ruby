@@ -394,11 +394,20 @@ module Moxml
       @preload_entity_sets = snapshot[:preload_entity_sets].dup
       @entity_load_mode = snapshot[:entity_load_mode]
       @entity_provider = snapshot[:entity_provider]
+      @entity_provider_unshareable = snapshot[:entity_provider_unshareable]
       @namespace_validation_mode = snapshot[:namespace_validation_mode]
       @entity_restoration_mode = snapshot[:entity_restoration_mode]
       @builder_strict = snapshot[:builder_strict]
       @entity_mode = snapshot[:entity_mode]
       self
+    end
+
+    # True when the main Ractor's entity_provider could not be shared
+    # with workers (a custom provider is a Proc, which is not
+    # shareable). Context#entity_registry refuses loudly instead of
+    # silently building an empty :custom registry.
+    def entity_provider_unshareable?
+      @entity_provider_unshareable == true
     end
 
     def sync_ractor_snapshot!
@@ -410,10 +419,8 @@ module Moxml
 
     def ractor_snapshot_values
       provider = @entity_provider
-      unless defined?(::Ractor) && ::Ractor.respond_to?(:shareable?) &&
-          ::Ractor.shareable?(provider)
-        provider = nil
-      end
+      provider_shareable = defined?(::Ractor) &&
+        ::Ractor.respond_to?(:shareable?) && ::Ractor.shareable?(provider)
 
       values = {
         adapter_name: @adapter_name,
@@ -425,7 +432,8 @@ module Moxml
         preload_entity_sets: Array(@preload_entity_sets)
           .map { |v| freeze_ractor_value(v) }.freeze,
         entity_load_mode: @entity_load_mode,
-        entity_provider: provider,
+        entity_provider: provider_shareable ? provider : nil,
+        entity_provider_unshareable: !provider.nil? && !provider_shareable,
         namespace_validation_mode: @namespace_validation_mode,
         entity_restoration_mode: @entity_restoration_mode,
         entity_mode: @entity_mode,

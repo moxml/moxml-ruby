@@ -475,6 +475,14 @@ module Moxml
     private
 
     def build_entity_registry
+      if config.entity_load_mode == :custom &&
+          config.entity_provider.nil? && config.entity_provider_unshareable?
+        raise Moxml::Error,
+              "the configured entity_provider is not shareable and cannot " \
+              "be used from a non-main Ractor; load custom entities on the " \
+              "main Ractor or supply a shareable provider"
+      end
+
       registry = EntityRegistry.new(
         mode: config.entity_load_mode,
         entity_provider: config.entity_provider,

@@ -88,7 +88,7 @@ module Moxml
         # receives; item qnames are in the Clark form the face
         # receives; item namespaces use the face's spellings
         # ("local", "tns", or the URI).
-        WILDCARD_CASES = [
+        WILDCARD_CASES = RactorLocal.shareable([
           ["##any", "strict", nil, [], "local", "{}x", false, [], true, nil],
           ["##any", "strict", nil, [], "tns", "{}x", false, [], true, nil],
           ["##other", "strict", nil, [], "local", "{}x", false, [], false, nil],
@@ -127,7 +127,7 @@ module Moxml
            "not_namespace"],
           ["urn:a", "lax", "urn:z", [], "urn:z", "{}x", false, [], false,
            "not_namespace"],
-        ].map(&:freeze).freeze
+        ].map(&:freeze).freeze)
 
         private
 
@@ -276,7 +276,7 @@ module Moxml
         # (spec/moxml/xsd_regex_conformance_spec.rb) and exported to
         # conformance/moxml-conformance.json for the Rust/TS runners.
         # Each row: [pattern, value, matches, translatable].
-        CONFORMANCE_CASES = [
+        CONFORMANCE_CASES = RactorLocal.shareable([
           ["\\p{IsBasicLatin}+", "abc", true, true],
           ["\\p{IsBasicLatin}+", "", false, true],
           ["\\P{IsLatin-1Supplement}", "a", true, true],
@@ -298,7 +298,7 @@ module Moxml
           ["\\i\\c*", "x", false, false],
           ["[\\p{IsBasicLatin}-[abc]]+", "a", false, false],
           ["\\p{IsNoSuchBlock}", "a", false, false],
-        ].map(&:freeze).freeze
+        ].map(&:freeze).freeze)
 
         def scan(pattern)
           out = +""

@@ -538,12 +538,17 @@ module Moxml
       # unguarded bridges).
       # Class-body level: a bare @ivar inside `class << self` lands
       # on the singleton's singleton, invisible to the methods at
-      # call time (same shape as @native_doc_roots below).
-      @binding_of = if Context::WEAK_WRAPPERS
-                      ObjectSpace::WeakMap.new
-                    else
-                      {}.compare_by_identity
-                    end
+      # call time (same shape as @native_doc_roots below). Only the
+      # no-Ractor-storage fallback uses the class ivar — on Ractor
+      # runtimes the registry is Ractor-local and the unshareable
+      # Hash must not exist on the class at all.
+      unless RactorLocal.available?
+        @binding_of = if Context::WEAK_WRAPPERS
+                        ObjectSpace::WeakMap.new
+                      else
+                        {}.compare_by_identity
+                      end
+      end
       # Strong-mode valve (MRI < 3.4 only): the registry is
       # class-level and per-node, so a hard bound keeps parse-heavy
       # processes flat. A clear re-bridges on the next to_binding —
@@ -580,13 +585,16 @@ module Moxml
         # append per the engine's contract; the binding re-encodes
         # nothing, the model names them).
         def capabilities
-          if RactorLocal.available?
-            RactorLocal.fetch(:__moxml_leptris_capabilities__) do
+          snapshot = @capabilities
+          return snapshot if snapshot
+
+          if RactorLocal.available? && !RactorLocal.main?
+            return RactorLocal.fetch(:__moxml_leptris_capabilities__) do
               build_capabilities
             end
-          else
-            @capabilities ||= build_capabilities
           end
+
+          @capabilities = RactorLocal.shareable(build_capabilities)
         end
 
         def build_capabilities
@@ -633,16 +641,20 @@ module Moxml
         end
 
         def engine_descriptor
-          if RactorLocal.available?
-            RactorLocal.fetch(:__moxml_leptris_engine_descriptor__) do
+          snapshot = @engine_descriptor
+          return snapshot if snapshot
+
+          if RactorLocal.available? && !RactorLocal.main?
+            return RactorLocal.fetch(:__moxml_leptris_engine_descriptor__) do
               ::Leptris::XML.capabilities if defined?(::Leptris::XML.capabilities)
             end
-          else
-            @engine_descriptor ||=
-              if defined?(::Leptris::XML.capabilities)
-                ::Leptris::XML.capabilities
-              end
           end
+
+          @engine_descriptor = RactorLocal.shareable(
+            if defined?(::Leptris::XML.capabilities)
+              ::Leptris::XML.capabilities
+            end,
+          )
         end
 
         # WeakMap has no #clear — 0.5.100's valve crashed every parse
@@ -911,12 +923,16 @@ module Moxml
 
       if NATIVE_READ_LAYER
         # root NativeNode -> binding document (recorded at #root
-        # mint; the native layer exposes no document accessor).
-        @native_doc_roots = if Context::WEAK_WRAPPERS
-                              ObjectSpace::WeakMap.new
-                            else
-                              {}.compare_by_identity
-                            end
+        # mint; the native layer exposes no document accessor). The
+        # class ivar is the no-Ractor-storage fallback only; on
+        # Ractor runtimes the registry is Ractor-local.
+        unless RactorLocal.available?
+          @native_doc_roots = if Context::WEAK_WRAPPERS
+                                ObjectSpace::WeakMap.new
+                              else
+                                {}.compare_by_identity
+                              end
+        end
         # Same strong-mode valve, keyed per document root (tiny).
         NATIVE_DOC_ROOTS_CAP = 1_024
 
@@ -1507,13 +1523,14 @@ module Moxml
       end
 
       def self.native_c14n_byte_safe?
-        if RactorLocal.available?
+        verdict = @native_c14n_byte_safe
+        return verdict unless verdict.nil?
+
+        if RactorLocal.available? && !RactorLocal.main?
           return RactorLocal.fetch(:__moxml_leptris_c14n_byte_safe__) do
             probe_native_c14n_byte_safe
           end
         end
-
-        return @native_c14n_byte_safe unless @native_c14n_byte_safe.nil?
 
         @native_c14n_byte_safe = probe_native_c14n_byte_safe
       end
@@ -1804,13 +1821,12 @@ module Moxml
         # to see the inserted element. True on fixed builds, so the
         # guard auto-retires without a moxml release.
         def native_xpath_index_fixed?
-          if RactorLocal.available?
-            return RactorLocal.fetch(:__moxml_leptris_xpath_index_fixed__) do
-              probe_native_xpath_index_fixed
-            end
-          end
+          verdict = @native_xpath_index_fixed
+          return verdict unless verdict.nil?
 
-          return @native_xpath_index_fixed unless @native_xpath_index_fixed.nil?
+          if RactorLocal.available? && !RactorLocal.main?
+            return RactorLocal.fetch(:__moxml_leptris_xpath_index_fixed__) { probe_native_xpath_index_fixed }
+          end
 
           @native_xpath_index_fixed = probe_native_xpath_index_fixed
         end
@@ -1840,13 +1856,12 @@ module Moxml
         # restore the fast path automatically. Bindings without the
         # memo faces have nothing to go stale.
         def children_read_splice_safe?
-          if RactorLocal.available?
-            return RactorLocal.fetch(:__moxml_leptris_children_read_splice_safe__) do
-              probe_children_read_splice_safe
-            end
-          end
+          verdict = @children_read_splice_safe
+          return verdict unless verdict.nil?
 
-          return @children_read_splice_safe unless @children_read_splice_safe.nil?
+          if RactorLocal.available? && !RactorLocal.main?
+            return RactorLocal.fetch(:__moxml_leptris_children_read_splice_safe__) { probe_children_read_splice_safe }
+          end
 
           @children_read_splice_safe = probe_children_read_splice_safe
         end
@@ -5372,13 +5387,12 @@ module Moxml
         # whose reserved-prefix branch matches default-namespace
         # elements.
         def xmlns_native?
-          if RactorLocal.available?
-            return RactorLocal.fetch(:__moxml_leptris_xmlns_native__) do
-              probe_xmlns_native
-            end
-          end
+          verdict = @xmlns_native
+          return verdict unless verdict.nil?
 
-          return @xmlns_native unless @xmlns_native.nil?
+          if RactorLocal.available? && !RactorLocal.main?
+            return RactorLocal.fetch(:__moxml_leptris_xmlns_native__) { probe_xmlns_native }
+          end
 
           @xmlns_native = probe_xmlns_native
         end

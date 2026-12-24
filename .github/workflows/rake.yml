@@ -68,3 +68,27 @@ jobs:
 
       - name: Full battery at the fixed seed
         run: bundle exec rspec --order rand:424242
+
+  # Ractor support is Ruby-version-sensitive (per-Ractor require and
+  # the WEAK_WRAPPERS allowlist differ by version). Run the Ractor
+  # safety suite on the 4.0/4.1 lanes where cold workers are supported.
+  ractor-safety:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby: [ "4.0", "4.1" ]
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: ${{ matrix.ruby }}
+          bundler-cache: false
+
+      - name: Install dependencies
+        run: bundle install
+
+      - name: Run Ractor safety suite
+        run: bundle exec rspec spec/moxml/ractor_safety_spec.rb

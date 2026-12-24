@@ -530,4 +530,187 @@ RSpec.describe "Ractor safety" do
       expect(out).to include("RACTOR_OK"), "subprocess output:\n#{out}"
     end
   end
+
+  describe "global content and per-Ractor state" do
+    it "preloads the core and adapter autoloads on the main Ractor" do
+      out = run_ractor_script(<<~'RUBY')
+        require "moxml"
+        Moxml::Adapter.load(:leptris)
+        unresolved = Moxml.constants(false).select { |name| Moxml.autoload?(name) }
+        [
+          Moxml::Adapter::Leptris,
+          Moxml::Adapter::CustomizedLeptris,
+          Leptris::XML,
+        ].each do |namespace|
+          unresolved.concat(
+            namespace.constants(false).select { |name| namespace.autoload?(name) },
+          )
+        end
+        abort "unresolved autoloads: #{unresolved.inspect}" unless unresolved.empty?
+        puts "RACTOR_OK"
+      RUBY
+      expect(out).to include("RACTOR_OK"), "subprocess output:\n#{out}"
+    end
+
+    it "keeps EntityRegistry data and defaults Ractor-safe" do
+      out = run_ractor_script(<<~'RUBY')
+        require "moxml"
+        Moxml.with_config(:leptris, true, "UTF-8") do
+          Moxml.parse("<warm/>")
+          Moxml::EntityRegistry.entity_data
+          Moxml::EntityRegistry.default
+        end
+
+        r = Ractor.new do
+          checks = {}
+          checks[:data] = Moxml::EntityRegistry.entity_data.size.positive?
+          checks[:default] = Moxml::EntityRegistry.default.declared?("nbsp")
+          checks[:shareable] = Ractor.shareable?(Moxml::EntityRegistry.entity_data)
+          Moxml::EntityRegistry.reset
+          checks[:reset] = Moxml::EntityRegistry.entity_data.size.positive?
+          checks[:conformance] = [
+            Moxml::EntityRegistry::ENTITY_CONFORMANCE_CASES,
+            Moxml::XSD::BuiltinLexical::CONFORMANCE_CASES,
+            Moxml::XSD::SchemaRules::Wildcard::WILDCARD_CASES,
+          ].all? { |rows| rows.size.positive? }
+          bad = checks.select { |_, ok| ok != true }.keys
+          bad.empty? ? [:ok].freeze : [:bad, bad].freeze
+        rescue StandardError => e
+          [:error, e.class.name, e.message].freeze
+        end
+        value = r.respond_to?(:value) ? r.value : r.take
+        abort "bad entity registry result: #{value.inspect}" unless value == [:ok]
+        puts "RACTOR_OK"
+      RUBY
+      expect(out).to include("RACTOR_OK"), "subprocess output:\n#{out}"
+    end
+
+    it "answers the Nokogiri lazy probe without touching its engine in a worker" do
+      out = run_ractor_script(<<~'RUBY')
+        require "moxml"
+        Moxml::Adapter.load(:nokogiri)
+        r = Ractor.new do
+          [:ok, Moxml::Adapter::Nokogiri.native_c14n_byte_safe?].freeze
+        rescue StandardError => e
+          [:error, e.class.name, e.message].freeze
+        end
+        value = r.respond_to?(:value) ? r.value : r.take
+        abort "bad nokogiri probe result: #{value.inspect}" unless value == [:ok, false]
+        puts "RACTOR_OK"
+      RUBY
+      expect(out).to include("RACTOR_OK"), "subprocess output:\n#{out}"
+    end
+
+    it "refuses Ractor-unsafe adapters with a named error" do
+      out = run_ractor_script(<<~'RUBY')
+        require "moxml"
+        Moxml.with_config(:leptris, true, "UTF-8") do
+          Moxml.parse("<warm/>")
+          Moxml::Adapter.load(:nokogiri)
+        end
+        r = Ractor.new do
+          begin
+            Moxml.new(:nokogiri).parse("<r/>")
+            [:bad].freeze
+          rescue Moxml::AdapterError => e
+            [:ok, e.message.include?("non-main Ractor")].freeze
+          end
+        end
+        value = r.respond_to?(:value) ? r.value : r.take
+        abort "bad unsafe-adapter result: #{value.inspect}" unless value == [:ok, true]
+        puts "RACTOR_OK"
+      RUBY
+      expect(out).to include("RACTOR_OK"), "subprocess output:\n#{out}"
+    end
+
+    it "raises a named error for an unshareable custom entity provider" do
+      out = run_ractor_script(<<~'RUBY')
+        require "moxml"
+        Moxml.with_config(:leptris, true, "UTF-8") do
+          Moxml.parse("<warm/>")
+          config = Moxml::Config.default
+          config.entity_load_mode = :custom
+          config.entity_provider = -> { { "x" => "y" } }
+        end
+        r = Ractor.new do
+          config = Moxml::Config.default
+          config.entity_load_mode = :custom
+          context = Moxml::Context.new(config)
+          begin
+            context.entity_registry
+            [:bad].freeze
+          rescue Moxml::Error => e
+            [:ok, e.message.include?("entity_provider")].freeze
+          end
+        end
+        value = r.respond_to?(:value) ? r.value : r.take
+        abort "bad entity-provider result: #{value.inspect}" unless value == [:ok, true]
+        puts "RACTOR_OK"
+      RUBY
+      expect(out).to include("RACTOR_OK"), "subprocess output:\n#{out}"
+    end
+
+    it "refuses to freeze or make_shareable a document instead of bricking it" do
+      out = run_ractor_script(<<~RUBY)
+        require "moxml"
+        doc = Moxml.parse("<r><a>x</a></r>")
+        begin
+          doc.freeze
+          abort "freeze did not raise"
+        rescue Moxml::Error
+          nil
+        end
+        begin
+          Ractor.make_shareable(doc)
+          abort "make_shareable did not raise"
+        rescue Moxml::Error
+          nil
+        end
+        abort "document bricked" unless doc.root.name == "r" &&
+          doc.to_xml.include?("<a>x</a>")
+        puts "RACTOR_OK"
+      RUBY
+      expect(out).to include("RACTOR_OK"), "subprocess output:\n#{out}"
+    end
+
+    it "publishes install-invariant leptris verdicts and node maps to workers" do
+      out = run_ractor_script(<<~'RUBY')
+        require "moxml"
+        Moxml.with_config(:leptris, true, "UTF-8") do
+          Moxml.parse("<warm/>")
+          Moxml::Adapter::Leptris.native_c14n_byte_safe?
+          Moxml::Adapter::Leptris.native_xpath_index_fixed?
+          Moxml::Adapter::Leptris.children_read_splice_safe?
+          Moxml::Adapter::Leptris.xmlns_native?
+          Moxml::Adapter::Leptris.capabilities
+          Moxml::Node.node_type_map
+          Moxml::Node.contract_modules
+        end
+        expected = [
+          Moxml::Adapter::Leptris.native_c14n_byte_safe?,
+          Moxml::Adapter::Leptris.native_xpath_index_fixed?,
+          Moxml::Adapter::Leptris.children_read_splice_safe?,
+          Moxml::Adapter::Leptris.xmlns_native?,
+          Moxml::Adapter::Leptris.capabilities,
+          Moxml::Node.node_type_map,
+          Moxml::Node.contract_modules,
+        ].freeze
+        r = Ractor.new do
+          [
+            Moxml::Adapter::Leptris.native_c14n_byte_safe?,
+            Moxml::Adapter::Leptris.native_xpath_index_fixed?,
+            Moxml::Adapter::Leptris.children_read_splice_safe?,
+            Moxml::Adapter::Leptris.xmlns_native?,
+            Moxml::Adapter::Leptris.capabilities,
+            Moxml::Node.node_type_map,
+            Moxml::Node.contract_modules,
+          ].freeze
+        end
+        value = r.respond_to?(:value) ? r.value : r.take
+        abort "bad published verdicts: #{value.inspect}" unless value == expected
+        puts "RACTOR_OK"
+      RUBY
+      expect(out).to include("RACTOR_OK"), "subprocess output:\n#{out}"
+    end
+  end
 end

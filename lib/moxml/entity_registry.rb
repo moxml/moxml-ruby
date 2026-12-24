@@ -55,7 +55,7 @@ module Moxml
     # known codepoint restores only with restore_entities on (the
     # strict mode answers as lenient until DTD parsing exists); an
     # unknown codepoint never restores.
-    ENTITY_CONFORMANCE_CASES = [
+    ENTITY_CONFORMANCE_CASES = RactorLocal.shareable([
       [{ "amp" => "&" }, "amp", 38, false, "lenient",
        true, 38, ["amp"], "amp", true, true],
       [{ "NonBreakingSpace" => "\u00A0", "nbsp" => "\u00A0" },
@@ -80,26 +80,57 @@ module Moxml
        false, nil, [], nil, false, false],
       [{ "nbsp" => "\u00A0" }, "nope", 9999, true, "lenient",
        false, nil, [], nil, false, false],
-    ].map(&:freeze).freeze
+    ].map(&:freeze).freeze)
+
+    ENTITY_DATA_KEY = :__moxml_entity_data__
+    DEFAULT_KEY = :__moxml_entity_registry_default__
 
     class << self
       # Get the raw entity data from the bundled JSON source
       # @return [Hash{String => String}] entity name to character mapping
       def entity_data
-        @entity_data ||= load_entity_data
+        cached = @entity_data
+        return cached if cached
+
+        if RactorLocal.available? && !RactorLocal.main?
+          return RactorLocal.fetch(ENTITY_DATA_KEY) { load_entity_data }
+        end
+
+        data = load_entity_data
+        if RactorLocal.available?
+          data = RactorLocal.shareable(data)
+          @entity_data = data
+          RactorLocal.store(ENTITY_DATA_KEY, data)
+        else
+          @entity_data = data
+        end
+        data
       end
 
       # Get the default registry instance (lazy loaded)
       # @return [EntityRegistry]
       def default
-        @default ||= new
+        if RactorLocal.available?
+          RactorLocal.fetch(DEFAULT_KEY) { new }
+        else
+          @default ||= new
+        end
       end
 
       # Reset the default registry (mainly for testing)
       # @return [void]
       def reset
-        @default = nil
-        @entity_data = nil
+        if RactorLocal.available?
+          RactorLocal.store(DEFAULT_KEY, nil)
+          RactorLocal.store(ENTITY_DATA_KEY, nil)
+          if RactorLocal.main?
+            @default = nil
+            @entity_data = nil
+          end
+        else
+          @default = nil
+          @entity_data = nil
+        end
       end
 
       private
