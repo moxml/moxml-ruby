@@ -106,6 +106,23 @@ RSpec.describe "port parity: attribute cache, children=, namespaces, XPath" do
     end
   end
 
+  describe "parenthesized filter predicates on reverse axes" do
+    it "applies filter positions in document order like Nokogiri" do
+      doc = context.parse(
+        '<r><clause id="1"><clause id="2"><clause id="3"><p>t</p>' \
+        "</clause></clause></clause></r>",
+      )
+      para = doc.at("//p")
+
+      expect(para.xpath("(./ancestor::clause)[last()]").map { |x| x["id"] })
+        .to eq(["3"])
+      expect(para.xpath("(./ancestor::clause)[1]").map { |x| x["id"] })
+        .to eq(["1"])
+      expect(para.xpath("./ancestor::clause[last()]").map { |x| x["id"] })
+        .to eq(["1"])
+    end
+  end
+
   describe "detached element XPath context" do
     it "does not poison the document element index for later renames" do
       doc = context.parse("<r><a>1</a><a>2</a></r>")
