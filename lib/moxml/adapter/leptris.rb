@@ -5006,6 +5006,12 @@ module Moxml
             node = to_binding(node)
           end
           return nil unless native_context_node?(node)
+          # A detached element (no parent) context: evaluating on the
+          # native engine builds the document's element index from the
+          # detached subtree's document; the index is not invalidated
+          # by element renames (leptris_element_set_name gap), leaving
+          # later queries stale. The Ruby engine walks the subtree.
+          return nil if node.is_a?(::Leptris::XML::Element) && node.parent.nil?
           # Hash-bound xmlns rides native on probing bindings
           # (leptris resolves the reserved prefix from the hash);
           # empty mappings (xmlns="") select no-namespace elements

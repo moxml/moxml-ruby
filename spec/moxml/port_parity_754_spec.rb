@@ -106,6 +106,17 @@ RSpec.describe "port parity: attribute cache, children=, namespaces, XPath" do
     end
   end
 
+  describe "detached element XPath context" do
+    it "does not poison the document element index for later renames" do
+      doc = context.parse("<r><a>1</a><a>2</a></r>")
+      detached = doc.create_element("x")
+      16.times { detached.xpath(".//zzz") }
+      doc.xpath("//a").each { |n| n.name = "b" }
+
+      expect(doc.xpath("//b").map(&:text)).to eq(["1", "2"])
+    end
+  end
+
   describe "attach-time namespace reconciliation" do
     it "reconciles node children assigned through children=" do
       doc = context.parse('<r xmlns="u"><a/></r>')
