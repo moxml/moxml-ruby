@@ -107,6 +107,17 @@ RSpec.describe "port parity: attribute cache, children=, namespaces, XPath" do
     end
   end
 
+  describe "element renames and the native element index" do
+    it "sees renamed elements through the renamed path" do
+      doc = context.parse("<r><example><figure/></example></r>")
+      doc.xpath("//example/figure")
+
+      doc.at("//example").name = "figure"
+
+      expect(doc.xpath("//figure/figure").size).to eq(1)
+    end
+  end
+
   describe "parenthesized filter predicates on reverse axes" do
     it "applies filter positions in document order like Nokogiri" do
       doc = context.parse(
