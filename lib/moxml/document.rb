@@ -52,6 +52,16 @@ module Moxml
       self
     end
 
+    # Nokogiri parity: a document node has no attributes; reads answer
+    # nil and writes are ignored rather than raising on the wrapper.
+    def [](_name)
+      nil
+    end
+
+    def []=(_name, _value)
+      nil
+    end
+
     def root=(element)
       owner = element.is_a?(Node) && element.document
       # Only a genuinely ATTACHED foreign element adopts: the document
