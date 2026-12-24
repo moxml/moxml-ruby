@@ -206,7 +206,17 @@ module Moxml
       natives = case node_or_nodes
                 when String
                   wrapper = "_moxml_children_#{Process.pid}_#{object_id}"
-                  wrapper_doc = context.parse("<#{wrapper}>#{node_or_nodes}</#{wrapper}>")
+                  declarations = in_scope_namespace_declarations
+                  decl_attr = declarations.empty? ? "" : " #{declarations}"
+                  # Nokogiri parses children= markup with recovery:
+                  # a well-formed document context still completes
+                  # unbalanced fragments (the ToC builder relies on
+                  # it). The wrapper carries the element's in-scope
+                  # namespace declarations so prefixes resolve.
+                  wrapper_doc = context.parse(
+                    "<#{wrapper}#{decl_attr}>#{node_or_nodes}</#{wrapper}>",
+                    strict: false,
+                  )
                   # #355: engines that move/copy across documents by
                   # reference (leptris absorb) leave the attached
                   # nodes pool-owned by the SOURCE document; the

@@ -148,7 +148,13 @@ module Moxml
         )
       end
 
-      @fragment_root.children.map(&:to_xml).join
+      # Nokogiri's Builder#to_xml emits empty elements self-closing
+      # (<br/>); the document default expand_empty: true would emit
+      # <br></br> and HTML pipelines that reparse the output (Word
+      # HTML) would see </br> as a second <br/> (moxml#754).
+      @fragment_root.children.map do |child|
+        child.to_xml(indent: 0, expand_empty: false)
+      end.join
     end
 
     # Namespace-scoped tag syntax (#371, Nokogiri's xml["p"].tag
