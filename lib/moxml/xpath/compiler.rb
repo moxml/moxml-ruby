@@ -367,7 +367,11 @@ module Moxml
       def on_filter_expr(ast, input, &block)
         expr, *predicates = ast.children
 
-        result_ast = expr
+        # A FilterExpr predicate positions nodes in document order
+        # regardless of the axis the primary expression used:
+        # (ancestor::clause)[last()] selects the nearest ancestor,
+        # while ancestor::clause[last()] selects the outermost.
+        result_ast = AST::Node.new(:document_ordered, [expr])
         predicates.each do |pred_wrapper|
           predicate_expr = pred_wrapper
           if pred_wrapper.is_a?(AST::Node) &&
@@ -379,6 +383,26 @@ module Moxml
         end
 
         process(result_ast, input, &block)
+      end
+
+      # Yields a node-set's nodes in document order (FilterExpr
+      # predicate context, XPath 1.0 §3.3).
+      def on_document_ordered(ast, input, &block)
+        expr = ast.children[0]
+        set = unique_literal(:ordered_set)
+        nodeset_class = const_ref("Moxml", "NodeSet")
+        empty_array = Ruby::Node.new(:array, [])
+        code = set.assign(
+          Ruby::Node.new(:send, [nodeset_class, "new", empty_array,
+                                 context_literal]),
+        ).followed_by(process(expr, input) { |node| set << node })
+          .followed_by(set.assign(set.document_order))
+        if block
+          node_var = unique_literal(:ordered_node)
+          code.followed_by(set.each.add_block(node_var) { yield node_var })
+        else
+          code
+        end
       end
 
       # AXIS: child - direct children

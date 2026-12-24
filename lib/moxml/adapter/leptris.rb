@@ -5262,6 +5262,11 @@ module Moxml
           NATIVE_GATE_CACHE.get_or_set(expression) do
             ast = XPath::Parser.parse_with_cache(expression)
             next false if ast_contains_type?(ast, :variable)
+            # Parenthesized filter predicates position node-sets in
+            # document order, not axis order — the native engine
+            # applies axis order; the Ruby compiler implements the
+            # FilterExpr rule.
+            next false if ast_contains_type?(ast, :filter_expr)
             next false if uses_xmlns_prefix?(ast)
             next false if contains_namespace_axis?(ast)
             next false if !PREFIXED_ATTR_PREDICATES_NATIVE && prefixed_attribute_test?(ast)
