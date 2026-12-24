@@ -26,6 +26,12 @@ RSpec.shared_examples "Moxml::Attribute" do
         expect(attribute.value).to eq("value")
       end
 
+      it "answers the owner document and parent element" do
+        doc.add_child(element)
+        expect(attribute.document).to eq(doc)
+        expect(attribute.parent).to eq(element)
+      end
+
       it "sets name" do
         attribute.name = "new_name"
         expect(attribute.name).to eq("new_name")
