@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "open3"
+require "rbconfig"
 require "spec_helper"
 
 # Nokogiri-parity batch surfaced by the metanorma Moxml port
@@ -54,6 +56,31 @@ RSpec.describe "Nokogiri dup and attach parity" do
         '<r xmlns="u"><a><wrap><inner></inner>' \
         '<other xmlns="v"></other></wrap></a></r>',
       )
+    end
+  end
+
+  describe "the FFI-only leptris lane (no NativeNode)" do
+    # A leptris install without the per-minor native bundle (Ruby 4.1 on
+    # the released platform gems today) falls back to the FFI lane, where
+    # Leptris::XML::NativeNode is not defined. The attach path must not
+    # name the native constant directly.
+    it "attaches across documents without the native layer" do
+      script = <<~RUBY
+        require "leptris"
+        Leptris::XML.send(:remove_const, :NativeNode) if Leptris::XML.const_defined?(:NativeNode, false)
+        require "moxml"
+        doc = Moxml.new(:leptris)
+        target = doc.parse('<a xmlns:x="urn:x"><x:b/></a>')
+        source = doc.parse('<c xmlns:x="urn:x"/>')
+        target.root.add_child(source.root)
+        puts target.to_xml.include?("<c") ? "attached" : "missing"
+      RUBY
+      stdout, stderr, status = Open3.capture3(
+        RbConfig.ruby, "-I", File.expand_path("../../lib", __dir__), "-e", script
+      )
+
+      expect(status.success?).to be(true), stderr
+      expect(stdout).to eq("attached\n")
     end
   end
 
