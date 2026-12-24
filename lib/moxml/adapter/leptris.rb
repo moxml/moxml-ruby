@@ -5011,7 +5011,8 @@ module Moxml
           # detached subtree's document; the index is not invalidated
           # by element renames (leptris_element_set_name gap), leaving
           # later queries stale. The Ruby engine walks the subtree.
-          return nil if node.is_a?(::Leptris::XML::Element) && node.parent.nil?
+          return nil if node.is_a?(::Leptris::XML::Element) && node.parent.nil? &&
+            !(node.document && node.document.root.equal?(node))
           # Hash-bound xmlns rides native on probing bindings
           # (leptris resolves the reserved prefix from the hash);
           # empty mappings (xmlns="") select no-namespace elements

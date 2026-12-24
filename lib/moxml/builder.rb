@@ -138,7 +138,7 @@ module Moxml
     # Fragment serialization (#584): every top-level node serialized
     # and concatenated — no root, no declaration. Fragment mode
     # only; document builds keep the document's own to_xml.
-    def to_xml
+    def to_xml(expand_empty: true)
       unless @fragment
         raise Moxml::AdapterError.new(
           "Builder#to_xml is the fragment-mode serialization; " \
@@ -148,11 +148,15 @@ module Moxml
         )
       end
 
-      # Nokogiri's Builder serializes empty elements self-closing; the
-      # document default expands them, so the fragment face pins the
-      # compact Nokogiri shape explicitly.
+      # The fragment default keeps the lane's expanded empty form
+      # (<x></x>); expand_empty: false pins the compact Nokogiri
+      # Builder shape (<x/>) the HTML pipelines reparse.
       @fragment_root.children.map do |child|
-        child.to_xml(expand_empty: false, indent: 0)
+        if expand_empty
+          child.to_xml
+        else
+          child.to_xml(expand_empty: false, indent: 0)
+        end
       end.join
     end
 

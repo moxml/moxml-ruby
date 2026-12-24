@@ -96,13 +96,14 @@ RSpec.describe "port parity: attribute cache, children=, namespaces, XPath" do
   end
 
   describe "fragment builder serialization" do
-    it "self-closes empty elements like Nokogiri's builder" do
+    it "self-closes empty elements with expand_empty: false" do
       builder = Moxml.fragment
       builder.build do |xml|
         xml.p { |p| p.br clear: "all" }
       end
 
-      expect(builder.to_xml).to eq('<p><br clear="all"/></p>')
+      expect(builder.to_xml(expand_empty: false))
+        .to eq('<p><br clear="all"/></p>')
     end
   end
 
