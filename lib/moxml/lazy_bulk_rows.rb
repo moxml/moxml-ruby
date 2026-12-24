@@ -28,9 +28,18 @@ module Moxml
       @context = context
       @adapter = adapter
       @rows = nil
-      ObjectSpace.define_finalizer(
-        self, self.class.finalizer(result_ptr.address)
-      )
+      @finalizer_defined = false
+      if ractor_worker?
+        # The GC finalizer is main-Ractor state (a worker registration
+        # corrupts the heap); a worker pays the one-crossing mint up
+        # front instead of deferring the free.
+        materialize
+      else
+        ObjectSpace.define_finalizer(
+          self, self.class.finalizer(result_ptr.address)
+        )
+        @finalizer_defined = true
+      end
     end
 
     def length
@@ -69,10 +78,23 @@ module Moxml
     def materialize
       return @rows if @rows
 
-      ObjectSpace.undefine_finalizer(self)
+      ObjectSpace.undefine_finalizer(self) if @finalizer_defined
+      @finalizer_defined = false
       @rows = @document.xpath_result_rows_bulk(@ptr, @context, @adapter)
       @ptr = nil
       @rows
+    end
+
+    def ractor_worker?
+      return false unless defined?(::Ractor)
+
+      if ::Ractor.respond_to?(:main?)
+        !::Ractor.main?
+      else
+        !::Ractor.current.equal?(::Ractor.main)
+      end
+    rescue StandardError
+      false
     end
   end
 end

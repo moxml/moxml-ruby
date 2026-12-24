@@ -630,6 +630,54 @@ RSpec.describe "Ractor safety" do
       expect(out).to include("RACTOR_OK"), "subprocess output:\n#{out}"
     end
 
+    it "keeps attachment registries safe in non-main Ractors" do
+      out = run_ractor_script(<<~'RUBY')
+        require "moxml"
+        attachments = Moxml::NativeAttachment.for(:ractor_probe)
+        attachments.set(Object.new, :probe, true)
+        r = Ractor.new do
+          registry = Moxml::NativeAttachment.for(:ractor_probe)
+          keys = 400.times.map do |i|
+            key = Object.new
+            registry.set(key, :probe, i)
+            key
+          end
+          GC.start
+          ok = keys.each_with_index.all? { |key, i| registry.get(key, :probe) == i }
+          keys.each { |key| registry.delete(key, :probe) }
+          ok &&= keys.all? { |key| registry.none_set?(key, [:probe]) }
+          [:ok, ok].freeze
+        end
+        value = r.respond_to?(:value) ? r.value : r.take
+        abort "bad attachment result: #{value.inspect}" unless value == [:ok, true]
+        puts "RACTOR_OK"
+      RUBY
+      expect(out).to include("RACTOR_OK"), "subprocess output:\n#{out}"
+    end
+
+    it "drops unminted bulk XPath results in non-main Ractors" do
+      out = run_ractor_script(<<~'RUBY')
+        require "moxml"
+        Moxml.with_config(:leptris, true, "UTF-8") do
+          Moxml.parse("<warm/>")
+          r = Ractor.new do
+            100.times do |i|
+              doc = Moxml.parse(%Q(<r><a id="#{i}">x</a><b/></r>))
+              doc.xpath("//a").size
+            end
+            GC.start
+            [:ok].freeze
+          rescue StandardError => e
+            [:error, e.class.name, e.message].freeze
+          end
+          value = r.respond_to?(:value) ? r.value : r.take
+          abort "bad bulk xpath result: #{value.inspect}" unless value == [:ok]
+        end
+        puts "RACTOR_OK"
+      RUBY
+      expect(out).to include("RACTOR_OK"), "subprocess output:\n#{out}"
+    end
+
     it "raises a named error for an unshareable custom entity provider" do
       out = run_ractor_script(<<~'RUBY')
         require "moxml"
