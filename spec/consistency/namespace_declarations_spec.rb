@@ -17,8 +17,6 @@ NO_REMOVAL_FACE = %i[nokogiri libxml].freeze
 
 RSpec.describe "Namespace declarations across adapters" do
   Moxml::Adapter::AVAILABLE_ADAPTERS.each do |adapter_name|
-    next if adapter_name == :headed_ox # same engine as :ox
-
     context "with #{adapter_name}" do
       let(:ctx) { Moxml.new(adapter_name) }
 
@@ -130,7 +128,7 @@ RSpec.describe "Namespace declarations across adapters" do
       # The row-direct contract: the DETACHED XPath `@*` result row
       # itself resolves its prefix in scope, rebinds, and reflects the
       # rebind in the tree — no trip through the element's attribute
-      # surface. Converged on nokogiri, rexml, ox, libxml, and leptris
+      # surface. Converged on nokogiri, rexml, libxml, and leptris
       # (leptris bindings >= 1.9.470.1 wire the result-row owner face,
       # leptris-ruby#712). oga's rows carry no owner element — D-27.
       def row_direct_namespace_lane?(name)

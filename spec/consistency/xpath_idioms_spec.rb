@@ -33,8 +33,6 @@ RSpec.describe "XPath idioms across adapters" do
   end
 
   Moxml::Adapter::AVAILABLE_ADAPTERS.each do |adapter_name|
-    next if adapter_name == :headed_ox # same engine as :ox
-
     context "with #{adapter_name}" do
       let(:ctx) { Moxml.new(adapter_name) }
 

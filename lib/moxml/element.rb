@@ -288,13 +288,6 @@ module Moxml
     #
     # @return [Moxml::Element] self
     def append_xml(fragment)
-      if context.config.adapter_name == :ox
-        raise Moxml::AdapterError.new(
-          "append_xml is not supported by the Ox adapter (its customized node wrappers do not survive cross-document attachment)",
-          adapter: "Ox", operation: "append_xml",
-        )
-      end
-
       wrapper = context.parse("<m>#{fragment}</m>")
       children = wrapper.root.children.to_a
       children.each { |child| add_child(child) }
@@ -312,7 +305,7 @@ module Moxml
     # declaration of one prefix on an element, and no engine offers a
     # safe in-place rebind — the lanes used to answer four ways
     # (a duplicate xmlns attribute on leptris/oga/rexml, an ignored
-    # write on nokogiri, a silent replacement on ox; #653). Remove the
+    # write on nokogiri; #653). Remove the
     # declaration first (#remove_namespace), or declare on the element
     # that should carry the new binding.
     #

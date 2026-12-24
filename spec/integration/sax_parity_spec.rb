@@ -46,7 +46,7 @@ RSpec.describe "SAX parity across adapters" do
     expect(events.last).to eq([:end_document])
   end
 
-  adapters = %i[nokogiri oga rexml ox headed_ox libxml]
+  adapters = %i[nokogiri oga rexml libxml]
   adapters << :leptris if Object.const_defined?(:Leptris) &&
     Leptris::XML::Document.respond_to?(:create)
 

@@ -105,7 +105,7 @@ RSpec.describe Moxml::Reader do
 
   describe "engine gating" do
     it "raises loudly on engines without a streaming face" do
-      expect { described_class.new(xml, :ox) }
+      expect { described_class.new(xml, :oga) }
         .to raise_error(Moxml::NotImplementedError, /streaming|Reader/i)
     end
   end

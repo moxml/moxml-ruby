@@ -3,7 +3,7 @@
 # Cross-adapter contract parity (issue #198): every bundled adapter
 # runs the same behavioral battery, so parity is CI-enforced rather
 # than discovered by consumers.
-%w[nokogiri leptris ox oga rexml].each do |adapter_name|
+%w[nokogiri leptris oga rexml].each do |adapter_name|
   begin
     next unless Moxml::Adapter.load_available?(adapter_name.to_sym)
   rescue StandardError

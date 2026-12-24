@@ -26,14 +26,14 @@ RSpec.describe "customized adapter layer lifecycle" do
     end
   end
 
-  it "marks adapter-fate cases as deprecated or Opal-bound" do
+  it "marks adapter-fate cases as deprecated or cross-language-bound" do
     adapter_fate = customized_files.reject { |p| p.include?("leptris") }
     expect(adapter_fate).not_to be_empty
     adapter_fate.each do |path|
       header = File.readlines(path).first(30).join
       expect(header).to match(/moxml#491|moxml#489/),
                         "#{path} is an adapter-fate case but cites neither " \
-                        "its deprecation (#491) nor the Opal removal (#489)"
+                        "its deprecation (#491) nor the cross-language removal (#489)"
     end
   end
 

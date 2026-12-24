@@ -2,7 +2,7 @@
 
 require "spec_helper"
 
-# lutaml/moxml#604 + lutaml/lutaml-model#1249: the declared-encoding
+# lutaml/moxml#604 + lutaml/lutaml#1249: the declared-encoding
 # rewrite is a document-parse-entry protection (moxml feeds engines
 # UTF-8 bytes, so a declaration naming another encoding must be
 # rewritten or the bytes decode twice into mojibake). The general

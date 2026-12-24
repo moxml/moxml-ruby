@@ -89,7 +89,7 @@ large_xml = File.read('large_document.xml')
 
 context = Moxml.new
 # Choose appropriate adapter for size
-context.config.adapter = :ox  # Fast for large files
+context.config.adapter = :nokogiri  # Native C parser for large files
 
 doc = context.parse(large_xml)
 

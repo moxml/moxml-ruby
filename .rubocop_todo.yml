@@ -366,7 +366,6 @@ Lint/DuplicateBranch:
     - 'lib/compat/opal/rexml/parsers/baseparser.rb'
     - 'lib/moxml/adapter/customized_libxml/declaration.rb'
     - 'lib/moxml/adapter/libxml.rb'
-    - 'lib/moxml/adapter/ox.rb'
     - 'lib/moxml/document.rb'
     - 'lib/moxml/entity_registry.rb'
 
@@ -514,7 +513,6 @@ Naming/MethodParameterName:
     - 'lib/moxml/adapter/customized_oga/xml_generator.rb'
     - 'lib/moxml/adapter/libxml.rb'
     - 'lib/moxml/adapter/nokogiri.rb'
-    - 'lib/moxml/adapter/ox.rb'
     - 'lib/moxml/adapter/rexml.rb'
     - 'lib/moxml/attribute.rb'
     - 'lib/moxml/node_set.rb'
@@ -581,8 +579,6 @@ RSpec/BeforeAfterAll:
 # Prefixes: when, with, without
 RSpec/ContextWording:
   Exclude:
-    - 'spec/integration/headed_ox_integration_spec.rb'
-    - 'spec/moxml/adapter/headed_ox_spec.rb'
     - 'spec/moxml/adapter/shared_examples/adapter_contract.rb'
     - 'spec/moxml/declaration_preservation_spec.rb'
     - 'spec/moxml/xpath/lexer_spec.rb'
@@ -850,7 +846,6 @@ Style/HashEachMethods:
 Style/HashLikeCase:
   Exclude:
     - 'lib/moxml/adapter/customized_rexml/formatter.rb'
-    - 'lib/moxml/adapter/ox.rb'
 
 # Offense count: 1
 # This cop supports safe autocorrection (--autocorrect).

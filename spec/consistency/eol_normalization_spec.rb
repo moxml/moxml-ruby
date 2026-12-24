@@ -14,15 +14,13 @@ require "spec_helper"
 # Adapter status (verified 2026-09-25):
 #   nokogiri/libxml - conform on all three surfaces
 #   rexml           - text/cdata conform; attrs EOL-only ("x\ny")
-#   ox              - text/cdata conform; attrs raw; &#13;
-#                     over-normalized to \n (upstream)
 #   oga             - preserves raw CR everywhere (upstream)
 #   leptris         - fixed in engine 1.9.240 (leptris#1355,
 #                     leptris-ruby#326); skipped below until the
 #                     binding release vending that engine rides
 #                     (gate: binding 1.9.240).
 RSpec.describe "XML line-ending normalization" do
-  EOL_NORMALIZATION_ADAPTERS = %i[leptris nokogiri ox oga rexml libxml].freeze # rubocop:disable Lint/ConstantDefinitionInBlock, RSpec/LeakyConstantDeclaration
+  EOL_NORMALIZATION_ADAPTERS = %i[leptris nokogiri oga rexml libxml].freeze # rubocop:disable Lint/ConstantDefinitionInBlock, RSpec/LeakyConstantDeclaration
 
   def with_adapter(name)
     ctx = Moxml.new(name)
@@ -68,7 +66,6 @@ RSpec.describe "XML line-ending normalization" do
     EOL_NORMALIZATION_ADAPTERS.each do |name|
       next unless leptris_fixed?(name)
 
-      skip "D-03: ox collapses &#13; to LF (upstream)" if name == :ox
       skip "D-02: oga preserves raw CR (upstream)" if name == :oga
 
       with_adapter(name) do |ctx|

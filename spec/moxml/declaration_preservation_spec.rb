@@ -4,7 +4,7 @@ require "spec_helper"
 
 RSpec.describe "XML Declaration Preservation" do
   # Test with all available adapters
-  DECLARATION_SPECS_ADAPTERS = %i[nokogiri oga rexml ox libxml headed_ox].freeze
+  DECLARATION_SPECS_ADAPTERS = %i[nokogiri oga rexml libxml].freeze
 
   DECLARATION_SPECS_ADAPTERS.each do |adapter_name|
     context "with #{adapter_name} adapter" do

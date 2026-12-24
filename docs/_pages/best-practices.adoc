@@ -115,9 +115,9 @@ end
 
 [source,ruby]
 ----
-# High-throughput simple docs
+# High-throughput native parsing
 fast_context = Moxml.new
-fast_context.config.adapter = :ox
+fast_context.config.adapter = :libxml
 
 # Complex XPath queries
 full_context = Moxml.new
@@ -197,7 +197,7 @@ doc.xpath('//dc:creator', { 'dc' => 'http://purl.org/dc/elements/1.1/' })
 def query_with_namespace(doc, expression, namespaces)
   adapter = doc.context.config.adapter.name
 
-  if adapter.include?('Rexml') || adapter.include?('Ox')
+  if adapter.include?('Rexml')
     # Fallback for limited namespace support
     query_without_namespace(doc, expression)
   else
@@ -355,7 +355,7 @@ def select_adapter(xml)
   if complex_xpath_needed?(xml)
     :nokogiri  # Full XPath support
   elsif simple_parsing?(xml)
-    :ox  # Maximum speed
+    :libxml  # Native C engine
   else
     :nokogiri  # Safe default
   end

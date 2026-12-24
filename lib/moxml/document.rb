@@ -56,10 +56,10 @@ module Moxml
       owner = element.is_a?(Node) && element.document
       # Only a genuinely ATTACHED foreign element adopts: the document
       # face answers arbitrary Document wrappers for FLOATING elements
-      # (leptris: a stale mint-time document; ox: an Element), and
+      # (leptris: a stale mint-time document), and
       # adopting a floating element splices its (empty) copy as root —
       # the caller keeps appending to the detached original and the
-      # tree serializes empty (lutaml-model's builder lost every
+      # tree serializes empty (lutaml's builder lost every
       # child this way). Attached means parented, or another
       # document's current root.
       attached = !element.parent.nil? ||

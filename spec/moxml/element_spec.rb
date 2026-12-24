@@ -155,11 +155,6 @@ RSpec.describe Moxml::Element do
       end
     end
 
-    it "raises AdapterError on the ox adapter" do
-      doc = Moxml.new(:ox).parse(%(<root/>))
-      expect { doc.root.append_xml(%(<a/>)) }.to raise_error(Moxml::AdapterError, /Ox/)
-    end
-
     it "raises ParseError for non-well-formed fragments" do
       doc = Moxml.new(:leptris).parse(%(<root/>))
       expect { doc.root.append_xml(%(<a><b></a>)) }.to raise_error(Moxml::ParseError)

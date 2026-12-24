@@ -40,7 +40,7 @@ RSpec.describe "XPath Capabilities" do
   end
 
   # Test each adapter
-  %i[nokogiri oga rexml ox libxml].each do |adapter_name|
+  %i[nokogiri oga rexml libxml].each do |adapter_name|
     context "with #{adapter_name} adapter" do
       around do |example|
         Moxml.with_config(adapter_name, true, "UTF-8") do

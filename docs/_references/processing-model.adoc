@@ -25,9 +25,8 @@ Pins:: none
    reference** (a pure-Ruby reader, writer, and normalizer). Adapters
    are differentially tested against the reference
    (`spec/consistency/reference_differential_spec.rb`), not only
-   against each other; the reference is pure Ruby. (The Opal
-   transpile lane was removed in #489 phase 4 — the JS surface is
-   the moxml-ts wasm binding.)
+   against each other; the reference is pure Ruby. The JS surface is
+   the moxml-ts wasm binding.
    `rake conformance:export` distills the expectations into
    `conformance/moxml-conformance.json` — the cross-language dataset
    (7 families, 177 cases at schema 5) that the Rust
@@ -217,7 +216,7 @@ Pins:: `spec/consistency/base_uri_spec.rb`, `spec/consistency/eol_normalization_
 Pins:: `spec/consistency/xpath_idioms_spec.rb`
 
 * XPath 1.0 semantics on every adapter. Engines without an evaluator
-  (Ox, HeadedOx; leptris for shapes its engine cannot evaluate) run
+  (leptris for shapes its engine cannot evaluate) run
   **moxml's own pure-Ruby engine** — the model's semantics do not
   depend on the engine shipping one.
 * Document-context **relative name-test paths** resolve laxly —

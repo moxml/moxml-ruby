@@ -849,7 +849,7 @@ module Moxml
           # identity-stable. On the strong engines (Ruby >= 4.0,
           # Context::WEAK_WRAPPERS false) a class-level memo pins every
           # bridged native — and, through it, its document — for the
-          # process (lutaml-model#1352), so the memo is used only where
+          # process (lutaml#1352), so the memo is used only where
           # the registry is weak.
           if Context::WEAK_WRAPPERS
             bridged = binding_registry[node]
@@ -1335,7 +1335,7 @@ module Moxml
           # (Ruby >= 4.0, Context::WEAK_WRAPPERS false) every recorded
           # binding document pinned its whole native tree for the
           # process, up to the wholesale cap — a parse-and-drop
-          # workload retained every document it parsed (lutaml-model#1352).
+          # workload retained every document it parsed (lutaml#1352).
           def record_native_doc(root_native, doc)
             return if NATIVE_MUTATIONS_COHERENT
 

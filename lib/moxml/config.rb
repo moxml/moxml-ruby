@@ -5,7 +5,7 @@ module Moxml
     LINE_ENDING_LF = "\n"
     LINE_ENDING_CRLF = "\r\n"
     VALID_LINE_ENDINGS = [LINE_ENDING_LF, LINE_ENDING_CRLF].freeze
-    VALID_ADAPTERS = %i[nokogiri oga rexml ox headed_ox libxml leptris].freeze
+    VALID_ADAPTERS = %i[nokogiri oga rexml libxml leptris].freeze
     # Preferred CRuby default (issue #96): fastest on every measured
     # operation and the cleanest deployment story. Only takes effect
     # when the installed leptris supports programmatic document
@@ -145,7 +145,7 @@ module Moxml
       # Below the floor, or when the engine's native build fails at
       # runtime (Ruby 4.0's ABI: every plan build answers status=-5,
       # leptris#1966 — the poison-process analog of the yeptris gate,
-      # lutaml-model#978), the default falls back to Nokogiri rather
+      # lutaml#978), the default falls back to Nokogiri rather
       # than driving a lane that breaks on first serialize.
       def leptris_preferred_available?
         if RactorLocal.available?
@@ -200,7 +200,6 @@ module Moxml
 
       def detect_loaded_adapter
         return :nokogiri if Object.const_defined?(:Nokogiri)
-        return :ox if Object.const_defined?(:Ox)
         return :oga if Object.const_defined?(:Oga)
 
         nil
@@ -214,23 +213,11 @@ module Moxml
     # - :strict — only restore DTD-declared entities (falls back to lenient until DTD parsing is implemented)
     ENTITY_RESTORATION_MODES = %i[strict lenient].freeze
 
-    # Ox whitespace policy (issue #189): ::Ox.parse hardcodes
-    # skip: :skip_white, which collapses whitespace runs inside text
-    # content — xml:space="preserve" documents round-trip mangled.
-    # The adapter parses with ::Ox.load instead; these defaults keep
-    # every character of text content (inter-element indentation is
-    # dropped by Ox's generic mode under every skip setting, so the
-    # child lists stay identical to the old parse).
-    OX_DEFAULT_SKIP = :skip_none
-    OX_DEFAULT_MODE = :generic
-    OX_VALID_SKIPS = %i[skip_none skip_white skip_off].freeze
-    OX_VALID_MODES = %i[generic hash object].freeze
-
     attr_reader :adapter_name, :default_line_ending, :strict_parsing,
                 :builder_strict, :default_encoding, :default_indent,
                 :restore_entities, :preload_entity_sets, :entity_load_mode,
                 :entity_provider, :namespace_validation_mode,
-                :entity_restoration_mode, :entity_mode, :ox_skip, :ox_mode
+                :entity_restoration_mode, :entity_mode
 
     def strict_parsing=(value)
       @strict_parsing = value
@@ -267,26 +254,6 @@ module Moxml
       sync_ractor_snapshot!
     end
 
-    def ox_skip=(value)
-      unless OX_VALID_SKIPS.include?(value)
-        raise ArgumentError,
-              "Invalid ox_skip: #{value.inspect}. Must be one of #{OX_VALID_SKIPS.inspect}"
-      end
-
-      @ox_skip = value
-      sync_ractor_snapshot!
-    end
-
-    def ox_mode=(value)
-      unless OX_VALID_MODES.include?(value)
-        raise ArgumentError,
-              "Invalid ox_mode: #{value.inspect}. Must be one of #{OX_VALID_MODES.inspect}"
-      end
-
-      @ox_mode = value
-      sync_ractor_snapshot!
-    end
-
     def default_line_ending=(value)
       unless VALID_LINE_ENDINGS.include?(value)
         raise ArgumentError,
@@ -302,12 +269,6 @@ module Moxml
                    default_encoding = nil)
       self.adapter = adapter_name || Config.default.adapter_name
       @strict_parsing = strict_parsing || Config.default.strict_parsing
-      # Constant-initialized (not Config.default fallback): the
-      # default Config constructs via Config.default — a fallback
-      # read there recurses. Global-default propagation for these
-      # knobs is not part of the contract; per-context is (#189).
-      @ox_skip = OX_DEFAULT_SKIP
-      @ox_mode = OX_DEFAULT_MODE
       @default_encoding = default_encoding || Config.default.default_encoding
       @default_indent = 2
       @default_line_ending = LINE_ENDING_LF
@@ -426,8 +387,6 @@ module Moxml
       @adapter = nil
       @adapter_name = snapshot[:adapter_name]
       @strict_parsing = snapshot[:strict_parsing]
-      @ox_skip = snapshot[:ox_skip]
-      @ox_mode = snapshot[:ox_mode]
       @default_encoding = snapshot[:default_encoding]
       @default_indent = snapshot[:default_indent]
       @default_line_ending = snapshot[:default_line_ending]
@@ -470,8 +429,6 @@ module Moxml
         namespace_validation_mode: @namespace_validation_mode,
         entity_restoration_mode: @entity_restoration_mode,
         entity_mode: @entity_mode,
-        ox_skip: @ox_skip,
-        ox_mode: @ox_mode,
         builder_strict: @builder_strict,
       }.freeze
       if defined?(::Ractor) && ::Ractor.respond_to?(:make_shareable)

@@ -59,16 +59,8 @@ RSpec.describe "Moxml::C14n cross-adapter canonicalization" do
   end
 
   describe "document-level nodes keep document order" do
-    # ox/headed_ox drop PI content at parse (D-05), so content-bearing
-    # document-level PIs are pinned on the remaining adapters; the
-    # separator/newline rule itself is pinned on every adapter below
-    # (comments and empty-data PIs are common across all of them).
-    let(:content_adapters) do
-      Moxml::Adapter::AVAILABLE_ADAPTERS - %i[ox headed_ox]
-    end
-
     it "canonicalizes a leading PI before the root element" do
-      content_adapters.each do |adapter_name|
+      Moxml::Adapter::AVAILABLE_ADAPTERS.each do |adapter_name|
         doc = Moxml.new(adapter_name)
           .parse(%(<?xml version="1.0"?><?render mode="x"?><doc><e/></doc>))
         expect(Moxml::C14n.canonicalize(doc))

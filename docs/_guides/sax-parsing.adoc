@@ -137,12 +137,10 @@ end
 
 def on_cdata(text)
   # Called for <![CDATA[...]]> sections
-  # Not supported by Ox adapter
 end
 
 def on_comment(text)
   # Called for <!-- ... --> comments
-  # Not supported by Ox adapter
 end
 ----
 
@@ -153,7 +151,6 @@ end
 def on_processing_instruction(target, data)
   # Called for <?target data?>
   # Example: <?xml-stylesheet type="text/xsl"?>
-  # Not supported by Ox adapter
 end
 ----
 
@@ -258,27 +255,12 @@ end
 * ⚠️ May be lenient with malformed XML
 * **Good for JRuby/TruffleRuby**
 
-=== Ox
-
-* ✅ Fast parsing
-* ✅ Core events supported (start/end element, text)
-* ❌ No separate CDATA events (delivered as text)
-* ❌ No comment events
-* ❌ No processing instruction events
-* **Best for simple, fast parsing**
-
 === LibXML
 
 * ✅ Full SAX support
 * ✅ Fast (C-based)
 * ✅ Alternative to Nokogiri
 * **Good for performance**
-
-=== HeadedOx
-
-* Same as Ox (inherits implementation)
-* ✅ Fast parsing
-* ❌ Same limitations as Ox
 
 == Common patterns
 
@@ -591,7 +573,7 @@ end
 
 # Usage
 xml = File.read("library.xml")
-context = Moxml.new(:nokogiri)  # or :rexml, :oga, :ox
+context = Moxml.new(:nokogiri)  # or :rexml, :oga
 
 handler = BookProcessor.new
 context.sax_parse(xml, handler)

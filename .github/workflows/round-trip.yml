@@ -43,32 +43,6 @@ jobs:
           MOXML_ROUNDTRIP_TIMEOUT: 120
           MOXML_ROUNDTRIP_ADAPTERS: nokogiri,oga
 
-  # Experimental: Ox adapter with Nokogiri (Ox lacks full XPath/namespace support).
-  nokogiri-ox:
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        ruby: [ "3.3", "4.0", "4.1" ]
-        category: [ metanorma, rfcxml, niso-jats ]
-    steps:
-      - uses: actions/checkout@v6
-
-      - name: Set up Ruby
-        uses: ruby/setup-ruby@v1
-        with:
-          ruby-version: ${{ matrix.ruby }}
-          bundler-cache: false
-
-      - name: Install dependencies
-        run: bundle install
-
-      - name: Run Nokogiri × Ox round-trip tests (${{ matrix.category }})
-        run: bundle exec rspec spec/consistency/ --tag round_trip --tag fixture_category:${{ matrix.category }}
-        env:
-          MOXML_ROUNDTRIP_TIMEOUT: 300
-          MOXML_ROUNDTRIP_ADAPTERS: nokogiri,ox
-
   # Experimental: REXML adapter with Nokogiri (REXML is pure Ruby, exponentially slow).
   # Skips fixtures over 50KB due to O(n²) complexity.
   nokogiri-rexml:

@@ -77,7 +77,6 @@ RSpec.shared_examples "Moxml::Declaration" do
         # REXML sets a default encoding when a declaration is added to the document
         expect(decl.to_xml.strip).to eq('<?xml version="1.0"?>')
       else
-        # Ox cannot serialize standalone declaration
         doc.add_child(decl)
         expect(doc.to_xml.strip).to end_with('<?xml version="1.0"?>')
       end

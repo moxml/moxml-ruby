@@ -9,7 +9,7 @@ require "spec_helper"
 # for the cross-language runners. Every row round-trips idempotently
 # on both primary engines (parse -> serialize twice, byte equality).
 #
-# Cross-adapter note (D-25): oga, rexml, ox, headed_ox and libxml
+# Cross-adapter note (D-25): oga, rexml and libxml
 # emit a literal newline for a `&#10;` character reference in an
 # attribute value; the committed answer is the round-trip-preserving
 # escaped form (nokogiri, leptris), since a literal newline

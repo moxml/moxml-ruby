@@ -6,7 +6,7 @@ RSpec.describe Moxml::Adapter do
   describe ".platform_adapters" do
     it "includes all known adapters under MRI" do
       expect(described_class.platform_adapters).to include(:nokogiri, :oga,
-                                                           :rexml, :ox)
+                                                           :rexml)
     end
 
     it "uses the AVAILABLE_ADAPTERS constant" do
@@ -25,10 +25,6 @@ RSpec.describe Moxml::Adapter do
   end
 
   describe "CONST_NAME_MAP" do
-    it "maps :headed_ox to HeadedOx" do
-      expect(Moxml::Adapter::CONST_NAME_MAP[:headed_ox]).to eq("HeadedOx")
-    end
-
     it "falls back to capitalize for unmapped adapters" do
       expect(Moxml::Adapter::CONST_NAME_MAP[:nokogiri]).to be_nil
     end

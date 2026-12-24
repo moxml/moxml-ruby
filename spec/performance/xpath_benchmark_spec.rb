@@ -45,7 +45,7 @@ RSpec.describe "XPath Performance Benchmark", :performance do
     end
 
     let(:adapters) do
-      %i[nokogiri libxml oga rexml ox headed_ox]
+      %i[nokogiri libxml oga rexml]
     end
 
     let(:xpath_patterns) do

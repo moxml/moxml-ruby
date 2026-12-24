@@ -46,10 +46,6 @@ module InputTaxonomy
   # values are register IDs (docs/_pages/divergences.adoc) enforced
   # by the coverage audit.
   EXEMPT = {
-    "mixed content: whitespace runs" => {
-      nodes: { ox: "D-13", headed_ox: "D-13" },
-      text: { ox: "D-13", headed_ox: "D-13" },
-    },
     "mixed content: CRLF text normalizes to LF" => {
       text: { oga: "D-02" },
     },
@@ -57,19 +53,17 @@ module InputTaxonomy
       text: { oga: "D-02" },
     },
     "mixed content: character-ref CR survives" => {
-      text: { oga: "D-02", ox: "D-03", headed_ox: "D-03" },
+      text: { oga: "D-02" },
     },
     "pi/comment/cdata: pi inside content" => {
       text: { oga: "D-14" },
-      pi_content: { ox: "D-05", headed_ox: "D-05" },
     },
     "pi/comment/cdata: pi multi-space separator" => {
       text: { oga: "D-14" },
-      pi_content: { ox: "D-05", headed_ox: "D-05" },
     },
     "pi/comment/cdata: pi trailing whitespace" => {
       text: { oga: "D-14" },
-      pi_content: { ox: "D-05", headed_ox: "D-05", rexml: "D-20" },
+      pi_content: { rexml: "D-20" },
     },
     "huge text with entities" => {
       text: { rexml: "D-16" },
@@ -78,13 +72,6 @@ module InputTaxonomy
     "pi/comment/cdata: pi before root" => {
       nodes: { rexml: "D-15" },
       text: { rexml: "D-15" },
-      pi_content: { ox: "D-05", headed_ox: "D-05" },
-    },
-    "pi/comment/cdata: comment before and after root" => {
-      comment_content: { ox: "D-06", headed_ox: "D-06" },
-    },
-    "pi/comment/cdata: comment inside content" => {
-      comment_content: { ox: "D-06", headed_ox: "D-06" },
     },
   }.freeze
 
@@ -96,8 +83,7 @@ module InputTaxonomy
   # namespace validation).
   STRICT_EXEMPT = {
     "malformed: bad nesting" => { oga: "D-17" },
-    "malformed: invalid utf-8 byte" => { oga: "D-18", ox: "D-18",
-                                         headed_ox: "D-18" },
+    "malformed: invalid utf-8 byte" => { oga: "D-18" },
   }.freeze
 
   def self.inputs

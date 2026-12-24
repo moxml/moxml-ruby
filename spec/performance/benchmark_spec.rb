@@ -38,8 +38,6 @@ RSpec.shared_examples "Performance Examples" do
           nokogiri: { parser: 8, serializer: 500 },
           oga: { parser: 5, serializer: 50 },
           rexml: { parser: 0, serializer: 1 },
-          ox: { parser: 1, serializer: 400 },
-          headed_ox: { parser: 1, serializer: 400 },
           libxml: { parser: 200, serializer: 30 },
           leptris: { parser: 1300, serializer: 600 },
         }

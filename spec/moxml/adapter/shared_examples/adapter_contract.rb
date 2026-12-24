@@ -15,9 +15,6 @@ RSpec.shared_examples "xml adapter" do
     end
 
     it "handles malformed XML according to strict setting" do
-      if described_class.name.include?("Ox")
-        skip("Ox does not support non-strict parsing mode")
-      end
       malformed = "<root><unclosed>"
 
       expect do
@@ -298,7 +295,6 @@ RSpec.shared_examples "xml adapter" do
       prefixes = described_class.in_scope_namespaces(special)
         .map { |ns| described_class.namespace_prefix(ns) }
       # The default declaration is reported as a nil prefix everywhere
-      # except Ox, which spells it "xmlns"
       expect(prefixes).to include("x")
       expect(prefixes.size).to eq(2)
     end
@@ -347,9 +343,6 @@ RSpec.shared_examples "xml adapter" do
       end
       if described_class.name.include?("Libxml")
         skip("D-09: LibXML serialization does not support indentation (documented limitation)")
-      end
-      if described_class.name.include?("Ox")
-        skip("D-09: Ox does not support indentation settings (documented limitation)")
       end
 
       unindented = described_class.serialize(doc, indent: 0)

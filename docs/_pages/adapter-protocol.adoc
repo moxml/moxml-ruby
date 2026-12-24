@@ -54,7 +54,7 @@ Attributes::
 `Moxml::AttributeResolver` — expanded-name resolution lives above the
 adapter), `set_attribute_value`, `remove_attribute`,
 `patch_node`/`unpatch_node` for engines needing wrapper natives
-(libxml, ox). A namespace-declaration name (`xmlns`, `xmlns:p`) never
+(libxml). A namespace-declaration name (`xmlns`, `xmlns:p`) never
 reaches these: the resolver routes it to the declaration faces below
 (#653).
 
@@ -65,7 +65,7 @@ Namespaces::
 URI already declared is a no-op, a different URI is a named error),
 `set_namespace`, `remove_namespace_definition` (the declaration's
 removal; the base takes the raw attribute spelling for engines that
-keep declarations among attributes — rexml, ox — leptris and oga have
+keep declarations among attributes — rexml — leptris and oga have
 faces of their own, and nokogiri and libxml have none and raise
 `Moxml::NotImplementedError`), `namespace_resolves_runtime_declarations?`
 (whether the engine's element→namespace link follows a default
@@ -98,7 +98,7 @@ The wrapper layer probes adapters rather than assuming:
 
 `patches_children?`::
 True when `children` results need per-child `patch_node` rewriting
-(libxml, ox). Others skip the identity map over every child list.
+(libxml). Others skip the identity map over every child list.
 
 `wrappers_recyclable?`::
 False for engines that mint fresh Ruby objects per access (libxml) —

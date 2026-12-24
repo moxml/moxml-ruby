@@ -73,7 +73,7 @@ doc.free            # C tree released now; attachments swept
 doc.root            # => raises the engine's use-after-free error (leptris)
 ----
 
-`#free` is a no-op on GC-managed engines (nokogiri, oga, ox, rexml). Normally-scoped documents keep working via the finalizer either way. Measured with GC disabled, 1000 × ~115KB parses: +1.2GB RSS without `#free` vs +121MB with it.
+`#free` is a no-op on GC-managed engines (nokogiri, oga, rexml). Normally-scoped documents keep working via the finalizer either way. Measured with GC disabled, 1000 × ~115KB parses: +1.2GB RSS without `#free` vs +121MB with it.
 
 == Parse-lifecycle options
 

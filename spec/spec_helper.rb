@@ -17,7 +17,6 @@ if ENV.fetch("COVERAGE", nil) == "true"
     add_group "Oga Adapter", "lib/moxml/adapter/oga.rb"
     add_group "REXML Adapter", "lib/moxml/adapter/rexml.rb"
     add_group "LibXML Adapter", "lib/moxml/adapter/libxml.rb"
-    add_group "Ox Adapter", "lib/moxml/adapter/ox.rb"
 
     minimum_coverage 90
     minimum_coverage_by_file 80

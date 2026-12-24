@@ -39,7 +39,6 @@
 # ├── libxml_spec.rb             # LibXML adapter implementation
 # ├── nokogiri_spec.rb           # Nokogiri adapter implementation
 # ├── oga_spec.rb                # Oga adapter implementation
-# ├── ox_spec.rb                 # Ox adapter implementation
 # └── rexml_spec.rb              # REXML adapter implementation
 # ```
 #

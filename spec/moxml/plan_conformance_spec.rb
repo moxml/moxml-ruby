@@ -7,7 +7,7 @@ require "spec_helper"
 # Moxml::Plan adapter-contract conformance (leptris follow-up to
 # #249): every adapter must produce IDENTICAL plan results on the
 # same document, whether its plan_rows is a bulk C stream (leptris,
-# nokogiri, libxml) or a Ruby-native walk (ox, oga, rexml).
+# nokogiri, libxml) or a Ruby-native walk (oga, rexml).
 PlanRow = Struct.new(:id, :kind, :fields)
 PlanCell = Struct.new(:name, :unit, :value)
 
@@ -29,7 +29,7 @@ RSpec.describe "Moxml::Plan adapter conformance" do
     end
   end
 
-  PLAN_CONFORMANCE_ADAPTERS = %i[leptris nokogiri ox oga rexml libxml].freeze # rubocop:disable Lint/ConstantDefinitionInBlock, RSpec/LeakyConstantDeclaration
+  PLAN_CONFORMANCE_ADAPTERS = %i[leptris nokogiri oga rexml libxml].freeze # rubocop:disable Lint/ConstantDefinitionInBlock, RSpec/LeakyConstantDeclaration
 
   it "executes on every available adapter" do
     available = PLAN_CONFORMANCE_ADAPTERS.select do |a|

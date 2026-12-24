@@ -6,7 +6,7 @@ require "spec_helper"
 DBUILD_ADAPTERS = %i[oga rexml].freeze
 
 # All adapters with entity reference support
-ENTITY_ADAPTERS = %i[nokogiri oga ox rexml].freeze
+ENTITY_ADAPTERS = %i[nokogiri oga rexml].freeze
 
 RSpec.shared_examples "standard entity preservation" do |adapter_name|
   context "with #{adapter_name}", adapter: adapter_name do

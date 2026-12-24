@@ -12,7 +12,7 @@ RSpec.describe Moxml::Element do
     '<catalog><record id="r0" kind="k0"><field name="f0" unit="u0">v</field></record></catalog>'
   end
 
-  ELEMENT_ATTRIBUTE_PAIRS_ADAPTERS = %i[leptris nokogiri ox oga rexml libxml].freeze # rubocop:disable Lint/ConstantDefinitionInBlock, RSpec/LeakyConstantDeclaration
+  ELEMENT_ATTRIBUTE_PAIRS_ADAPTERS = %i[leptris nokogiri oga rexml libxml].freeze # rubocop:disable Lint/ConstantDefinitionInBlock, RSpec/LeakyConstantDeclaration
 
   def with_adapter(name)
     ctx = Moxml.new(name)
