@@ -36,6 +36,12 @@ RSpec.describe "Nokogiri node parity batch" do
       expect(doc.root.xml?).to be(false)
     end
 
+    it "allows ignored bracket attribute access on documents" do
+      doc = context.parse("<a/>")
+      expect(doc["missing"]).to be_nil
+      expect { doc["type"] = "presentation" }.not_to raise_error
+    end
+
     it "answers nil / empty lists on non-element nodes" do
       text = context.parse("<a>t</a>").root.children.first
       expect(text.attr("b")).to be_nil
