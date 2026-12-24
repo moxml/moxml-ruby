@@ -162,4 +162,33 @@ RSpec.describe "port parity: attribute cache, children=, namespaces, XPath" do
       expect(doc.to_xml.chomp).to eq('<r xmlns="u"><a><semx>hi</semx></a></r>')
     end
   end
+
+  describe "recover-mode libxml2 parity" do
+    it "closes only the innermost element on a mismatched end tag" do
+      doc = context.parse(
+        "<r><classification><tag>target</target><value>ABC</value>" \
+        "</classification></r>",
+        strict: false,
+      )
+
+      expect(doc.to_xml.chomp).to eq(
+        "<r><classification><tag>target</tag><value>ABC</value>" \
+        "</classification></r>",
+      )
+    end
+
+    it "keeps siblings after a nested mismatched end tag" do
+      doc = context.parse("<r><a><b>x</r>", strict: false)
+
+      expect(doc.root.to_xml).to eq("<r><a><b>x</b></a></r>")
+    end
+
+    it "drops a bare ampersand in recover mode and rejects it strictly" do
+      doc = context.parse("<r>a & b</r>", strict: false)
+
+      expect(doc.root.text).to eq("a  b")
+      expect { context.parse("<r>a & b</r>", strict: true) }
+        .to raise_error(Moxml::ParseError)
+    end
+  end
 end

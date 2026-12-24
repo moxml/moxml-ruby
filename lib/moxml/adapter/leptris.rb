@@ -133,7 +133,14 @@ module Moxml
       # truncation made //@* read attr->name_view out of bounds, ASan
       # heap-buffer-overflow in vm_apply_axis_attribute). Zero
       # public-header diff; platform set complete (14 entries).
-      MINIMUM_BINDING_VERSION = "1.10.2.0"
+      # Raised 1.10.2.0 -> 1.10.11.0 (2026-12-24, owner directive):
+      # recover-mode libxml2 parity (#2428) — a mismatched end tag
+      # closes only the innermost open element and drops the end tag,
+      # post-root content is ignored instead of aborting the parse,
+      # element renames invalidate the document index, and malformed
+      # entity references follow libxml2 in recover and strict modes.
+      # Zero public-header diff; platform set complete (14 entries).
+      MINIMUM_BINDING_VERSION = "1.10.11.0"
 
       # leptris-ruby#712 convergence: bindings >= 1.9.470.1 define
       # `parent` ON ResultAttr (fd75e3a) — the detached XPath result
