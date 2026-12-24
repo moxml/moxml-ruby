@@ -1740,25 +1740,50 @@ module Moxml
         # version-gated: any build that passes the #519 repro opts
         # itself out, no moxml release needed.
         XPATH_INDEX_STALE = :xpath_index_stale
+        XPATH_NAME_STALE = :xpath_name_stale
 
         # Attachment key for the columnar children map (COLUMNAR_WALK).
         COLUMNAR_CHILDREN = :columnar_children_map
 
         def mark_xpath_index_stale(node)
+          doc = xpath_index_document(node)
+          if doc && attachments.get(doc, XPATH_NAME_STALE)
+            attachments.set(doc, XPATH_NAME_STALE, false)
+          end
           return if native_xpath_index_fixed?
 
-          doc = xpath_index_document(node)
           attachments.set(doc, XPATH_INDEX_STALE, true) if doc
         end
 
         def clear_xpath_index_stale(node)
+          doc = xpath_index_document(node)
+          if doc && attachments.get(doc, XPATH_NAME_STALE)
+            attachments.set(doc, XPATH_NAME_STALE, false)
+          end
           return if native_xpath_index_fixed?
 
-          doc = xpath_index_document(node)
           attachments.set(doc, XPATH_INDEX_STALE, false) if doc
         end
 
+        # Element renames leave the engine's element index describing
+        # the old names (leptris_element_set_name does not invalidate
+        # it). A rename marks the document; the next structural
+        # mutation rebuilds the index and clears the mark. Until then
+        # native XPath routes to the Ruby engine.
+        def mark_xpath_name_stale(node)
+          doc = xpath_index_document(node)
+          attachments.set(doc, XPATH_NAME_STALE, true) if doc
+        end
+
+        def clear_xpath_name_stale(node)
+          doc = xpath_index_document(node)
+          if doc && attachments.get(doc, XPATH_NAME_STALE)
+            attachments.set(doc, XPATH_NAME_STALE, false)
+          end
+        end
+
         def xpath_index_stale?(doc)
+          return true if doc && attachments.get(doc, XPATH_NAME_STALE)
           # leptris-ruby#519 is fixed upstream: on builds whose
           # node-set index survives sibling insertion the stale mark
           # is moot, and post-insert XPath stays on the native lane.
@@ -1840,9 +1865,12 @@ module Moxml
         end
 
         def xpath_index_document(node)
+          if NATIVE_READ_LAYER && node.is_a?(::Leptris::XML::NativeNode)
+            return NN_DOCUMENT.bind_call(node)
+          end
           return node if node.is_a?(::Leptris::XML::Document)
 
-          node.document
+          node.respond_to?(:document) ? node.document : nil
         end
 
         def set_root(doc, element)
@@ -2951,10 +2979,12 @@ module Moxml
 
         def set_node_name(node, name)
           node = to_binding(node) if NATIVE_READ_LAYER
-          case node
-          when ::Leptris::XML::ProcessingInstruction then node.target = name
-          else node.name = name
-          end
+          result = case node
+                   when ::Leptris::XML::ProcessingInstruction then node.target = name
+                   else node.name = name
+                   end
+          mark_xpath_name_stale(node)
+          result
         end
 
         def duplicate_node(node)
@@ -4546,6 +4576,7 @@ module Moxml
 
         def remove(node)
           node = to_binding(node) if NATIVE_READ_LAYER
+          clear_xpath_name_stale(node)
           case node
           when CustomizedLeptris::Declaration
             remove_declaration(node.parent_doc) if node.parent_doc
@@ -4576,6 +4607,7 @@ module Moxml
         end
 
         def replace(node, new_node)
+          clear_xpath_name_stale(node)
           # leptris#1866: keep a cross-document source (a scratch doc
           # parsed only to build the replacement) anchored on the
           # target — wrapper caches on the target side may hold
@@ -4664,6 +4696,7 @@ module Moxml
         NATIVE_APPEND_CHILDREN = NATIVE_READ_LAYER
 
         def replace_children(node, new_children)
+          clear_xpath_name_stale(node)
           # Cross-pool children: the binding's bulk face adopts per
           # node and fails on mixed kinds (inner_xml= with
           # text+elements died with Memory allocation failed —
