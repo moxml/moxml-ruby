@@ -608,16 +608,23 @@ RSpec.describe "Ractor safety" do
           Moxml.parse("<warm/>")
           Moxml::Adapter.load(:nokogiri)
         end
+        capable = %i[leptris rexml].map { |name| Moxml::Adapter.ractor_capable?(name) }
         r = Ractor.new do
-          begin
-            Moxml.new(:nokogiri).parse("<r/>")
-            [:bad].freeze
-          rescue Moxml::AdapterError => e
-            [:ok, e.message.include?("non-main Ractor")].freeze
-          end
+          %i[nokogiri libxml oga].map do |name|
+            begin
+              Moxml.new(name).parse("<r/>")
+              [name, :bad]
+            rescue Moxml::AdapterError => e
+              [name, e.message.include?("non-main Ractor") ? :ok : e.message]
+            end
+          end.freeze
+        rescue StandardError => e
+          [:error, e.class.name, e.message].freeze
         end
         value = r.respond_to?(:value) ? r.value : r.take
-        abort "bad unsafe-adapter result: #{value.inspect}" unless value == [:ok, true]
+        abort "bad capability flags: #{capable.inspect}" unless capable == [true, true]
+        abort "bad unsafe-adapter results: #{value.inspect}" unless
+          value.all? { |entry| entry.is_a?(Array) && entry[1] == :ok }
         puts "RACTOR_OK"
       RUBY
       expect(out).to include("RACTOR_OK"), "subprocess output:\n#{out}"
@@ -683,6 +690,7 @@ RSpec.describe "Ractor safety" do
           Moxml::Adapter::Leptris.children_read_splice_safe?
           Moxml::Adapter::Leptris.xmlns_native?
           Moxml::Adapter::Leptris.capabilities
+          Moxml::Adapter::Leptris.engine_descriptor
           Moxml::Node.node_type_map
           Moxml::Node.contract_modules
         end
@@ -692,9 +700,18 @@ RSpec.describe "Ractor safety" do
           Moxml::Adapter::Leptris.children_read_splice_safe?,
           Moxml::Adapter::Leptris.xmlns_native?,
           Moxml::Adapter::Leptris.capabilities,
+          Moxml::Adapter::Leptris.engine_descriptor,
           Moxml::Node.node_type_map,
           Moxml::Node.contract_modules,
         ].freeze
+        %i[
+          probe_native_c14n_byte_safe probe_native_xpath_index_fixed
+          probe_children_read_splice_safe probe_xmlns_native build_capabilities
+        ].each do |probe|
+          Moxml::Adapter::Leptris.define_singleton_method(probe) do
+            raise "worker re-ran #{probe}"
+          end
+        end
         r = Ractor.new do
           [
             Moxml::Adapter::Leptris.native_c14n_byte_safe?,
@@ -702,6 +719,7 @@ RSpec.describe "Ractor safety" do
             Moxml::Adapter::Leptris.children_read_splice_safe?,
             Moxml::Adapter::Leptris.xmlns_native?,
             Moxml::Adapter::Leptris.capabilities,
+            Moxml::Adapter::Leptris.engine_descriptor,
             Moxml::Node.node_type_map,
             Moxml::Node.contract_modules,
           ].freeze
