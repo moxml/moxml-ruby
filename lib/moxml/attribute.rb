@@ -121,6 +121,14 @@ module Moxml
       native_elem && Moxml::Node.wrap(native_elem, context)
     end
 
+    # Nokogiri parity: an attribute's document is its owner element's
+    # document. Adapter natives expose this unevenly (leptris
+    # SnapshotAttribute has no #document; REXML attributes carry none),
+    # so resolve through the owner element.
+    def document
+      element&.document
+    end
+
     # The wrapper's parent tracking is authoritative for attributes
     # (set at materialization by Element#attributes). An engine re-wrap
     # of the native carries none (the XPath entries take natives), so
