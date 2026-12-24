@@ -148,7 +148,12 @@ module Moxml
         )
       end
 
-      @fragment_root.children.map(&:to_xml).join
+      # Nokogiri's Builder serializes empty elements self-closing; the
+      # document default expands them, so the fragment face pins the
+      # compact Nokogiri shape explicitly.
+      @fragment_root.children.map do |child|
+        child.to_xml(expand_empty: false, indent: 0)
+      end.join
     end
 
     # Namespace-scoped tag syntax (#371, Nokogiri's xml["p"].tag

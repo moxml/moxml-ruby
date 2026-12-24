@@ -246,22 +246,25 @@ module Moxml
 
       # Handle absolute paths like /root or //descendant
       def on_absolute_path(ast, input, &block)
+        # XPath absolute paths are anchored at the root node of the
+        # tree containing the context node, not the context node
+        # itself: element.xpath("//foo") searches the whole document.
+        root = Ruby::Node.new(:send, [input, "document"])
         if ast.children.empty?
           # Just "/" - return the document/root
-          yield input if block
-          input
+          yield root if block
+          root
         else
-          # Process steps from the input (which should be a document)
-          # Don't call input.root - that would skip a level
+          # Don't call root.root - that would skip a level
           first_child = ast.children[0]
 
           # For absolute paths, we process from the document itself
           if ast.children.size == 1
-            process(first_child, input, &block)
+            process(first_child, root, &block)
           else
             # Multiple steps - create a path
             path_node = AST::Node.new(:path, ast.children)
-            process(path_node, input, &block)
+            process(path_node, root, &block)
           end
         end
       end

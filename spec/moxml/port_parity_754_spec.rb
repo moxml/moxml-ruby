@@ -1,0 +1,125 @@
+# frozen_string_literal: true
+
+require "spec_helper"
+
+# Nokogiri-parity fixes surfaced by the metanorma Moxml port
+# (metanorma/metanorma#1913, moxml/moxml-ruby#754): stale native
+# attribute cache after mutation, children= String namespace context
+# and recovery parsing, remove_namespaces! native state, and absolute
+# XPath anchored at the document root.
+RSpec.describe "port parity: attribute cache, children=, namespaces, XPath" do
+  let(:context) { Moxml.new(:leptris) }
+
+  describe "attribute reads after mutation" do
+    it "does not resurrect a deleted attribute through the native cache" do
+      doc = context.parse('<r><name id="_abc">T</name></r>')
+      x = doc.xpath("//name").first
+      expect(x["id"]).to eq("_abc")
+
+      x["original-id"] = x["id"]
+      x.delete("id")
+
+      expect(x["original-id"]).to eq("_abc")
+      expect(x["id"]).to be_nil
+    end
+  end
+
+  describe "children= with String" do
+    it "parses prefixed markup in the element namespace scope" do
+      doc = context.parse('<r xmlns="urn:x" xmlns:p="urn:p"><a/></r>')
+      a = doc.root.at("./*")
+      a.children = "<p:b><p:c/></p:b><d/>"
+
+      expect(doc.to_xml.chomp).to eq(
+        '<r xmlns="urn:x" xmlns:p="urn:p"><a><p:b><p:c></p:c></p:b>' \
+        "<d></d></a></r>",
+      )
+      expect(a.at("./*").namespace&.href).to eq("urn:p")
+      expect(a.at("./*").namespace&.prefix).to eq("p")
+    end
+
+    it "recovers unbalanced markup like Nokogiri" do
+      doc = context.parse("<root/>")
+      doc.root.children = "<ul><li><ul><li>y</li></ul></ul>"
+
+      expect(doc.to_xml.chomp).to eq(
+        "<root><ul><li><ul><li>y</li></ul></li></ul></root>",
+      )
+    end
+  end
+
+  describe "remove_namespaces!" do
+    it "clears native namespace state for unprefixed native XPath" do
+      doc = context.parse(
+        '<r xmlns="urn:x" xmlns:p="urn:p"><p:a p:k="v"><b/></p:a></r>',
+      )
+      doc.remove_namespaces!
+
+      expect(doc.to_xml.chomp).to eq('<r><a k="v"><b></b></a></r>')
+      expect(doc.xpath("//a").map(&:name)).to eq(["a"])
+      expect(doc.xpath("//b").size).to eq(1)
+    end
+  end
+
+  describe "absolute XPath from an element context" do
+    it "anchors // and / at the document root on the Ruby engine" do
+      doc = context.parse(
+        "<root xmlns=\"urn:x\" xmlns:p=\"urn:p\"><bib><a/></bib>" \
+        "<other><p:b/></other></root>",
+      )
+      bib = doc.at("//xmlns:bib", "xmlns" => "urn:x")
+
+      expect(bib.xpath("//xmlns:other/p:b", "xmlns" => "urn:x",
+                                            "p" => "urn:p").map(&:name))
+        .to eq(["b"])
+      expect(bib.xpath("/xmlns:root/xmlns:other", "xmlns" => "urn:x")
+        .map(&:name)).to eq(["other"])
+    end
+
+    it "keeps relative paths anchored at the element" do
+      doc = context.parse(
+        '<root xmlns="urn:x"><bib><a/></bib><other><b/></other></root>',
+      )
+      bib = doc.at("//xmlns:bib", "xmlns" => "urn:x")
+
+      expect(bib.xpath(".//xmlns:a", "xmlns" => "urn:x").map(&:name))
+        .to eq(["a"])
+      expect(bib.xpath(".//xmlns:other", "xmlns" => "urn:x").size).to eq(0)
+    end
+
+    it "anchors absolute paths on the native engine too" do
+      doc = context.parse("<root><bib><a/></bib><other><b/></other></root>")
+      bib = doc.at("//bib")
+
+      expect(bib.xpath("//b").map(&:name)).to eq(["b"])
+    end
+  end
+
+  describe "fragment builder serialization" do
+    it "self-closes empty elements like Nokogiri's builder" do
+      builder = Moxml.fragment
+      builder.build do |xml|
+        xml.p { |p| p.br clear: "all" }
+      end
+
+      expect(builder.to_xml).to eq('<p><br clear="all"/></p>')
+    end
+  end
+
+  describe "attach-time namespace reconciliation" do
+    it "reconciles node children assigned through children=" do
+      doc = context.parse('<r xmlns="u"><a/></r>')
+      other = context.parse('<semx xmlns="u">hi</semx>')
+      doc.root.at("./*").children = [other.root]
+
+      expect(doc.to_xml.chomp).to eq('<r xmlns="u"><a><semx>hi</semx></a></r>')
+    end
+
+    it "reconciles string children assigned through children=" do
+      doc = context.parse('<r xmlns="u"><a/></r>')
+      doc.root.at("./*").children = '<semx xmlns="u">hi</semx>'
+
+      expect(doc.to_xml.chomp).to eq('<r xmlns="u"><a><semx>hi</semx></a></r>')
+    end
+  end
+end
