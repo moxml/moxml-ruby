@@ -4581,21 +4581,24 @@ module Moxml
           nil
         end
 
-        # The binding's Document#wrapper_cache holds one wrapper per C
-        # node address for the document's lifetime. A destructive write
-        # releases the replaced nodes' memory, which the engine may
-        # reuse for new nodes: a later wrap at a reused address would
-        # then return the old node's wrapper (and its cached content).
-        # Drop the cache after destructive writes.
+        # The binding's Document#wrapper_cache and NativeNode cache hold
+        # one wrapper per C node address for the document's lifetime. A
+        # destructive write releases the replaced nodes' memory, which
+        # the engine may reuse for new nodes: a later wrap at a reused
+        # address would then return the old node's wrapper (and its
+        # cached content). Drop both caches after destructive writes.
         def invalidate_binding_wrappers(node)
           doc = if NATIVE_READ_LAYER && node.is_a?(NN)
                   NN_DOCUMENT.bind_call(node)
-                elsif node.respond_to?(:wrapper_cache)
+                elsif node.is_a?(::Leptris::XML::Document)
                   node
-                elsif node.respond_to?(:document)
+                elsif node.is_a?(::Leptris::XML::Node)
                   node.document
                 end
-          doc.wrapper_cache.clear if doc.respond_to?(:wrapper_cache)
+          return unless doc.is_a?(::Leptris::XML::Document)
+
+          doc.wrapper_cache.clear
+          doc.clear_native_cache if NATIVE_READ_LAYER
         rescue ::Leptris::XML::Error
           nil
         end
