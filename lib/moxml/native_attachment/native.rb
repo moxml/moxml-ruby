@@ -8,6 +8,9 @@ module Moxml
     # without polluting their internals.
     #
     # Uses object_id as key with GC finalizer cleanup to prevent memory leaks.
+    # Non-main Ractors key by the native itself through WeakKeyMap:
+    # define_finalizer is main-Ractor-only state (it corrupts the heap
+    # from a worker).
     # Thread-safe via Monitor (reentrant-safe).
     #
     # Replaces the anti-pattern of using instance_variable_set/get on
@@ -20,8 +23,9 @@ module Moxml
     #   attachments.key?(native_element, :doctype) #=> false
     class Native
       def initialize
-        @data = {}
-        @finalizer_registered = {}
+        @weak_keyed = ractor_worker? && defined?(::ObjectSpace::WeakKeyMap)
+        @data = @weak_keyed ? ::ObjectSpace::WeakKeyMap.new : {}
+        @finalizer_registered = {} unless @weak_keyed
         @monitor = Monitor.new
       end
 
@@ -31,35 +35,57 @@ module Moxml
       # which every reader treats conservatively. This method sits on
       # per-element hot paths (entity_bearing? on every serialize).
       def get(native, key)
-        @data[native.object_id]&.[](key)
+        entry(native)&.[](key)
       end
 
       def set(native, key, value)
-        id = native.object_id
         @monitor.synchronize do
-          @data[id] ||= {}
-          @data[id][key] = value
-          register_finalizer(native, id) unless @finalizer_registered[id]
+          if @weak_keyed
+            (@data[native] ||= {})[key] = value
+          else
+            id = native.object_id
+            @data[id] ||= {}
+            @data[id][key] = value
+            register_finalizer(native, id) unless @finalizer_registered[id]
+          end
         end
       end
 
       def none_set?(native, keys)
-        h = @data[native.object_id]
+        h = entry(native)
         return true if h.nil?
 
         keys.none? { |key| h.key?(key) }
       end
 
       def key?(native, key)
-        h = @data[native.object_id]
+        h = entry(native)
         !h.nil? && h.key?(key)
       end
 
       def delete(native, key)
-        @monitor.synchronize { @data[native.object_id]&.delete(key) }
+        @monitor.synchronize { entry(native)&.delete(key) }
       end
 
       private
+
+      def entry(native)
+        @weak_keyed ? @data[native] : @data[native.object_id]
+      end
+
+      # Detected per instance, not at load time: the same backend class
+      # serves the main Ractor and workers that loaded it later.
+      def ractor_worker?
+        return false unless defined?(::Ractor)
+
+        if ::Ractor.respond_to?(:main?)
+          !::Ractor.main?
+        else
+          !::Ractor.current.equal?(::Ractor.main)
+        end
+      rescue StandardError
+        false
+      end
 
       def register_finalizer(native, id)
         @finalizer_registered[id] = true
