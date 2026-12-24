@@ -1037,6 +1037,7 @@ module Moxml
     def comment?; node_type_cached == :comment; end
     def processing_instruction?; node_type_cached == :processing_instruction; end
     def document?; node_type_cached == :document; end
+    def xml?; document?; end
     def declaration?; node_type_cached == :declaration; end
     def doctype?; node_type_cached == :doctype; end
     def namespace?; node_type_cached == :namespace; end
