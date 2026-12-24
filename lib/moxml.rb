@@ -80,6 +80,31 @@ module Moxml
     def restore_entities(text)
       Adapter::Base.restore_entities(text)
     end
+
+    # Global content (the library's own pure-Ruby files) is loaded
+    # once on the Ractor that requires moxml. Non-main Ractors on
+    # Ruby < 3.4 cannot trigger autoload (it calls require), so later
+    # workers only read already-loaded constants. Adapter gems stay
+    # lazy: Adapter.load resolves the adapter's own nested autoloads.
+    def preload_global_content!(namespace = Moxml, seen = {}.compare_by_identity)
+      return if seen[namespace]
+
+      seen[namespace] = true
+      namespace.constants(false).each do |name|
+        path = "#{namespace.name}::#{name}"
+        next if path.start_with?("Moxml::Adapter::Customized")
+
+        value = begin
+          namespace.const_get(name, false)
+        rescue LoadError
+          next
+        end
+        next unless value.is_a?(Module) &&
+          value.name.to_s.start_with?("Moxml")
+
+        preload_global_content!(value, seen)
+      end
+    end
   end
 
   autoload :VERSION, "moxml/version"
@@ -138,8 +163,15 @@ module Moxml
   autoload :ParseError, "moxml/error"
   autoload :DocumentStructureError, "moxml/error"
   autoload :NamespaceError, "moxml/error"
-  autoload :EntityDataError, "moxml/error"
   autoload :XPathError, "moxml/error"
   autoload :AdapterError, "moxml/error"
   autoload :XsltError, "moxml/error"
+
+  if defined?(::Ractor)
+    preload_global_content!
+    # Plain install-invariant tables are published shareable on the
+    # loading Ractor; workers read them instead of rebuilding.
+    Node.node_type_map
+    Node.contract_modules
+  end
 end

@@ -711,14 +711,23 @@ module Moxml
         # not; the probe keeps the indentation spec pending-or-live
         # per environment).
         def indents_output?
-          return @indents_output unless @indents_output.nil?
+          verdict = @indents_output
+          return verdict unless verdict.nil?
 
+          # The probe serializes through Oga, which is not
+          # Ractor-safe; a worker without a published verdict answers
+          # the conservative fallback.
+          return false if RactorLocal.available? && !RactorLocal.main?
+
+          @indents_output = indent_probe?
+        end
+
+        def indent_probe?
           probe = ::Oga::XML::Document.new
           el = ::Oga::XML::Element.new(name: "r")
           el.children << ::Oga::XML::Text.new(text: "t")
           probe.children << el
-          @indents_output = serialize(probe, indent: 2).include?("
-  ")
+          serialize(probe, indent: 2).include?("\n  ")
         end
 
         def serialize(node, options = {})

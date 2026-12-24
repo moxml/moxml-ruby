@@ -1193,6 +1193,15 @@ module Moxml
         return tagged if tagged.valid_encoding?
       end
       source = serialization_utf8_source(xml)
+      if target == Encoding::US_ASCII && RactorLocal.available? &&
+          !RactorLocal.main?
+        # Ruby 3.3's transcoder table is not Ractor-safe: concurrent
+        # first uses raise ConverterNotFoundError/ThreadError. ASCII
+        # output is ASCII bytes plus numeric references, so build it
+        # without String#encode.
+        return source.gsub(/[^\x00-\x7F]/) { |char| "&##{char.ord};" }
+            .force_encoding(Encoding::US_ASCII)
+      end
       source.encode(target, fallback: ->(char) { "&##{char.ord};" })
     end
 
@@ -1212,18 +1221,30 @@ module Moxml
   module Node
     include NodeBehavior
 
+    # Wrappers memoize on first read (names, children, text), so
+    # freezing the tree makes every later read raise FrozenError —
+    # and Ractor.make_shareable freezes first, leaving a half-shareable
+    # document. Refuse loudly: the serialized XML string is the
+    # shareable artifact; the tree is per-Context mutable state.
+    def freeze
+      raise Moxml::Error,
+            "Moxml documents and nodes are mutable Context state and " \
+            "cannot be frozen; share the serialized XML string instead"
+    end
+
     # Instantiation shells per type — the contract constants
     # (Element, Text, ...) are modules since issue #230, so wrappers
     # mint through Wrappers::*. Built lazily: the literal references
     # Wrappers constants that autoload this file.
     def self.node_type_map
-      return @node_type_map if @node_type_map
+      map = @node_type_map
+      return map if map
 
-      if RactorLocal.available?
-        RactorLocal.fetch(:__moxml_node_type_map__) { build_node_type_map }
-      else
-        @node_type_map = build_node_type_map
+      if RactorLocal.available? && !RactorLocal.main?
+        return RactorLocal.fetch(:__moxml_node_type_map__) { build_node_type_map }
       end
+
+      @node_type_map = RactorLocal.shareable(build_node_type_map)
     end
 
     def self.build_node_type_map
@@ -1249,15 +1270,16 @@ module Moxml
     end
 
     def self.contract_modules
-      return @contract_modules if @contract_modules
+      modules = @contract_modules
+      return modules if modules
 
-      if RactorLocal.available?
-        RactorLocal.fetch(:__moxml_contract_modules__) do
+      if RactorLocal.available? && !RactorLocal.main?
+        return RactorLocal.fetch(:__moxml_contract_modules__) do
           build_contract_modules
         end
-      else
-        @contract_modules = build_contract_modules
       end
+
+      @contract_modules = RactorLocal.shareable(build_contract_modules)
     end
 
     def self.build_contract_modules

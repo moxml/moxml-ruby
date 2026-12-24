@@ -44,6 +44,17 @@ module Moxml
       value
     end
 
+    # Deep-freeze + mark shareable when the runtime supports it, so
+    # loaded global content (conformance datasets, entity tables) can
+    # be read by every Ractor. No-op where Ractors are unavailable.
+    def shareable(value)
+      if defined?(::Ractor) && ::Ractor.respond_to?(:make_shareable)
+        ::Ractor.make_shareable(value)
+      else
+        value
+      end
+    end
+
     def main?
       return true unless available?
       return ::Ractor.main? if ::Ractor.respond_to?(:main?)

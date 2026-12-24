@@ -106,18 +106,26 @@ module Moxml
         end
 
         def native_c14n_byte_safe?
-          return @native_c14n_byte_safe unless @native_c14n_byte_safe.nil?
+          verdict = @native_c14n_byte_safe
+          return verdict unless verdict.nil?
 
-          @native_c14n_byte_safe = begin
-            probe_xml = %(<?xml version="1.0"?><doc xmlns:p="urn:p" xmlns="urn:d" b="2" a="1"><e p:x="v" z="w">t &amp; u</e><!-- c --></doc>)
-            native_doc = ::Nokogiri::XML(probe_xml) { |c| c.strict.nonet }
-            native = native_doc.root.canonicalize(::Nokogiri::XML::XML_C14N_1_0)
-            wrapper = Wrappers::Document.new(native_doc, Context.new(:nokogiri))
-            reference = Moxml::C14n::Inclusive10.new.canonicalize(wrapper.root)
-            native == reference
-          rescue StandardError
-            false
-          end
+          # The probe calls Nokogiri's C extension, which is not
+          # Ractor-safe; a worker without a published verdict keeps
+          # the Ruby C14n engine.
+          return false if RactorLocal.available? && !RactorLocal.main?
+
+          @native_c14n_byte_safe = probe_native_c14n_byte_safe
+        end
+
+        def probe_native_c14n_byte_safe
+          probe_xml = %(<?xml version="1.0"?><doc xmlns:p="urn:p" xmlns="urn:d" b="2" a="1"><e p:x="v" z="w">t &amp; u</e><!-- c --></doc>)
+          native_doc = ::Nokogiri::XML(probe_xml) { |c| c.strict.nonet }
+          native = native_doc.root.canonicalize(::Nokogiri::XML::XML_C14N_1_0)
+          wrapper = Wrappers::Document.new(native_doc, Context.new(:nokogiri))
+          reference = Moxml::C14n::Inclusive10.new.canonicalize(wrapper.root)
+          native == reference
+        rescue StandardError
+          false
         end
 
         def set_root(doc, element)

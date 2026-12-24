@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "rexml/document"
+
 module Moxml
   # XSD validation. Implementation-agnostic over engines that ship
   # an XSD validator (currently leptris, tier-1: named+typed
@@ -310,7 +312,6 @@ module Moxml
       # component tables are process-global and a later parse can
       # poison compiled handles, moxml#522).
       def unit_schema_refs(unit)
-        require "rexml/document"
         root = REXML::Document.new(File.read(unit)).root
         return [].freeze unless root&.name == "schema"
 
@@ -427,7 +428,6 @@ module Moxml
       # Attribute member URIs use the DEFINING unit's form rules;
       # group refs stay raw QNames (resolved at chase time).
       def schema_unit_facts(unit)
-        require "rexml/document"
         root = REXML::Document.new(File.read(unit)).root
         return nil unless root&.name == "schema"
 
@@ -543,12 +543,7 @@ module Moxml
         return cached if cached
 
         declared = {}
-        parser = begin
-          require "rexml"
-          :rexml
-        rescue LoadError
-          :context
-        end
+        parser = :rexml
         units.each do |unit|
           tns, decls = unit_declarations(unit, parser)
           next unless decls
@@ -566,7 +561,6 @@ module Moxml
       def unit_declarations(unit, parser)
         text = File.read(unit)
         if parser == :rexml
-          require "rexml/document"
           root = REXML::Document.new(text).root
           return nil unless root&.name == "schema"
 

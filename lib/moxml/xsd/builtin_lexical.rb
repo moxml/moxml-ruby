@@ -265,7 +265,7 @@ module Moxml
       # conformance/moxml-conformance.json by `rake conformance:export`
       # — moxml-rs and moxml-ts run the same rows. Each row:
       # [type, lexical, expected].
-      CONFORMANCE_CASES = [
+      CONFORMANCE_CASES = RactorLocal.shareable([
         # token family / collapse
         ["xs:token", "a  b", true],
         ["xs:ID", " id ", true],
@@ -357,7 +357,7 @@ module Moxml
         ["xs:language", "en_US", false],
         ["xs:Name", "a:b", true],
         ["xs:NCName", "a:b", false],
-      ].map(&:freeze).freeze
+      ].map(&:freeze).freeze)
 
       private_constant :CHECKERS
     end
