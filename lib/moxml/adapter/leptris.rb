@@ -3051,7 +3051,7 @@ module Moxml
         # drops the redundant declaration. Applied to the whole attached
         # subtree, since descendants can carry declarations of their own.
         def reconcile_attached_namespaces(node)
-          element = node.is_a?(::Leptris::XML::NativeNode) ? to_binding(node) : node
+          element = node.is_a?(NN) ? to_binding(node) : node
           return unless element.is_a?(::Leptris::XML::Element)
 
           reconcile_namespace_declarations(element)
