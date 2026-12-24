@@ -34,7 +34,7 @@ module SaxEntityParityFixtures
     end
   end
 
-  SAX_ENTITY_PARITY_ADAPTERS = %i[nokogiri ox oga rexml libxml headed_ox].freeze
+  SAX_ENTITY_PARITY_ADAPTERS = %i[nokogiri oga rexml libxml].freeze
 
   # Each row: [input XML, decoded attribute value, expected attribute
   # value as it appears in the serialized XML]. The serialized form
@@ -55,7 +55,7 @@ module SaxEntityParityFixtures
 
   # Adapters whose SAX bridge reports namespace declarations in the
   # handler's namespaces hash with the URI decoded exactly once.
-  SAX_NAMESPACE_ADAPTERS = %i[nokogiri ox rexml headed_ox].freeze
+  SAX_NAMESPACE_ADAPTERS = %i[nokogiri rexml].freeze
 
   # Each row: [input XML, decoded namespace URI]. The parser decodes a
   # declaration's URI exactly once; a decoded "&#38;" is data and must

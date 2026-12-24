@@ -197,4 +197,4 @@ end
 *Adapter notes:*
 
 * *Nokogiri*: Preserves custom declared entities as `EntityReference` nodes
-* *Ox, Oga*: These adapters resolve entities during parsing and do not expose entity reference nodes. Use Nokogiri or LibXML for entity preservation.
+* *Oga*: This adapter resolves entities during parsing and does not expose entity reference nodes. Use Nokogiri or LibXML for entity preservation.

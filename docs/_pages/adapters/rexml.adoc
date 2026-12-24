@@ -124,7 +124,7 @@ REXML has several limitations compared to other adapters:
 
 * Slower parsing than C-based libraries
 * Medium serialization speed
-* Higher memory usage than Ox
+* Higher memory usage than C-based libraries
 
 **Namespace XPath workaround:**
 
@@ -180,7 +180,7 @@ Based on benchmarks:
 
 * Namespace-aware XPath is required (use link:oga[Oga],
 link:nokogiri[Nokogiri], or link:libxml[LibXML])
-* High performance is needed (use link:ox[Ox] or link:nokogiri[Nokogiri])
+* High performance is needed (use link:leptris[Leptris] or link:nokogiri[Nokogiri])
 * Complex XPath expressions are needed (use link:nokogiri[Nokogiri])
 
 === Example usage

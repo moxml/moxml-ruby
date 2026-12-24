@@ -11,15 +11,10 @@ module InputGenerator
   # so the differential exempts exactly those cells, never silently —
   # every value is a register ID (docs/_pages/divergences.adoc).
   FEATURE_EXEMPT = {
-    inter_element_ws: {
-      nodes: { ox: "D-13", headed_ox: "D-13" },
-      text: { ox: "D-13", headed_ox: "D-13" },
-    },
     pi_in_content: { text: { oga: "D-14" } },
     pre_root_ws: { nodes: { rexml: "D-15" }, text: { rexml: "D-15" } },
     adjacent_cdata: {
-      nodes: { oga: "D-19", rexml: "D-19", ox: "D-19", headed_ox: "D-19",
-               leptris: "D-19" },
+      nodes: { oga: "D-19", rexml: "D-19", leptris: "D-19" },
     },
   }.freeze
 
@@ -86,8 +81,8 @@ module InputGenerator
     body = +""
     depth = 1 + rng.rand(4)
     (1 + rng.rand(4)).times { body << child(rng, 0, depth, features, voids) }
-    # a whitespace-only run between two constructs is a dropped-text
-    # divergence cell (D-13 on ox/headed_ox)
+    # a whitespace-only run between two constructs is recorded as a
+    # feature so the differential can scope it
     features << :inter_element_ws if body.match?(%r{>\s+<})
 
     xml = "#{pre}#{attrs}#{body}</r>"

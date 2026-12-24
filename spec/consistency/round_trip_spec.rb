@@ -203,14 +203,7 @@ end
 
 # Universal element extraction with consistent ordering
 def get_all_elements_universally(doc)
-  case doc.context.config.adapter_name
-  when :ox
-    # Ox adapter: enhanced manual traversal with sorting
-    manual_traversal_for_elements(doc).sort_by { |e| create_consistent_sort_key(e) }
-  else
-    # Other adapters: XPath with consistent sorting
-    doc.xpath("//*").sort_by { |e| create_consistent_sort_key(e) }
-  end
+  doc.xpath("//*").sort_by { |e| create_consistent_sort_key(e) }
 end
 
 # Create consistent sort key across all adapters
@@ -333,7 +326,7 @@ RSpec.describe "Round-trip XML Testing", :round_trip do
   # Explicit adapter names for clarity and maintainability.
   # Can be limited via MOXML_ROUNDTRIP_ADAPTERS env var (comma-separated).
   # Default: all adapters. Use "nokogiri,oga" for fast CI checks.
-  ALL_ADAPTERS = %i[nokogiri oga rexml ox].freeze
+  ALL_ADAPTERS = %i[nokogiri oga rexml].freeze
 
   def self.adapter_names
     @adapter_names ||= if ENV["MOXML_ROUNDTRIP_ADAPTERS"]
@@ -406,8 +399,7 @@ RSpec.describe "Round-trip XML Testing", :round_trip do
                   end
                   universal_keys.uniq!
 
-                  # Skip elements_with_attributes comparison for known Ox ordering issues.
-                  # Ox produces elements in a different order, causing array length mismatches.
+                  # Skip elements_with_attributes comparison for known ordering issues.
                   # The semantic equivalence check (Pass 2) still validates correctness.
                   if KNOWN_ELEMENT_ORDERING_ISSUES.include?([fixture[:relative_path], source_adapter, target_adapter])
                     universal_keys.delete(:elements_with_attributes)

@@ -104,22 +104,6 @@ RSpec.describe "Entity preservation across adapters" do
     it_behaves_like "consistent entity handling"
   end
 
-  context "with ox adapter" do
-    let(:adapter) { Moxml::Adapter::Ox }
-
-    before { require "moxml/adapter/ox" }
-
-    it_behaves_like "consistent entity handling"
-  end
-
-  context "with headed_ox adapter" do
-    let(:adapter) { Moxml::Adapter::HeadedOx }
-
-    before { require "moxml/adapter/headed_ox" }
-
-    it_behaves_like "consistent entity handling"
-  end
-
   context "with libxml adapter" do
     let(:adapter) { Moxml::Adapter::Libxml }
 

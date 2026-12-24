@@ -108,7 +108,7 @@ RSpec.shared_examples "entity reference node" do |adapter_name|
 end
 
 RSpec.describe Moxml::EntityReference do
-  %i[nokogiri oga ox rexml].each do |adapter_name|
+  %i[nokogiri oga rexml].each do |adapter_name|
     it_behaves_like "entity reference node", adapter_name
   end
 end

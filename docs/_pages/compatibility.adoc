@@ -12,12 +12,11 @@ capabilities across all supported XML adapters.
 
 === Feature compatibility matrix
 
-[cols="3,1,1,1,1,1", options="header"]
+[cols="3,1,1,1,1", options="header"]
 |===
-| Feature/Operation | Nokogiri | Oga | REXML | LibXML | Ox
+| Feature/Operation | Nokogiri | Oga | REXML | LibXML
 
 | **Core operations**
-|
 |
 |
 |
@@ -28,10 +27,8 @@ capabilities across all supported XML adapters.
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ✅ Full
 
 | Parse XML file/IO
-| ✅ Full
 | ✅ Full
 | ✅ Full
 | ✅ Full
@@ -42,10 +39,8 @@ capabilities across all supported XML adapters.
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ✅ Full
 
 | **Element operations**
-|
 |
 |
 |
@@ -56,10 +51,8 @@ capabilities across all supported XML adapters.
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ✅ Full
 
 | Get/set attributes
-| ✅ Full
 | ✅ Full
 | ✅ Full
 | ✅ Full
@@ -70,17 +63,14 @@ capabilities across all supported XML adapters.
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ✅ Full
 
 | Replace nodes
 | ✅ Full
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ⚠️ Limited^1^
 
 | **Namespace operations**
-|
 |
 |
 |
@@ -91,31 +81,26 @@ capabilities across all supported XML adapters.
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ✅ Full
 
 | Default namespaces
 | ✅ Full
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ⚠️ Basic
 
 | Namespace inheritance
 | ✅ Full
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ❌ None
 
 | Namespaced attributes
 | ✅ Full
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ⚠️ Limited
 
 | **XPath queries**
-|
 |
 |
 |
@@ -126,73 +111,62 @@ capabilities across all supported XML adapters.
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ✅ Full
 
 | Attribute predicates (`[@id]`)
 | ✅ Full
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ⚠️ Name only^2^
 
 | Attribute values (`[@id='123']`)
 | ✅ Full
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ❌ None^3^
 
 | Logical operators
 | ✅ Full
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ❌ None
 
 | Position predicates
 | ✅ Full
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ❌ None
 
 | Text predicates
 | ✅ Full
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ❌ None
 
 | Namespace XPath
 | ✅ Full
 | ✅ Full
 | ❌ None
 | ✅ Full
-| ❌ None
 
 | Parent axis (`..`)
 | ✅ Full
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ❌ None
 
 | Sibling axes
 | ✅ Full
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ❌ None
 
 | XPath functions
 | ✅ Full
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ❌ None
 
 | **Special content**
-|
 |
 |
 |
@@ -203,10 +177,8 @@ capabilities across all supported XML adapters.
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ✅ Full
 
 | Comments
-| ✅ Full
 | ✅ Full
 | ✅ Full
 | ✅ Full
@@ -217,17 +189,14 @@ capabilities across all supported XML adapters.
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ✅ Full
 
 | DOCTYPE declarations
 | ✅ Full
 | ✅ Full
 | ✅ Full
 | ⚠️ Limited^4^
-| ✅ Full
 
 | **Performance**
-|
 |
 |
 |
@@ -238,24 +207,20 @@ capabilities across all supported XML adapters.
 | Fast
 | Medium
 | Very Fast
-| Very Fast
 
 | Serialize speed
 | Fast
 | Fast
 | Medium
 | Very Fast
-| Fastest
 
 | Memory usage
 | Good
 | Medium
 | Medium
 | Excellent
-| Best
 
 | Thread safety
-| ✅ Yes
 | ✅ Yes
 | ✅ Yes
 | ✅ Yes
@@ -270,15 +235,6 @@ capabilities across all supported XML adapters.
 
 === Footnotes
 
-^1^ Ox: Text node replacement may fail in some cases due to internal node
-structure
-
-^2^ Ox: `//book[@id]` returns all book elements (doesn't filter by attribute
-existence)
-
-^3^ Ox: Use `.find { |el| el["id"] == "123" }` instead of XPath attribute
-value predicates
-
 ^4^ LibXML: DOCTYPE parsing works, serialization is limited (no perfect
 round-trip)
 
@@ -288,7 +244,6 @@ round-trip)
 
 [source]
 ----
-Ox         ████████████████████████████████████████████████ 289 ips
 LibXML     ███████████████████████████████████ 120 ips
 Nokogiri   █████████████████ 76 ips
 Oga        ███████████ 50 ips
@@ -299,7 +254,6 @@ REXML      ████ 15 ips
 
 [source]
 ----
-Ox         ████████████████████████████████████████████████ 39,203 ips
 Nokogiri   █████████████████ 13,900 ips
 LibXML     ███████ 5,600 ips
 Oga        ████ 3,200 ips
@@ -314,7 +268,6 @@ Nokogiri   ███████████████████████
 LibXML     ███████████████████████████████████████████████ 62,000 ips
 Oga        ███████████████████████ 28,000 ips
 REXML      ███████ 8,500 ips
-Ox         ███████ 9,640 ips
 ----
 
 NOTE: Performance numbers are approximate and vary by system and document
@@ -325,10 +278,6 @@ complexity.
 [cols="2,2,3"]
 |===
 | Adapter | Memory delta | Description
-
-| Ox
-| 0.0 MB
-| Best - minimal allocation
 
 | Nokogiri
 | -0.1 MB
@@ -357,10 +306,10 @@ complexity.
 | Nokogiri, LibXML, Oga
 
 | Basic XPath
-| REXML (no namespaces), Ox (no predicates)
+| REXML (no namespaces)
 
 | Ruby workarounds needed
-| Ox, REXML (for complex queries)
+| REXML (for complex queries)
 |===
 
 === Adapter selection decision tree
@@ -373,8 +322,6 @@ Need pure Ruby?
 │  ├─ No external gems? → REXML
 │  └─ Basic XPath OK? → REXML
 └─ No (C extensions OK)
-   ├─ Need maximum speed? → Ox
-   ├─ Simple documents? → Ox
    ├─ Complex XPath? → Nokogiri or LibXML
    ├─ Industry standard? → Nokogiri
    └─ Alternative to Nokogiri? → LibXML
@@ -391,8 +338,8 @@ Need pure Ruby?
 | LibXML
 
 | Maximum performance
-| Ox
 | LibXML
+| Nokogiri
 
 | Pure Ruby requirement
 | Oga
@@ -407,16 +354,16 @@ Need pure Ruby?
 | LibXML, Oga
 
 | High-throughput simple docs
-| Ox
 | LibXML
+| Nokogiri
 
 | Namespace-heavy documents
 | Nokogiri
 | LibXML, Oga
 
 | Memory-constrained
-| Ox
 | Nokogiri
+| LibXML
 |===
 
 === Testing across adapters
@@ -426,7 +373,7 @@ To ensure your code works across adapters:
 [source,ruby]
 ----
 # Test with multiple adapters
-[:nokogiri, :libxml, :oga, :rexml, :ox].each do |adapter_name|
+[:nokogiri, :libxml, :oga, :rexml].each do |adapter_name|
   next unless adapter_available?(adapter_name)
 
   context = Moxml.new
@@ -442,23 +389,11 @@ end
 
 === Migration guide
 
-**From Nokogiri to Ox:**
-
-* Replace complex XPath with Ruby filtering
-* Test namespace operations carefully
-* Verify text node replacements work
-
 **From REXML to Nokogiri/LibXML:**
 
 * No code changes needed
 * XPath queries will work better automatically
 * Performance will improve significantly
-
-**From Ox to Nokogiri:**
-
-* Complex XPath will work automatically
-* No workarounds needed
-* Performance may decrease for parsing
 
 === See also
 

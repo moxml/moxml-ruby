@@ -8,7 +8,7 @@ module Moxml
   #
   # All XML operations flow through Moxml::Document / Moxml::Element; the
   # signature module never touches the underlying adapter (Nokogiri, Oga,
-  # REXML, Ox, LibXML) directly.
+  # REXML, LibXML) directly.
   module Signature
     DSIG_NS = "http://www.w3.org/2000/09/xmldsig#"
     DSIG11_NS = "http://www.w3.org/2009/xmldsig11#"

@@ -17,27 +17,22 @@ module Moxml
     # registered and loadable) until their removal milestone.
     autoload :Base, "moxml/adapter/base"
     autoload :CustomizedOga, "moxml/adapter/customized_oga"
-    autoload :CustomizedOx, "moxml/adapter/customized_ox"
     autoload :CustomizedRexml, "moxml/adapter/customized_rexml"
     autoload :CustomizedLibxml, "moxml/adapter/customized_libxml"
     autoload :CustomizedLeptris, "moxml/adapter/customized_leptris"
 
-    AVAILABLE_ADAPTERS = %i[nokogiri oga rexml ox headed_ox libxml leptris].freeze
+    AVAILABLE_ADAPTERS = %i[nokogiri oga rexml libxml leptris].freeze
 
     # Registry mapping adapter names to their class name suffixes.
-    # Special cases (like :headed_ox → "HeadedOx") live here instead of
-    # a case statement, keeping the dispatch open for extension.
-    CONST_NAME_MAP = {
-      headed_ox: "HeadedOx",
-    }.freeze
+    # Special cases live here instead of a case statement, keeping the
+    # dispatch open for extension.
+    CONST_NAME_MAP = {}.freeze
 
     # Adapters in their deprecation cycle (#491): warned once per
     # process at configuration, removed after the cycle. The value is
     # the migration guidance shown in the warning.
     DEPRECATED_ADAPTERS = {
-      headed_ox: "use :leptris (primary) or :nokogiri; headed_ox is a pure alias of :ox",
       libxml: "use :nokogiri — the same libxml2 engine, governed by the consistency suite",
-      ox: "use :leptris (primary) or :nokogiri",
       # #552 (2026-11-15): nothing in the metanorma stack selects Oga,
       # and the gem is a source-only C extension with no Ruby 4.0
       # build path — keeping it selectable invites a broken install

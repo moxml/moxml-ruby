@@ -54,7 +54,7 @@ module ModelCoverage
     "EOL normalization" => {
       section: "Parsing",
       pin: "spec/consistency/eol_normalization_spec.rb",
-      exempt: { oga: "D-02", ox: "D-03" },
+      exempt: { oga: "D-02" },
     },
     "entity modes" => {
       section: "Parsing",
@@ -75,20 +75,16 @@ module ModelCoverage
     "indentation knobs" => {
       section: "Serialization",
       pin: "spec/moxml/to_html_spec.rb",
-      exempt: { oga: "D-09", ox: "D-09", headed_ox: "D-09",
-                libxml: "D-09", leptris: "D-09" },
+      exempt: { oga: "D-09", libxml: "D-09", leptris: "D-09" },
     },
     "canonicalization" => {
       section: "Canonicalization",
       pin: "spec/moxml/c14n/adapter_delegation_spec.rb",
-      exempt: { ox: "D-05", headed_ox: "D-05" },
     },
     "XSLT" => {
       section: "XSLT",
       pin: "spec/consistency/xslt_spec.rb",
       loud: { oga: "Moxml::NotImplementedError",
-              ox: "Moxml::NotImplementedError",
-              headed_ox: "Moxml::NotImplementedError",
               rexml: "Moxml::NotImplementedError",
               libxml: "Moxml::NotImplementedError" },
     },
@@ -151,7 +147,7 @@ module ModelCoverage
     "Performance: a declared, non-semantic channel",
   ].freeze
 
-  MODEL_COVERAGE_ADAPTERS = %i[nokogiri oga rexml ox headed_ox libxml leptris].freeze
+  MODEL_COVERAGE_ADAPTERS = %i[nokogiri oga rexml libxml leptris].freeze
 
   module_function
 

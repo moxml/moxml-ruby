@@ -14,8 +14,6 @@ DOC_URI = "https://example.org/dir/doc.xml"
 # unsupported-function error — never an empty answer.
 RSpec.describe "Document base URI across adapters" do
   Moxml::Adapter::AVAILABLE_ADAPTERS.each do |adapter_name|
-    next if adapter_name == :headed_ox # same engine as :ox
-
     context "with #{adapter_name}" do
       let(:ctx) { Moxml.new(adapter_name) }
       # Engines whose document carries the URI evaluate the URI

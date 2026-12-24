@@ -42,8 +42,6 @@ COMMENTS_EXCLUDED_CASE = [
   %(<b></b>)
 ].freeze
 
-COMMENTS_PADDING_LOSS = %i[ox headed_ox].freeze
-
 # The nodes: face is the literal XMLDsig node-set (per-node
 # evaluation, XmlsigSubset): membership — namespace and attribute
 # nodes included — comes from the list, never implied by an
@@ -93,16 +91,11 @@ RSpec.describe "Moxml::C14n subset canonicalization" do
           end
         end
 
-        # ox/headed_ox strip comment content padding at the parse
-        # layer (D-06, pre-existing, same family as their PI content
-        # loss); only the rendered-comment case depends on it.
-        unless COMMENTS_PADDING_LOSS.include?(adapter_name)
-          it COMMENTS_CASE[0] do
-            doc = ctx.parse(COMMENTS_CASE[1])
-            expect(Moxml::C14n.canonicalize_subset(doc, COMMENTS_CASE[2],
-                                                   with_comments: true))
-              .to eq(COMMENTS_CASE[3])
-          end
+        it COMMENTS_CASE[0] do
+          doc = ctx.parse(COMMENTS_CASE[1])
+          expect(Moxml::C14n.canonicalize_subset(doc, COMMENTS_CASE[2],
+                                                 with_comments: true))
+            .to eq(COMMENTS_CASE[3])
         end
 
         it COMMENTS_EXCLUDED_CASE[0] do

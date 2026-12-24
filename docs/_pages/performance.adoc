@@ -276,8 +276,7 @@ round trip per create/attach/attribute call:
 
 The fragment must be namespace-self-contained and well-formed as
 the content of one wrapper element. Supported on leptris, nokogiri,
-oga, and rexml; the Ox adapter raises (its customized node wrappers
-do not survive cross-document attachment).
+oga, and rexml.
 
 === Lazy result sets
 

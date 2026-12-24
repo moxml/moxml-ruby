@@ -110,9 +110,6 @@ RSpec.shared_examples "Moxml Edge Cases" do
 
   describe "attribute edge cases" do
     it "handles attributes with same local name but different namespaces" do
-      if context.config.adapter_name == :headed_ox
-        skip "HeadedOx limitation: Namespace-prefixed attribute access needs Ox namespace API enhancement. See docs/_pages/headed-ox-limitations.adoc"
-      end
       xml = <<~XML
         <root xmlns:a="http://a.org" xmlns:b="http://b.org">
           <element a:id="1" b:id="2"/>
@@ -152,17 +149,7 @@ RSpec.shared_examples "Moxml Edge Cases" do
   end
 
   describe "whitespace text node preservation" do
-    # Ox/HeadedOx do not generate whitespace-only text nodes in their parser,
-    # so these tests only apply to adapters that do (Nokogiri, OGA, REXML, LibXML)
-    let(:preserves_ws) do
-      !%i[ox headed_ox].include?(context.config.adapter_name)
-    end
-
     it "preserves whitespace-only text nodes between sibling elements" do
-      unless preserves_ws
-        skip "Ox/HeadedOx parser does not generate whitespace-only text nodes"
-      end
-
       xml = <<~XML
         <root>
           <a>1</a>
@@ -220,10 +207,6 @@ RSpec.shared_examples "Moxml Edge Cases" do
     end
 
     it "distinguishes whitespace text nodes from element children" do
-      unless preserves_ws
-        skip "Ox/HeadedOx parser does not generate whitespace-only text nodes"
-      end
-
       xml = "<root>  <child/>  </root>"
       doc = context.parse(xml)
 

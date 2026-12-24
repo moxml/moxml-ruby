@@ -4,9 +4,9 @@ module Moxml
   module Entity
     # A named entity reference (&name;) as a value object, for
     # adapters whose native trees cannot represent entity references
-    # (ox stores them in the tree; rexml and leptris carry them
-    # alongside). Adapter-specific namespaces alias this class so
-    # node_type dispatch keeps working.
+    # (rexml and leptris carry them alongside). Adapter-specific
+    # namespaces alias this class so node_type dispatch keeps
+    # working.
     class Reference
       attr_reader :name
       attr_accessor :parent

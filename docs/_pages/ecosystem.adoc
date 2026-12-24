@@ -19,7 +19,7 @@ validation target, never a stand-in.
 |===
 | Repository | Tools | Suite (validated 2026-10-21)
 
-| `lutaml/lutaml-model` | — | 6213+ examples green on the released pair
+| `lutaml/lutaml` | — | 6213+ examples green on the released pair
 
 | `lutaml/canon` | — | 2573 examples, 0 failures (a transient Windows failure of one JSON-engine parity example — yeptris 0.6.34.2's undefined `MARSHAL_STRICT_DUP_KEYS` under json 3 — cleared with yeptris 0.6.34.3)
 

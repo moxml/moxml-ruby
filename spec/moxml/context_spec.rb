@@ -21,7 +21,7 @@ RSpec.describe Moxml::Context do
     end
 
     it "raises Moxml::AdapterError on adapters without an HTML mode" do
-      ctx = Moxml.new(:ox)
+      ctx = Moxml.new(:rexml)
       expect { ctx.parse_html(%(<p>x</p>)) }.to raise_error(Moxml::AdapterError, /not supported/)
     end
   end

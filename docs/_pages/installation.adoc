@@ -13,7 +13,7 @@ Ruby applications.
 === Requirements
 
 * Ruby >= 3.0.0
-* At least one supported XML library (Nokogiri, LibXML, Oga, REXML, or Ox)
+* At least one supported XML library (Nokogiri, LibXML, Oga, REXML, or Leptris)
 
 === Basic installation
 
@@ -28,7 +28,6 @@ gem 'moxml'
 gem 'nokogiri'      # Recommended: Fast, widely used
 gem 'libxml-ruby'   # Alternative: Native performance
 gem 'oga'           # Pure Ruby: No C extensions
-gem 'ox'            # Fastest: Best for simple documents
 # REXML is included in Ruby standard library
 ----
 
@@ -58,7 +57,6 @@ adapter priority order is:
 . LibXML (if available)
 . Oga (if available)
 . REXML (always available)
-. Ox (if available)
 
 You can override the default adapter in your application:
 

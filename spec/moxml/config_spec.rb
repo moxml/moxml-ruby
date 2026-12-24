@@ -123,8 +123,8 @@ RSpec.describe Moxml::Config do
 
   describe "#adapter=" do
     it "sets valid adapter" do
-      config.adapter = :ox
-      expect(config.adapter_name).to eq(:ox)
+      config.adapter = :rexml
+      expect(config.adapter_name).to eq(:rexml)
     end
 
     it "raises error for invalid adapter" do
@@ -156,7 +156,7 @@ RSpec.describe Moxml::Config do
 
     it "resets cached adapter when changing adapter type" do
       original = config.adapter
-      config.adapter = :ox
+      config.adapter = :rexml
       expect(config.adapter).not_to eq(original)
     end
   end

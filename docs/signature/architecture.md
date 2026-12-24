@@ -6,7 +6,7 @@
 Signature (xmldsig-core-1.1). It is **XML implementation agnostic** —
 every XML operation flows through `Moxml::Document` / `Moxml::Element`,
 so the same signature code works whether you parse with Nokogiri, Oga,
-REXML, Ox, or LibXML.
+REXML, or LibXML.
 
 C14N itself is a top-level `Moxml::C14n` feature, sibling to
 `Moxml::XPath`, `Moxml::Builder`, and `Moxml::SAX`. Signature uses it;
@@ -59,7 +59,7 @@ lib/moxml/c14n/                           # canon-ported engine + moxml-native E
                                 ↕
 ┌──────────────────────────────────────────────────────────────────┐
 │ Moxml::Document / Element / Text / Namespace / Attribute          │
-│   (adapter-agnostic — Nokogiri, Oga, REXML, Ox, LibXML)           │
+│   (adapter-agnostic — Nokogiri, Oga, REXML, LibXML)               │
 └──────────────────────────────────────────────────────────────────┘
                                 ↕
                           OpenSSL (crypto)
@@ -120,7 +120,7 @@ inclusive_namespaces:)` interface.
 
 Every XML operation — parse, walk, serialize, canonicalize — goes
 through `Moxml::Node`. The signature module never imports Nokogiri,
-Oga, REXML, Ox, or LibXML directly. Switching adapters does not change
+Oga, REXML, or LibXML directly. Switching adapters does not change
 signature behavior.
 
 The one exception is the `context:` parameter threaded through every

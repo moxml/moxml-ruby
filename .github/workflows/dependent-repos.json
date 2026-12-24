@@ -1,6 +1,6 @@
 {
   "repo": [
-    "lutaml/lutaml-model",
+    "lutaml/lutaml",
     "lutaml/canon",
     "metanorma/metanorma-standoc",
     "metanorma/metanorma-ietf",

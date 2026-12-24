@@ -2,7 +2,7 @@
 
 require "spec_helper"
 
-# lutaml-model#1352: the leptris adapter recorded every parsed
+# lutaml#1352: the leptris adapter recorded every parsed
 # document's root in a class-level registry and memoized every bridge
 # in another, both strong on the engines where Context::WEAK_WRAPPERS is
 # false (Ruby >= 4.0, moxml#303). A binding document recorded there

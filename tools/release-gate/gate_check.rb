@@ -111,9 +111,9 @@ check.("XSLT on rexml is a named NotImplementedError", err.is_a?(Moxml::NotImple
 
 # 0.6.40 — the declaration rule (#653/#654), runtime removal (#657),
 # default-declaration reach (#655).
-ADAPTERS = %i[leptris nokogiri oga rexml ox libxml].freeze
+ADAPTERS = %i[leptris nokogiri oga rexml libxml].freeze
 NO_REMOVAL_FACE = %i[nokogiri libxml].freeze
-EMPTY_DEFAULT_UNDECLARES = %i[oga ox].freeze
+EMPTY_DEFAULT_UNDECLARES = %i[oga].freeze
 available = lambda do |name|
   Moxml.new(name)
   true

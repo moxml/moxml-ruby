@@ -4,8 +4,7 @@ module Moxml
   module XPath
     # XPath 1.0 evaluation engine
     #
-    # This engine provides complete XPath 1.0 support for Moxml documents,
-    # particularly useful for the Ox adapter which has limited native XPath.
+    # This engine provides complete XPath 1.0 support for Moxml documents.
     #
     # @example Evaluate XPath expression
     #   engine = Moxml::XPath::Engine.new(document)

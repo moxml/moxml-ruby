@@ -1,4 +1,4 @@
-# Entity Support for lutaml-model Team
+# Entity Support for lutaml Team
 
 ## Overview
 
@@ -47,7 +47,7 @@ Per W3C XML Core WG guidance:
 - The `EntityRegistry` class tracks all known entities and their Unicode codepoints
 - Entity names are preserved through round-trip serialization
 
-## What lutaml-model Needs to Know
+## What lutaml Needs to Know
 
 ### 1. Document Structure with Entities
 
@@ -76,7 +76,7 @@ EntityReference nodes participate in XPath queries like any other node. You can 
 
 When using `Moxml::Context`, the entity restoration setting is preserved through document operations. However, when creating new contexts, you need to set the option explicitly.
 
-## Example Usage in lutaml-model
+## Example Usage in lutaml
 
 ```ruby
 # Parse XML with entities preserved

@@ -8,7 +8,7 @@ require "spec_helper"
 # numeric conversion ran to_i on dotless literals, so 2E3 evaluated
 # as 2. Both fixed; the engine now matches nokogiri on every shape.
 RSpec.describe "XPath exponent number literals" do
-  %i[nokogiri ox].each do |adapter|
+  %i[nokogiri leptris].each do |adapter|
     it "evaluates signed exponents on #{adapter}" do
       ctx = Moxml.new(adapter)
       doc = ctx.parse("<r><x v='2000'/><x v='5'/></r>")

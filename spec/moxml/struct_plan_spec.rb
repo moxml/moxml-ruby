@@ -28,7 +28,7 @@ RSpec.describe Moxml::StructPlan do
     end
   end
 
-  STRUCT_PLAN_ADAPTERS = %i[leptris nokogiri ox oga rexml libxml].freeze # rubocop:disable Lint/ConstantDefinitionInBlock, RSpec/LeakyConstantDeclaration
+  STRUCT_PLAN_ADAPTERS = %i[leptris nokogiri oga rexml libxml].freeze # rubocop:disable Lint/ConstantDefinitionInBlock, RSpec/LeakyConstantDeclaration
 
   def with_adapter(name)
     yield Moxml.new(name)

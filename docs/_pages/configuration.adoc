@@ -54,7 +54,7 @@ Choose the XML processing library:
 [source,ruby]
 ----
 context = Moxml.new
-context.config.adapter = :nokogiri  # or :libxml, :oga, :rexml, :ox
+context.config.adapter = :nokogiri  # or :libxml, :oga, :rexml, :leptris
 ----
 
 **Available adapters:**
@@ -63,7 +63,7 @@ context.config.adapter = :nokogiri  # or :libxml, :oga, :rexml, :ox
 * `:libxml` - Native performance
 * `:oga` - Pure Ruby
 * `:rexml` - Standard library
-* `:ox` - Maximum speed
+* `:leptris` - Default on CRuby when available, fastest
 
 See link:adapters/[Adapters documentation] for details.
 
@@ -149,9 +149,9 @@ Use different configurations for different tasks:
 
 [source,ruby]
 ----
-# High-performance context for simple docs
+# High-performance context
 fast_context = Moxml.new
-fast_context.config.adapter = :ox
+fast_context.config.adapter = :leptris
 
 # Feature-rich context for complex docs
 full_context = Moxml.new
@@ -206,14 +206,6 @@ doc = context.parse(xml,
 )
 ----
 
-==== Ox
-
-[source,ruby]
-----
-# Ox typically uses fewer options
-doc = context.parse(xml)
-----
-
 === Configuration best practices
 
 . **Set adapter explicitly** in production for consistency
@@ -250,7 +242,7 @@ Change adapters dynamically:
 def process_with_best_adapter(xml)
   # Try fast adapter first
   context = Moxml.new
-  context.config.adapter = :ox
+  context.config.adapter = :leptris
 
   doc = context.parse(xml)
 

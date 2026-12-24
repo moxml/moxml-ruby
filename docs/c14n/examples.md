@@ -34,7 +34,7 @@ A signature produced with one adapter must verify with another — the
 canonical bytes are byte-identical across adapters:
 
 ```ruby
-%i[leptris nokogiri rexml ox libxml].map do |adapter|
+%i[leptris nokogiri rexml libxml].map do |adapter|
   Moxml.new(adapter).parse(xml).then { |d| Moxml::C14n.canonicalize(d) }
 end.uniq.size # => 1
 ```

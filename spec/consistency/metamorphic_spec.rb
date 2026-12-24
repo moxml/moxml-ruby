@@ -11,7 +11,7 @@ RSpec.describe "metamorphic relations over generated documents" do
   SEEDS = (ENV.key?("SOTA_FUZZ_SEEDS") ? ENV.fetch("SOTA_FUZZ_SEEDS").split(",").map(&:to_i) : [1, 2, 3]) # rubocop:disable Lint/ConstantDefinitionInBlock, RSpec/LeakyConstantDeclaration
   DOCS_PER_SEED = 10 # rubocop:disable Lint/ConstantDefinitionInBlock, RSpec/LeakyConstantDeclaration
   def adapters
-    Moxml::Adapter::AVAILABLE_ADAPTERS - [:headed_ox]
+    Moxml::Adapter::AVAILABLE_ADAPTERS
   end
 
   def docs
@@ -113,7 +113,7 @@ RSpec.describe "metamorphic relations over generated documents" do
   # M5: adapter-adapter equivalence on the structural information set
   # (element sequence + attribute sets). Text-level equivalence over
   # generated docs rides the taxonomy differential's registered
-  # exemptions (D-13/D-14 whitespace/PI families).
+  # exemptions (D-14 PI family).
   it "M5 structural equivalence across adapters" do
     docs.each do |seed_tag, xml|
       per = adapters.filter_map do |name|

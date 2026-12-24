@@ -7,7 +7,7 @@ require "rbconfig"
 
 # Benchmark Report Generator for Moxml Adapters
 class MoxmlBenchmarkReport
-  ADAPTERS = %i[nokogiri oga rexml libxml ox headed_ox].freeze
+  ADAPTERS = %i[nokogiri oga rexml libxml].freeze
 
   # Test XML documents of varying complexity
   SIMPLE_XML = <<~XML
@@ -468,28 +468,6 @@ class MoxmlBenchmarkReport
     f.puts "- Full namespace and XPath support is required"
     f.puts "- Good balance of speed and features is important"
     f.puts ""
-
-    f.puts "**Choose Ox when:**"
-    f.puts "- Maximum parsing and serialization speed is critical"
-    f.puts "- Memory efficiency is paramount"
-    f.puts "- XPath usage is minimal or you can work with basic queries"
-    f.puts "- Document structures are relatively simple"
-    f.puts ""
-    f.puts "**CAUTION:** Ox's custom XPath engine supports common patterns but may not handle"
-    f.puts "complex XPath expressions. Test thoroughly if advanced XPath is needed."
-    f.puts ""
-
-    f.puts "**Choose HeadedOx when:**"
-    f.puts "- Need Ox's fast parsing with comprehensive XPath support"
-    f.puts "- Require all 27 XPath 1.0 functions (count, sum, contains, etc.)"
-    f.puts "- Complex XPath predicates are essential"
-    f.puts "- Want pure Ruby XPath engine for debugging"
-    f.puts "- Basic namespace support is sufficient (6 of 13 axes)"
-    f.puts "- Can accept 99.20% pass rate (16 documented Ox limitations)"
-    f.puts ""
-    f.puts "**Note:** HeadedOx = Ox parsing speed + full XPath features."
-    f.puts "See docs/_pages/headed-ox-limitations.adoc for complete details."
-    f.puts ""
   end
 
   def write_environment_details(f)
@@ -512,9 +490,6 @@ class MoxmlBenchmarkReport
       when :oga
         require "oga"
         f.puts "- Oga: #{Oga::VERSION}"
-      when :ox
-        require "ox"
-        f.puts "- Ox: #{Ox::VERSION}"
       when :libxml
         require "libxml"
         f.puts "- LibXML-Ruby: #{LibXML::XML::VERSION}"

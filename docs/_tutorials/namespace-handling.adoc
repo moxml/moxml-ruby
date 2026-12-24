@@ -274,7 +274,6 @@ puts all_children.length  # => 2
 **Limited namespace support:**
 
 * link:../pages/adapters/rexml[REXML] - ⚠️ No namespace XPath
-* link:../pages/adapters/ox[Ox] - ⚠️ Basic only, no XPath
 
 === Namespace URI validation
 
@@ -313,16 +312,7 @@ puts doc.root.namespace.uri  # Verify actual URI
 
 # 3. Adapter supports namespace XPath
 puts context.config.adapter.name
-# REXML and Ox have limited support
-----
-
-**Namespace not inherited:**
-
-[source,ruby]
-----
-# Ox doesn't support namespace inheritance
-# Workaround: explicitly set namespace on each element
-child.add_namespace('ex', 'http://example.org')
+# REXML has limited support
 ----
 
 === Best practices

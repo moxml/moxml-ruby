@@ -428,9 +428,8 @@ module Moxml
           raise Moxml::NotImplementedError, XSLT_UNSUPPORTED_MESSAGE
         end
 
-        # Plain string: no Moxml::XSLT reference at load time (Opal
-        # resolves the autoload differently); keep in sync with
-        # Moxml::XSLT::SUPPORTED_ADAPTERS.
+        # Plain string: no Moxml::XSLT reference at load time;
+        # keep in sync with Moxml::XSLT::SUPPORTED_ADAPTERS.
         XSLT_UNSUPPORTED_MESSAGE =
           "XSLT requires an engine; supported adapters: nokogiri, leptris"
 
@@ -503,8 +502,8 @@ namespace_validation_mode: :strict)
         # Remove the element's own declaration of +prefix+ (nil = the
         # default namespace; the wrapper has checked it is declared).
         # The default is the raw removal of the declaration's spelling:
-        # engines that keep declarations among the attributes (rexml,
-        # ox) remove them that way. An engine with a declaration face
+        # engines that keep declarations among the attributes (rexml)
+        # remove them that way. An engine with a declaration face
         # or registry of its own overrides (leptris, oga); one with no
         # removal at all raises Moxml::NotImplementedError (nokogiri,
         # libxml) — never a silent no-op (#653).
@@ -601,7 +600,7 @@ namespace_validation_mode: :strict)
 
         # Whether children() results need per-child patch_node
         # rewriting. Adapters whose natives arrive pre-wrapped (all but
-        # ox and libxml) answer false so the wrapper layer can skip
+        # libxml) answer false so the wrapper layer can skip
         # the identity map over every child list.
         def patches_children?
           false
@@ -723,7 +722,7 @@ namespace_validation_mode: :strict)
         # |name, attrs_pairs (flat [k, v, ...]), first-text, depth|
         # per element in document order (pre-order); first-text is
         # the element's first text child or nil. Adapters implement
-        # this natively off their engine nodes (nokogiri, ox, oga,
+        # this natively off their engine nodes (nokogiri, oga,
         # rexml, libxml, leptris do) — Moxml::Plan executes entirely
         # on these rows with no wrapper materialization. This default
         # returns nil, which makes Moxml::Plan fall back to the
@@ -834,7 +833,7 @@ namespace_validation_mode: :strict)
 
         # Whether `Node.wrap` may safely memoize the wrapper for this
         # native across calls. Adapters whose parser hands back the
-        # same Ruby object for the same logical node (nokogiri, ox,
+        # same Ruby object for the same logical node (nokogiri,
         # oga, rexml, leptris) opt in (default true). Adapters that
         # mint a new Ruby object per access (libxml) opt out so the
         # identity map does not accumulate dead entries.

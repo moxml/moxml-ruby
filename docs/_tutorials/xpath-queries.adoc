@@ -277,23 +277,6 @@ books = doc.xpath('//book')
 books.select { |b| b.namespace == 'http://example.org' }
 ----
 
-==== Ox
-
-Basic paths only - use Ruby for complex filtering:
-
-[source,ruby]
-----
-# Works
-all_books = doc.xpath('//book')
-
-# Does NOT work - use Ruby instead
-# doc.xpath('//book[@id="1"]')  # ❌
-
-# Workaround
-books = doc.xpath('//book')
-book1 = books.find { |b| b['id'] == '1' }
-----
-
 === Best practices
 
 . **Use specific paths** when possible for better performance

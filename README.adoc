@@ -19,7 +19,7 @@ Moxml's mission: **make "which XML engine am I running?" a deployment decision
 instead of an API decision.** Libraries write once against a single XML
 processing model — one object model, one name/namespace resolution model, one
 XPath, one serialization and canonicalization contract — and the engine
-underneath (Nokogiri, Leptris, REXML, Oga, Ox, LibXML) is a configuration
+underneath (Nokogiri, Leptris, REXML, Oga, LibXML) is a configuration
 choice.
 
 The invariant that makes this work: any program written against the facade
@@ -64,8 +64,6 @@ https://github.com/GNOME/libxml2[libxml2] C library.
 Oga:: https://github.com/yorickpeterse/oga[Oga], a pure Ruby XML parser.
 Useful when you need a dependency with no native code.
 
-Ox:: https://github.com/ohler55/ox[Ox], a fast XML parser.
-
 LibXML:: https://github.com/xml4r/libxml-ruby[libxml-ruby], Ruby bindings
 for the performant https://github.com/GNOME/libxml2[libxml2] C library.
 Alternative to Nokogiri with similar performance characteristics.
@@ -101,11 +99,6 @@ the gem is installed system-wide.
 |>= 1.18
 |Tested against the 1.18 line.
 
-|Ox
-|>= 2.14
-|DEPRECATED (#491) — warned at configuration; use :leptris (primary)
-or :nokogiri. Removal after the deprecation cycle.
-
 |Oga
 |3.4 / 3.5
 |DEPRECATED (#552) — warned at configuration; use :leptris (primary)
@@ -132,7 +125,7 @@ compile_set face (1.9.386.0 ✓, the floor now requires it).
 |===
 
 NOTE: moxml's dev Gemfile pins `leptris ~> 1.10.2` (the tested pair; the gemspec itself declares one runtime dependency, `rexml` — see the REXML row, #669). The adapter enforces the floor at load.
-`ox ~> 2.14`, `libxml-ruby >= 5.0`, `nokogiri ~> 1.18`, and the vendored
+`libxml-ruby >= 5.0`, `nokogiri ~> 1.18`, and the vendored
 oga fork — the CI matrix tests exactly those floors. The floors are
 bounded by the matrix's Ruby floor: libxml-ruby 6.0 and nokogiri 1.19
 both require Ruby >= 3.2, so they cannot be adopted while the matrix
@@ -147,7 +140,6 @@ the runtime environment:
   construction (`Leptris::XML::Document.create`; the floor guarantees it), Leptris is used
 . Otherwise, Moxml detects already-loaded XML libraries in this order:
   .. Nokogiri
-  .. Ox
   .. Oga
 . If none of the above are loaded, Nokogiri is the fallback default
 
@@ -158,8 +150,8 @@ ctx = Moxml.new
 ctx.config.adapter_name  # => :leptris (leptris >= 1.9.420.3), :nokogiri otherwise
 
 # Explicit override — always takes precedence
-ctx = Moxml.new(:ox)
-ctx.config.adapter_name  # => :ox
+ctx = Moxml.new(:nokogiri)
+ctx.config.adapter_name  # => :nokogiri
 ----
 
 === Feature table
@@ -172,13 +164,11 @@ The following table summarizes the features supported by each library.
 NOTE: The checkmarks indicate support for the feature, while the footnotes
 provide additional context for specific features.
 
-[cols="1,1,1,1,1,1,1,3"]
+[cols="1,1,1,1,1,3"]
 |===
-|Feature |Nokogiri |Oga |REXML |LibXML |Ox |HeadedOx |Leptris
+|Feature |Nokogiri |Oga |REXML |LibXML |Leptris
 
 |Parsing, serializing
-| ✅
-| ✅
 | ✅
 | ✅
 | ✅
@@ -190,8 +180,6 @@ provide additional context for specific features.
 | ✅ Full (10/10 events)
 | ✅ Full (10/10 events)
 | ✅ Full (10/10 events)
-| ⚠️ Core (4/10 events) See NOTE 7.
-| ⚠️ Core (4/10 events) See NOTE 7.
 | ✅ Full See NOTE 8.
 
 |Node manipulation
@@ -199,8 +187,6 @@ provide additional context for specific features.
 | ✅
 | ✅
 | ✅
-| ✅ See NOTE 1.
-| ✅ See NOTE 1.
 | ✅
 
 |Basic XPath
@@ -208,8 +194,6 @@ provide additional context for specific features.
 | ✅
 | ✅
 | ✅
-| Uses Ox-specific API `locate`. See NOTE 2.
-| ✅ Full XPath 1.0. See NOTE 3.
 | ✅ Full XPath 1.0 via Moxml's Ruby engine. See NOTE 8.
 
 
@@ -218,27 +202,12 @@ provide additional context for specific features.
 | ✅
 | ❌
 | ✅
-| Uses Ox-specific API `locate`. See NOTE 2.
-| ⚠️ Basic. See NOTE 3.
 | ✅ Full See NOTE 8.
 
 |===
 
-NOTE: Ox/HeadedOx: Text node replacement may fail in some cases due to internal
-node structure.
-
-NOTE: Limited XPath support via `locate()` method. See adapter limitations
-section.
-
-NOTE: HeadedOx provides full XPath 1.0 support via a pure Ruby XPath engine
-layered on top of Ox's C parser. See HeadedOx documentation for details.
-
-NOTE: Ox/HeadedOx SAX: Only core events supported (start_element, end_element,
-characters, errors). No separate CDATA, comment, or processing instruction
-events.
-
 NOTE: Leptris: XPath is evaluated by Moxml's pure-Ruby XPath 1.0 engine
-(same as HeadedOx) rather than libleptris's native engine, because the
+rather than libleptris's native engine, because the
 native engine does not resolve expression prefixes against
 document-declared namespaces. XML declarations, programmatic DOCTYPEs,
 and entity references are value objects stored via NativeAttachment —
@@ -248,13 +217,11 @@ libleptris has no first-class nodes for them.
 
 === Feature compatibility matrix
 
-[cols="3,1,1,1,1,1,1,1", options="header"]
+[cols="3,1,1,1,1,1", options="header"]
 |===
-| Feature/Operation | Nokogiri | Oga | REXML | LibXML | Ox | HeadedOx | Leptris
+| Feature/Operation | Nokogiri | Oga | REXML | LibXML | Leptris
 
 | *Core Operations*
-|
-|
 |
 |
 |
@@ -267,12 +234,8 @@ libleptris has no first-class nodes for them.
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ✅ Full
-| ✅ Full
 
 | Parse XML file/IO
-| ✅ Full
-| ✅ Full
 | ✅ Full
 | ✅ Full
 | ✅ Full
@@ -285,12 +248,8 @@ libleptris has no first-class nodes for them.
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ✅ Full
-| ✅ Full
 
 | *Element Operations*
-|
-|
 |
 |
 |
@@ -303,12 +262,8 @@ libleptris has no first-class nodes for them.
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ✅ Full
-| ✅ Full
 
 | Get/set attributes
-| ✅ Full
-| ✅ Full
 | ✅ Full
 | ✅ Full
 | ✅ Full
@@ -321,21 +276,15 @@ libleptris has no first-class nodes for them.
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ✅ Full
-| ✅ Full
 
 | Replace nodes
 | ✅ Full
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ⚠️ Limited^1^
-| ⚠️ Limited^1^
 | ✅ Full
 
 | *Namespace Operations*
-|
-|
 |
 |
 |
@@ -348,16 +297,12 @@ libleptris has no first-class nodes for them.
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ✅ Full
-| ✅ Full
 
 | Default namespaces
 | ✅ Full
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ⚠️ Basic
-| ⚠️ Basic
 | ✅ Full
 
 | Namespace inheritance
@@ -365,8 +310,6 @@ libleptris has no first-class nodes for them.
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ❌ None
-| ❌ None^5^
 | ✅ Full
 
 | Namespaced attributes
@@ -374,13 +317,9 @@ libleptris has no first-class nodes for them.
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ⚠️ Limited
-| ⚠️ Limited^5^
 | ✅ Full
 
 | *XPath Queries*
-|
-|
 |
 |
 |
@@ -393,15 +332,11 @@ libleptris has no first-class nodes for them.
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ✅ Full
-| ✅ Full
 
 | Attribute predicates (`[@id]`)
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ✅ Full
-| ⚠️ Existence only^2^
 | ✅ Full
 | ✅ Full
 
@@ -410,16 +345,12 @@ libleptris has no first-class nodes for them.
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ❌ None^3^
-| ✅ Full
 | ✅ Full
 
 | Logical operators (`[@a and @b]`)
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ✅ Full
-| ❌ None
 | ✅ Full
 | ✅ Full
 
@@ -428,16 +359,12 @@ libleptris has no first-class nodes for them.
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ❌ None
-| ✅ Full
 | ✅ Full
 
 | Text predicates (`[text()='x']`)
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ✅ Full
-| ❌ None
 | ✅ Full
 | ✅ Full
 
@@ -446,16 +373,12 @@ libleptris has no first-class nodes for them.
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ❌ None
-| ⚠️ Basic^5^
 | ✅ Full
 
 | Parent axis (`..`)
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ✅ Full
-| ❌ None
 | ✅ Full
 | ✅ Full
 
@@ -464,8 +387,6 @@ libleptris has no first-class nodes for them.
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ❌ None
-| ❌ None^5^
 | ✅ Full
 
 | XPath functions (`count()`, etc.)
@@ -473,13 +394,9 @@ libleptris has no first-class nodes for them.
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ❌ None
-| ✅ All 27
 | ✅ All 27
 
 | *Special Content*
-|
-|
 |
 |
 |
@@ -492,12 +409,8 @@ libleptris has no first-class nodes for them.
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ✅ Full
-| ✅ Full
 
 | Comments
-| ✅ Full
-| ✅ Full
 | ✅ Full
 | ✅ Full
 | ✅ Full
@@ -510,12 +423,8 @@ libleptris has no first-class nodes for them.
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ✅ Full
-| ✅ Full
 
 | DOCTYPE declarations
-| ✅ Full
-| ✅ Full
 | ✅ Full
 | ✅ Full
 | ✅ Full
@@ -528,16 +437,12 @@ libleptris has no first-class nodes for them.
 |
 |
 |
-|
-|
 
 | Parse speed
 | Fast
 | Fast
 | Medium
 | Fast
-| Very Fast
-| Very Fast
 | Fastest
 
 | Serialize speed
@@ -546,8 +451,6 @@ libleptris has no first-class nodes for them.
 | Medium
 | Medium
 | Very Fast
-| Very Fast
-| Very Fast
 
 | Memory usage
 | Good
@@ -555,12 +458,8 @@ libleptris has no first-class nodes for them.
 | Medium
 | Good
 | Excellent
-| Excellent
-| Excellent
 
 | Thread safety
-| ✅ Yes
-| ✅ Yes
 | ✅ Yes
 | ✅ Yes
 | ✅ Yes
@@ -568,11 +467,6 @@ libleptris has no first-class nodes for them.
 | ⚠️ One doc per thread^8^
 |===
 +
-^1^ Ox/HeadedOx: Text node replacement may fail in some cases due to internal node structure +
-^2^ Ox: `//book[@id]` works (returns all book elements), but doesn't filter by attribute existence +
-^3^ HeadedOx: Full XPath 1.0 with all 27 functions and 6 axes. Pure Ruby XPath engine on Ox's C parser. 99.20% pass rate. See link:docs/headed-ox.adoc[] +
-^4^ Ox: Use `.find { |el| el["id"] == "123" }` instead of XPath attribute value predicates +
-^5^ HeadedOx limitations: Namespace introspection and 7 axes not implemented. See link:docs/HEADED_OX_LIMITATIONS.md[] +
 ^8^ Leptris: XPath runs through Moxml's pure-Ruby XPath 1.0 engine (the native C engine does not resolve expression prefixes against document namespaces); DOCTYPEs and XML declarations are value objects stored via NativeAttachment; libleptris documents are not thread-safe — one document per thread
 
 === Adapter selection guide
@@ -605,29 +499,6 @@ libleptris has no first-class nodes for them.
 * Good performance with correctness
 * Native C extension is acceptable
 
-*Choose Ox when:*
-
-* Maximum parsing speed is critical
-* Simple document structures (limited nesting)
-* XPath usage is minimal or absent
-* Memory efficiency is paramount
-
-*Choose HeadedOx when:*
-
-* Need Ox's fast parsing with full XPath support
-* Want comprehensive XPath 1.0 features (functions, predicates)
-* Prefer pure Ruby XPath implementation for debugging
-* Need more XPath capabilities than standard Ox provides
-* Memory efficiency is important but XPath features are required
-
-CAUTION: Ox's custom XPath engine supports common patterns but cannot handle
-complex XPath expressions. Test thoroughly if your use case requires advanced
-XPath.
-
-TODO: We should throw errors when unsupported XPath features are used with Ox
-or HeadedOx to prevent silent failures.
-
-
 == Getting started
 
 === Installation
@@ -638,7 +509,7 @@ Install the gem and at least one supported XML library:
 ----
 # In your Gemfile
 gem 'moxml'
-gem 'nokogiri'  # Or 'oga', 'rexml', 'ox', or 'libxml-ruby'
+gem 'nokogiri'  # Or 'oga', 'rexml', or 'libxml-ruby'
 ----
 
 === Basic document creation
@@ -1018,7 +889,7 @@ doc.to_xml  # => preserves &nbsp; entity reference
 **Adapter Notes:**
 
 - *Nokogiri*: Preserves custom declared entities as `EntityReference` nodes
-- *Ox, Oga*: These adapters resolve entities during parsing and do not expose entity reference nodes. Use Nokogiri or LibXML for entity preservation.
+- *Oga*: This adapter resolves entities during parsing and does not expose entity reference nodes. Use Nokogiri or LibXML for entity preservation.
 
 **Entity Loading Configuration:**
 

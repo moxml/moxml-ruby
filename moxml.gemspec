@@ -13,7 +13,7 @@ Gem::Specification.new do |spec|
     Moxml is a unified XML manipulation library that provides a common API
     for XML node navigation, manipulation, building and XPath querying
     interface covering multiple parser implementations including Leptris,
-    Nokogiri, Oga, REXML, Ox, HeadedOx and LibXML.
+    Nokogiri, Oga, REXML and LibXML.
   DESCRIPTION
 
   spec.homepage = "https://github.com/moxml/moxml-ruby"

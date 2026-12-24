@@ -9,10 +9,6 @@ require "moxml/c14n"
 # element form, PI/comment placement, and the §3 document-subset
 # whitespace rules. Expected bytes are the forms all conformant
 # adapters answer identically.
-#
-# Documented parse-layer divergences (skipped rows):
-# - ox/headed_ox expand &#xD; to LF, strip inter-element whitespace
-#   and comment padding at parse (out of scope here)
 W3C_FULL_FORMS = [
   ["attribute-value whitespace collapses to single spaces",
    "<doc>\n   <e   attr1=\"v1\"\n        attr2   =   \"v2\"\n    >   content   </e>\n</doc>",
@@ -43,22 +39,12 @@ W3C_SUBSET_WITH_ROOT = [
   %(<doc>\n   <e1 a="1" b="2"></e1>\n   <e2></e2>\n   <e3></e3>\n   \n   \n</doc>),
 ].freeze
 
-CR_SHAPE = 1
-PI_SHAPE = 4
-WHITESPACE_SHAPES = %i[ox headed_ox].freeze
-
 RSpec.describe "Moxml::C14n W3C REC-xml-c14n examples" do
   Moxml::Adapter::AVAILABLE_ADAPTERS.each do |adapter_name|
     context "with the #{adapter_name} adapter" do
       let(:ctx) { Moxml.new(adapter_name) }
 
-      W3C_FULL_FORMS.each_with_index do |(label, xml, expected), idx|
-        # ox/headed_ox strip inter-element whitespace, expand &#xD;
-        # and pad comments at parse (D-05, D-06).
-        skip_shapes = { ox: [0, CR_SHAPE, PI_SHAPE],
-                        headed_ox: [0, CR_SHAPE, PI_SHAPE] }[adapter_name] || []
-        next if skip_shapes.include?(idx)
-
+      W3C_FULL_FORMS.each do |label, xml, expected|
         it "canonicalizes #{label}" do
           doc = ctx.parse(xml)
           expect(Moxml::C14n.canonicalize_inclusive10(doc)).to eq(expected)
@@ -70,9 +56,6 @@ RSpec.describe "Moxml::C14n W3C REC-xml-c14n examples" do
 
   describe "W3C §3 document-subset whitespace" do
     Moxml::Adapter::AVAILABLE_ADAPTERS.each do |adapter_name|
-      # ox/headed_ox strip inter-element whitespace at parse (D-06)
-      next if WHITESPACE_SHAPES.include?(adapter_name)
-
       it "renders selected nodes only, whitespace runs in place (#{adapter_name})" do
         doc = Moxml.new(adapter_name).parse(W3C_SUBSET_FORM[0])
         expect(Moxml::C14n.canonicalize_subset(doc, W3C_SUBSET_FORM[1]))

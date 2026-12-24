@@ -295,17 +295,16 @@ end
 
 [source,ruby]
 ----
-# Ox doesn't support complex XPath
-context = Moxml.new
-context.config.adapter = :ox
+# Removing a namespace declaration requires an engine with a
+# declaration-removal face
+context = Moxml.new(:nokogiri)
+root = context.parse('<r xmlns="urn:x"/>').root
 
 begin
-  doc.xpath('//book[price < 30]')
+  root.remove_namespace(nil)
 rescue Moxml::NotImplementedError => e
   puts "Feature not supported by #{e.adapter}: #{e.feature}"
-  # Use workaround
-  books = doc.xpath('//book')
-  cheap = books.select { |b| b.at_xpath('.//price').text.to_f < 30 }
+  # Use a workaround or rebuild the document without the declaration
 end
 ----
 

@@ -5,8 +5,7 @@ source "https://rubygems.org"
 # Specify your gem's dependencies in moxml.gemspec
 gemspec
 
-# base64 is a bundled gem on Ruby 3.4+; the signature module requires
-# it (the opal dev deps used to carry it transitively).
+# base64 is a bundled gem on Ruby 3.4+; the signature module requires it.
 gem "base64"
 # Provides iteration per second benchmarking for Ruby
 gem "benchmark"
@@ -17,7 +16,6 @@ gem "libxml-ruby", ">= 5.0"
 gem "nokogiri", "~> 1.18"
 gem "oga"
 gem "openssl", "~> 3.0"
-gem "ox", "~> 2.14"
 gem "rake"
 gem "rexml"
 

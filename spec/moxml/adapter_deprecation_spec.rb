@@ -14,10 +14,10 @@ RSpec.describe Moxml::Adapter do
 
     it "warns once per deprecated adapter per process" do
       expect do
-        Moxml.new(:headed_ox)
-      end.to output(%r{:headed_ox adapter is deprecated}).to_stderr
+        Moxml.new(:libxml)
+      end.to output(%r{:libxml adapter is deprecated}).to_stderr
       expect do
-        Moxml.new(:headed_ox)
+        Moxml.new(:libxml)
       end.not_to output.to_stderr
     end
 

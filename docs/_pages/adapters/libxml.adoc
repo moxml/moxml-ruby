@@ -118,7 +118,7 @@ Minor limitations compared to other adapters:
 
 **Performance:**
 
-* Serialization slightly slower than Ox in some cases
+* Serialization can be slightly slower than Nokogiri in some cases
 * Still very competitive with other adapters
 
 [source,ruby]
