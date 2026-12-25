@@ -3911,7 +3911,7 @@ module Moxml
           return node.document if node.is_a?(AddressNode)
 
           if node.is_a?(SnapshotAttribute) ||
-             node.is_a?(::Leptris::XML::ResultAttr)
+              node.is_a?(::Leptris::XML::ResultAttr)
             owner = attribute_element(node)
             return owner && document(owner)
           end

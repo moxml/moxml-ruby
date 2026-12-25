@@ -12,8 +12,8 @@ module Moxml
       # - RawValueOverride: route Attribute#value / Text#text through
       #   the NativeAttachment sidecar so user-authored values bypass
       #   the lazy decoder and are returned verbatim.
-      ::Moxml::Adapter::CustomizedOga::EntityDecoderOverride
-      ::Moxml::Adapter::CustomizedOga::RawValueOverride
+      Moxml::Adapter::CustomizedOga::EntityDecoderOverride
+      Moxml::Adapter::CustomizedOga::RawValueOverride
 
       class << self
         def attachments

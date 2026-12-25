@@ -779,6 +779,11 @@ RSpec.describe "Ractor safety" do
           abort "make_shareable did not raise"
         rescue Moxml::Error
           nil
+        rescue Ractor::Error => e
+          # Ruby 4.1 wraps an exception raised by #freeze in Ractor::Error.
+          cause = e.cause
+          abort "make_shareable failed with " + cause.class.name unless
+            cause.is_a?(Moxml::Error)
         end
         abort "document bricked" unless doc.root.name == "r" &&
           doc.to_xml.include?("<a>x</a>")

@@ -18,8 +18,12 @@ permissions:
 
 jobs:
   adapters:
-    name: Adapter specs on Windows (libxml)
+    name: Adapter specs on Windows (libxml, ${{ matrix.ruby }})
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby: [ "3.3", "4.1" ]
 
     steps:
       - uses: actions/checkout@v6
@@ -27,7 +31,7 @@ jobs:
       - name: Set up Ruby
         uses: ruby/setup-ruby@v1
         with:
-          ruby-version: "3.3"
+          ruby-version: ${{ matrix.ruby }}
           bundler-cache: false
 
       - name: Install libxml2 and build tools via MSYS2
