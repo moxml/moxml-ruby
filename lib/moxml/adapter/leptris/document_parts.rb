@@ -172,7 +172,7 @@ module Moxml
             # newline-terminated part shape already carries the
             # separation. Binding nodes walk here (native children).
             if child.is_a?(::Leptris::XML::Text) &&
-                child.content.match?(/\A\s*\z/)
+                child.content.match?(Moxml::RactorLocal.regexp(/\A\s*\z/))
               next
             end
 

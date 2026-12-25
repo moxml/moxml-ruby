@@ -128,7 +128,7 @@ module Moxml
             if peek_char == "."
               add_token(:ddot, "..", token_start)
               advance(2)
-            elsif /\d/.match?(peek_char)
+            elsif Moxml::RactorLocal.regexp(/\d/).match?(peek_char)
               scan_number(token_start)
             else
               add_token(:dot, ".", token_start)
@@ -159,10 +159,10 @@ module Moxml
       # else leaves the E as part of a name (1o vs 1e ambiguity guard).
       def lookahead_after_e_is_digit_sign?
         next_char = @expression[@position + 1]
-        return true if /\d/.match?(next_char)
+        return true if Moxml::RactorLocal.regexp(/\d/).match?(next_char)
 
-        if /[+-]/.match?(next_char)
-          return @expression[@position + 2]&.match?(/\d/) || false
+        if Moxml::RactorLocal.regexp(/[+-]/).match?(next_char)
+          return @expression[@position + 2]&.match?(Moxml::RactorLocal.regexp(/\d/)) || false
         end
 
         false
@@ -192,7 +192,7 @@ module Moxml
       # Skip whitespace characters
       def skip_whitespace
         @position += 1 while @position < @length &&
-            @expression[@position] =~ /\s/
+            @expression[@position] =~ Moxml::RactorLocal.regexp(/\s/)
       end
 
       # Add token to token list
@@ -256,7 +256,7 @@ module Moxml
         value = ""
 
         # Integer part
-        while @position < @length && current_char =~ /\d/
+        while @position < @length && current_char =~ Moxml::RactorLocal.regexp(/\d/)
           value += current_char
           advance
         end
@@ -266,7 +266,7 @@ module Moxml
           value += current_char
           advance
 
-          while @position < @length && current_char =~ /\d/
+          while @position < @length && current_char =~ Moxml::RactorLocal.regexp(/\d/)
             value += current_char
             advance
           end
@@ -275,14 +275,14 @@ module Moxml
         # Exponent part (libxml2/nokogiri extension): digits [Ee] [+|-]
         # digits. Without it, 1E+1 tokenized as 1E followed by + 1 and
         # predicates raised "Expected ']' after predicate".
-        if @position < @length && current_char =~ /[Ee]/ &&
+        if @position < @length && current_char =~ Moxml::RactorLocal.regexp(/[Ee]/) &&
             @position + 1 < @length && lookahead_after_e_is_digit_sign?
           value += current_char
           advance
-          value += current_char if /[+-]/.match?(current_char)
-          advance if /[+-]/.match?(current_char)
+          value += current_char if Moxml::RactorLocal.regexp(/[+-]/).match?(current_char)
+          advance if Moxml::RactorLocal.regexp(/[+-]/).match?(current_char)
 
-          while @position < @length && current_char =~ /\d/
+          while @position < @length && current_char =~ Moxml::RactorLocal.regexp(/\d/)
             value += current_char
             advance
           end
@@ -298,7 +298,7 @@ module Moxml
         value = ""
 
         # Name can contain letters, digits, underscores, hyphens, and dots
-        while @position < @length && current_char =~ /[a-zA-Z0-9_\-.]/
+        while @position < @length && current_char =~ Moxml::RactorLocal.regexp(/[a-zA-Z0-9_\-.]/)
           value += current_char
           advance
         end

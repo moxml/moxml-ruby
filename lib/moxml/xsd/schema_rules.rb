@@ -150,7 +150,7 @@ module Moxml
         # equal a Symbol namespace — the comparison would silently
         # under-report on every :list and :not wildcard.
         def namespace_entries(value)
-          value.to_s.split(/\s+/).reject(&:empty?).map do |entry|
+          value.to_s.split(Moxml::RactorLocal.regexp(/\s+/)).reject(&:empty?).map do |entry|
             case entry
             when "##targetNamespace", "##local" then entry
             else entry.to_sym
@@ -166,7 +166,7 @@ module Moxml
         # namespace. Unresolvable prefixes are dropped: the index
         # under-reports, never false-reports.
         def disallowed_names(not_qname, element)
-          not_qname.to_s.split(/\s+/).reject(&:empty?).filter_map do |token|
+          not_qname.to_s.split(Moxml::RactorLocal.regexp(/\s+/)).reject(&:empty?).filter_map do |token|
             case token
             when "##defined" then :defined
             when "##definedSibling" then :sibling
@@ -513,14 +513,14 @@ module Moxml
         private_constant :LEXICAL_MESSAGE, :CONTENT_MODEL_MESSAGE
 
         def lexical_subject(message)
-          match = LEXICAL_MESSAGE.match(message.to_s)
+          match = Moxml::RactorLocal.regexp(LEXICAL_MESSAGE).match(message.to_s)
           return unless match
 
           [match[2], match[3]]
         end
 
         def content_model_subject(message)
-          match = CONTENT_MODEL_MESSAGE.match(message.to_s)
+          match = Moxml::RactorLocal.regexp(CONTENT_MODEL_MESSAGE).match(message.to_s)
           return unless match
 
           [match[2], match[3]]

@@ -196,7 +196,7 @@ module Moxml
       # adapter sees them; the adapters' named parse errors own
       # malformed input (taxonomy differential, malformed class).
       has_declaration = xml_string.valid_encoding? &&
-        xml_string.match?(/\A[ \t\r\n\f\v\0]*<\?xml/)
+        xml_string.match?(Moxml::RactorLocal.regexp(/\A[ \t\r\n\f\v\0]*<\?xml/))
 
       base_uri = if options.key?(:base_uri)
                    options[:base_uri]
@@ -284,7 +284,7 @@ module Moxml
 
     def xsd(schema_source)
       source = schema_source.to_s
-      if source.match?(COMPOSITION_DIRECTIVE)
+      if source.match?(Moxml::RactorLocal.regexp(COMPOSITION_DIRECTIVE))
         raise ArgumentError,
               "the schema composes other documents (include/redefine/" \
               "override); the bare-string face cannot resolve their " \

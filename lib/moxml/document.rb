@@ -245,6 +245,8 @@ module Moxml
       Wrappers::Text.new(native, context)
     end
 
+    alias_method :create_text_node, :create_text
+
     def create_cdata(content)
       Wrappers::Cdata.new(adapter.create_cdata(content, owner_doc: @native), context)
     end
@@ -395,7 +397,7 @@ module Moxml
     private
 
     def relative_name_test?(expression)
-      expression.match?(RELATIVE_NAME_TEST)
+      expression.match?(Moxml::RactorLocal.regexp(RELATIVE_NAME_TEST))
     end
 
     # Anchor every top-level union branch at the document root

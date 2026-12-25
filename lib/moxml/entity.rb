@@ -61,7 +61,7 @@ module Moxml
       if probe
         probe.call(str, str.bytesize) == 1
       else
-        str.include?("&") && str.match?(NON_STANDARD_ENTITY_RE)
+        str.include?("&") && str.match?(Moxml::RactorLocal.regexp(NON_STANDARD_ENTITY_RE))
       end
     end
 
@@ -142,7 +142,7 @@ module Moxml
       return [str, false] unless nonstandard_entity?(str)
 
       marked = false
-      processed = str.gsub(NAME_RE) do |match|
+      processed = str.gsub(Moxml::RactorLocal.regexp(NAME_RE)) do |match|
         name = ::Regexp.last_match(1)
         if STANDARD_ENTITIES.include?(name)
           match
@@ -186,7 +186,7 @@ module Moxml
       # another encoding — both gates are allocation-free.
       return str unless str.start_with?("<?xml") && str.include?("encoding=")
 
-      str.sub(DECLARED_ENCODING_RE) { "#{Regexp.last_match(1)}\"UTF-8\"" }
+      str.sub(Moxml::RactorLocal.regexp(DECLARED_ENCODING_RE)) { "#{Regexp.last_match(1)}\"UTF-8\"" }
     end
 
     # Resolve numeric (&#NN; / &#xNN;) and the five standard named
@@ -198,7 +198,7 @@ module Moxml
     def decode_entities(text)
       return text unless text.is_a?(String) && text.include?("&")
 
-      text.gsub(DECODE_RE) do
+      text.gsub(Moxml::RactorLocal.regexp(DECODE_RE)) do
         if (named = ::Regexp.last_match(1))
           NAMED_DECODE_MAP[named]
         else
@@ -223,8 +223,8 @@ module Moxml
       return str unless str.include?(MARKER) ||
         str.include?("&#xFFFC;")
 
-      result = str.gsub(MARKER_RE, '&\1;')
-      result.gsub(SERIALIZED_MARKER_RE, '&\1;')
+      result = str.gsub(Moxml::RactorLocal.regexp(MARKER_RE), '&\1;')
+      result.gsub(Moxml::RactorLocal.regexp(SERIALIZED_MARKER_RE), '&\1;')
     end
   end
 end

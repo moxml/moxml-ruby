@@ -89,7 +89,7 @@ module Moxml
           return "UTF-8" unless decl_end
 
           decl = xml[0...decl_end]
-          match = decl.match(/encoding\s*=\s*["']([^"']+)["']/i)
+          match = decl.match(Moxml::RactorLocal.regexp(/encoding\s*=\s*["']([^"']+)["']/i))
           match ? match[1] : "UTF-8"
         end
 
@@ -557,7 +557,7 @@ module Moxml
             # Nil-clear contract (issue #164): the XML Namespaces 1.0
             # undeclaration, plus an unqualified name.
             element.add_namespace(nil, "") if element.is_a?(::REXML::Element)
-            element.name = element.name.to_s.sub(/\A(?:\w+):/, "")
+            element.name = element.name.to_s.sub(Moxml::RactorLocal.regexp(/\A(?:\w+):/), "")
             return element
           end
 
@@ -635,13 +635,13 @@ module Moxml
           # Constructed doctypes keep the identifier as a raw
           # external_id string; parsed ones populate public directly
           native.public ||
-            native.external_id&.match(/PUBLIC\s+"([^"]*)"/)&.[](1)
+            native.external_id&.match(Moxml::RactorLocal.regexp(/PUBLIC\s+"([^"]*)"/))&.[](1)
         end
 
         def doctype_system_id(native)
           return native.system if native.system
 
-          quoted = native.external_id&.scan(/"([^"]*)"/)
+          quoted = native.external_id&.scan(Moxml::RactorLocal.regexp(/"([^"]*)"/))
           quoted&.last&.first
         end
 
@@ -675,7 +675,7 @@ module Moxml
           # no-namespace rule), and silently answers an empty set for
           # an XPath 2.0+ function call; the reference engine answers
           # the first two and names the unsupported function.
-          if expression.match?(/\btext\s*\(/) ||
+          if expression.match?(Moxml::RactorLocal.regexp(/\btext\s*\(/)) ||
               Moxml::XPath.namespace_axis_expression?(expression) ||
               Moxml::XPath.unprefixed_name_test_expression?(expression) ||
               Moxml::XPath.xpath20_function_expression?(expression)

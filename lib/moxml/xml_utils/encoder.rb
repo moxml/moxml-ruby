@@ -34,7 +34,7 @@ module Moxml
       def call
         return @text if mode == :none
 
-        @text.to_s.gsub(/[#{mapping.keys.join}]/) do |match|
+        @text.to_s.gsub(Moxml::RactorLocal.regexp(/[#{mapping.keys.join}]/)) do |match|
           mapping[match]
         end
       end

@@ -283,4 +283,54 @@ RSpec.describe "Nokogiri node parity batch" do
       end
     end
   end
+
+  describe "Nokogiri surface aliases (#780)" do
+    it "prepends a node ahead of the first child and returns it" do
+      doc = context.parse("<r><b/></r>")
+      node = doc.create_element("a")
+
+      expect(doc.root.prepend_child(node)).to equal(node)
+      expect(doc.root.element_children.map(&:name)).to eq(%w[a b])
+    end
+
+    it "prepends markup and returns the inserted nodes" do
+      doc = context.parse("<r><b/></r>")
+      inserted = doc.root.prepend_child("<a/><c/>")
+
+      expect(inserted).to be_a(Moxml::NodeSet)
+      expect(doc.root.element_children.map(&:name)).to eq(%w[a c b])
+    end
+
+    it "aliases create_text_node to create_text" do
+      doc = context.parse("<r/>")
+      text = doc.create_text_node("hello")
+
+      expect(text).to be_a(Moxml::Text)
+      expect(text.text).to eq("hello")
+    end
+
+    it "aliases unlink to remove and returns self" do
+      doc = context.parse("<r><a/><b/></r>")
+      node = doc.root.element_children.first
+
+      expect(node.unlink).to equal(node)
+      expect(doc.root.element_children.map(&:name)).to eq(%w[b])
+    end
+
+    it "aliases inner_html and inner_html= to inner_xml" do
+      doc = context.parse("<r><a>x</a></r>")
+
+      expect(doc.root.inner_html).to eq("<a>x</a>")
+      doc.root.inner_html = "<b/>"
+      expect(doc.root.inner_html).to eq("<b/>")
+    end
+
+    it "serializes fragment empty elements self-closing by default" do
+      builder = Moxml.fragment(:leptris)
+      builder.build(&:br)
+
+      expect(builder.to_xml).to eq("<br/>")
+      expect(builder.to_xml(expand_empty: true)).to eq("<br></br>")
+    end
+  end
 end

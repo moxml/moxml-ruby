@@ -494,6 +494,9 @@ module Moxml
       invalidate_children_cache!
     end
 
+    alias_method :inner_html, :inner_xml
+    alias_method :inner_html=, :inner_xml=
+
     # Fluent interface methods
     def with_attribute(name, value)
       self[name] = value

@@ -98,7 +98,7 @@ module Moxml
         return false unless start_with?("<?xml")
 
         following = @source[@pos + 5]
-        following.nil? || following == "?" || XML_WHITESPACE.match?(following)
+        following.nil? || following == "?" || Moxml::RactorLocal.regexp(XML_WHITESPACE).match?(following)
       end
 
       def parse_declaration
@@ -140,7 +140,7 @@ module Moxml
       end
 
       def collect_entities(raw)
-        raw.scan(/<!ENTITY\s+([^\s%][^\s]*)\s+(?:"([^"]*)"|'([^']*)')/) do |name, dq, sq|
+        raw.scan(Moxml::RactorLocal.regexp(/<!ENTITY\s+([^\s%][^\s]*)\s+(?:"([^"]*)"|'([^']*)')/)) do |name, dq, sq|
           @entities[name] = dq || sq
         end
       end
@@ -273,7 +273,7 @@ module Moxml
         @pos = stop + PI_CLOSE_SIZE
         # The separating whitespace after the target is parser syntax,
         # not data (model, Access semantics).
-        data = data.sub(/\A[ \t\n\r]+/, "")
+        data = data.sub(Moxml::RactorLocal.regexp(/\A[ \t\n\r]+/), "")
         node = Node.new(kind: :processing_instruction, name: target, data: data)
         node.parent = parent
         node
@@ -319,7 +319,7 @@ module Moxml
 
         raw = @source[@pos...stop]
         @pos = stop + 1
-        expand_entities(raw.gsub(ATTRIBUTE_LITERAL_WHITESPACE, " "))
+        expand_entities(raw.gsub(Moxml::RactorLocal.regexp(ATTRIBUTE_LITERAL_WHITESPACE), " "))
       end
 
       def expand_entities(raw)
@@ -380,7 +380,7 @@ module Moxml
       end
 
       def scan_name
-        match = NAME.match(@source, @pos)
+        match = Moxml::RactorLocal.regexp(NAME).match(@source, @pos)
         return unless match && match.begin(0) == @pos
 
         @pos = match.end(0)
@@ -388,7 +388,7 @@ module Moxml
       end
 
       def skip_whitespace
-        @pos += 1 while !at_end? && XML_WHITESPACE.match?(@source[@pos])
+        @pos += 1 while !at_end? && Moxml::RactorLocal.regexp(XML_WHITESPACE).match?(@source[@pos])
       end
 
       def expect(token)

@@ -210,9 +210,6 @@ RSpec.describe "Ractor safety" do
           p_el.namespace = nil
           checks[:namespace_clear] =
             p_el.namespace.nil? && q_el.namespace&.uri == "urn:x"
-          enc = Moxml.parse("<r>é</r>").root.to_xml(encoding: "US-ASCII")
-          checks[:encoding] =
-            enc == "<r>&#233;</r>" && enc.encoding == Encoding::US_ASCII
           swap_doc = Moxml.parse("<r><a/><b/></r>")
           a = swap_doc.at("//a")
           swapped = a.swap("<x/>")
@@ -293,6 +290,36 @@ RSpec.describe "Ractor safety" do
         end
         value = r.respond_to?(:value) ? r.value : r.take
         abort "bad builder result: #{value.inspect}" unless value == [:ok]
+        puts "RACTOR_OK"
+      RUBY
+      expect(out).to include("RACTOR_OK"), "subprocess output:\n#{out}"
+    end
+
+    it "serializes UTF-8 to ASCII and ISO-8859-1 in a worker and gates others" do
+      out = run_ractor_script(<<~'RUBY')
+        require "moxml"
+        Moxml.parse("<warm/>")
+        r = Ractor.new do
+          checks = {}
+          enc = Moxml.parse("<r>é</r>").root.to_xml(encoding: "US-ASCII")
+          checks[:encoding] =
+            enc == "<r>&#233;</r>" && enc.encoding == Encoding::US_ASCII
+          latin = Moxml.parse("<r>é</r>").root.to_xml(encoding: "ISO-8859-1")
+          checks[:latin1] = latin.encoding == Encoding::ISO_8859_1 &&
+            latin.b == "<r>\xE9</r>".b
+          begin
+            Moxml.parse("<r>é</r>").root.to_xml(encoding: "Windows-1252")
+            checks[:gated_encoding] = false
+          rescue Moxml::Error
+            checks[:gated_encoding] = true
+          end
+          bad = checks.reject { |_, ok| ok }.keys
+          bad.empty? ? [:ok].freeze : [:bad, bad].freeze
+        rescue StandardError => e
+          [:error, e.class.name, e.message].freeze
+        end
+        value = r.respond_to?(:value) ? r.value : r.take
+        abort "bad worker encoding result: #{value.inspect}" unless value == [:ok]
         puts "RACTOR_OK"
       RUBY
       expect(out).to include("RACTOR_OK"), "subprocess output:\n#{out}"
@@ -547,6 +574,38 @@ RSpec.describe "Ractor safety" do
           )
         end
         abort "unresolved autoloads: #{unresolved.inspect}" unless unresolved.empty?
+        puts "RACTOR_OK"
+      RUBY
+      expect(out).to include("RACTOR_OK"), "subprocess output:\n#{out}"
+    end
+
+    it "keeps optional engines unloaded at require time" do
+      out = run_ractor_script(<<~'RUBY')
+        require "moxml"
+        %i[Yeptris Leptris Nokogiri LibXML Oga].each do |name|
+          abort "#{name} loaded" if Object.const_defined?(name)
+        end
+        unless $LOADED_FEATURES.grep(/yeptris/).empty?
+          abort "yeptris feature loaded"
+        end
+        puts "RACTOR_OK"
+      RUBY
+      expect(out).to include("RACTOR_OK"), "subprocess output:\n#{out}"
+    end
+
+    it "gives worker Ractors their own Regexp copies" do
+      out = run_ractor_script(<<~'RUBY')
+        require "moxml"
+        PROBE_RE = /\A[a-z]+\z/
+        main_copy = Moxml::RactorLocal.regexp(PROBE_RE)
+        r = Ractor.new do
+          copy = Moxml::RactorLocal.regexp(PROBE_RE)
+          [copy.equal?(PROBE_RE), copy.match?("abc"),
+           copy.equal?(Moxml::RactorLocal.regexp(PROBE_RE))].freeze
+        end
+        value = r.respond_to?(:value) ? r.value : r.take
+        abort "bad regexp copy result: #{value.inspect}" unless
+          main_copy.equal?(PROBE_RE) && value == [false, true, true]
         puts "RACTOR_OK"
       RUBY
       expect(out).to include("RACTOR_OK"), "subprocess output:\n#{out}"

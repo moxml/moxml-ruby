@@ -44,6 +44,23 @@ module Moxml
       value
     end
 
+    REGEXP_CACHE_KEY = :__moxml_regexp_copies__
+
+    def worker?
+      available? && !main?
+    end
+
+    # A Regexp body is re-prepared per string encoding, and Ruby
+    # 3.3/3.4 corrupt the heap when concurrent Ractors share one
+    # (#781). Give each worker Ractor its own copy; the main Ractor
+    # keeps the shared literal.
+    def regexp(regexp)
+      return regexp unless worker? && regexp.is_a?(::Regexp)
+
+      cache = fetch(REGEXP_CACHE_KEY) { {}.compare_by_identity }
+      cache[regexp] ||= regexp.dup
+    end
+
     # Deep-freeze + mark shareable when the runtime supports it, so
     # loaded global content (conformance datasets, entity tables) can
     # be read by every Ractor. No-op where Ractors are unavailable.

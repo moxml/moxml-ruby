@@ -189,6 +189,24 @@ module Moxml
       self
     end
 
+    # Nokogiri-compatible: insert ahead of the current first child and
+    # return the inserted node (NodeSet for String/NodeSet operands,
+    # matching #add_child's markup convention).
+    def prepend_child(node)
+      operands = case node
+                 when String then parse_markup_fragment(node)
+                 when NodeSet then node.to_a
+                 else [node]
+                 end
+      first = first_child
+      operands.each do |child|
+        first ? first.add_previous_sibling(child) : attach_child(child)
+      end
+      return node unless node.is_a?(String) || node.is_a?(NodeSet)
+
+      NodeSet.new(operands.map(&:native), context)
+    end
+
     def add_child(node)
       # Nokogiri semantics: a String operand is MARKUP, parsed and
       # appended (cleanup code inserts "<bibliography/>" style
@@ -411,6 +429,8 @@ module Moxml
       invalidate_namespace_cache!
       self
     end
+
+    alias_method :unlink, :remove
 
     # Namespace-scope caches live on Element; the base no-op lets tree
     # mutations invalidate uniformly without type checks.
@@ -828,7 +848,7 @@ module Moxml
       return all if all.empty?
 
       selector = selector.to_s
-      matched = if /\A(\.\/|\/|\.\.|\.\z)/.match?(selector)
+      matched = if Moxml::RactorLocal.regexp(/\A(\.\/|\/|\.\.|\.\z)/).match?(selector)
                   all.last.xpath(selector)
                 else
                   all.last.xpath(Moxml::Css.to_xpath(selector,
@@ -1174,7 +1194,7 @@ module Moxml
     def apply_line_ending(xml, line_ending)
       return xml if line_ending == Config::LINE_ENDING_LF || !xml.include?("\n")
 
-      xml.gsub(/\r?\n/, line_ending)
+      xml.gsub(Moxml::RactorLocal.regexp(/\r?\n/), line_ending)
     end
 
     # Nokogiri parity (#733): to_xml(encoding:) returns a string in
@@ -1194,16 +1214,37 @@ module Moxml
         return tagged if tagged.valid_encoding?
       end
       source = serialization_utf8_source(xml)
-      if target == Encoding::US_ASCII && RactorLocal.available? &&
-          !RactorLocal.main?
+      if RactorLocal.available? && !RactorLocal.main?
         # Ruby 3.3's transcoder table is not Ractor-safe: concurrent
-        # first uses raise ConverterNotFoundError/ThreadError. ASCII
-        # output is ASCII bytes plus numeric references, so build it
-        # without String#encode.
-        return source.gsub(/[^\x00-\x7F]/) { |char| "&##{char.ord};" }
-            .force_encoding(Encoding::US_ASCII)
+        # first uses raise ConverterNotFoundError/ThreadError. Build
+        # ASCII and ISO-8859-1 output without String#encode; other
+        # targets fail loudly instead of racing the transcoder.
+        if [Encoding::US_ASCII, Encoding::ISO_8859_1].include?(target)
+          return ractor_safe_serialize(source, target)
+        end
+        unless target == Encoding::UTF_8
+          raise Moxml::Error,
+                "serialization to #{target} in a non-main Ractor is not " \
+                "supported (Ruby's transcoder is not Ractor-safe); use " \
+                "UTF-8, US-ASCII, or ISO-8859-1, or serialize on the main Ractor"
+        end
       end
       source.encode(target, fallback: ->(char) { "&##{char.ord};" })
+    end
+
+    def ractor_safe_serialize(source, target)
+      out = +""
+      out.force_encoding(target)
+      source.each_char do |char|
+        cp = char.ord
+        out << if cp <= 0x7F ||
+            (target == Encoding::ISO_8859_1 && cp <= 0xFF)
+                 cp
+               else
+                 "&##{cp};"
+               end
+      end
+      out
     end
 
     def serialization_utf8_source(xml)

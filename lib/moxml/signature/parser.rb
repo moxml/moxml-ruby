@@ -97,7 +97,7 @@ module Moxml
       def parse_signature_value(elem)
         return nil unless elem
 
-        text = (elem.text || "").gsub(/\s+/, "")
+        text = (elem.text || "").gsub(Moxml::RactorLocal.regexp(/\s+/), "")
         value = text.empty? ? nil : Base64.strict_decode64(text)
         Model::SignatureValue.new(id: elem["Id"], value: value)
       rescue ArgumentError => e
@@ -240,7 +240,7 @@ module Moxml
       def strip_base64(text)
         return nil if text.nil?
 
-        text.to_s.gsub(/\s+/, "")
+        text.to_s.gsub(Moxml::RactorLocal.regexp(/\s+/), "")
       end
 
       def raw_key_info_children(elem)

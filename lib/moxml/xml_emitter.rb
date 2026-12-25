@@ -29,23 +29,23 @@ module Moxml
     # @return [String] text with & < > escaped
     def escape_text(text)
       str = text.is_a?(String) ? text : text.to_s
-      return str unless str.match?(TEXT_ESCAPE_RE)
+      return str unless str.match?(Moxml::RactorLocal.regexp(TEXT_ESCAPE_RE))
 
-      str.gsub(TEXT_ESCAPE_RE, TEXT_ESCAPE_MAP)
+      str.gsub(Moxml::RactorLocal.regexp(TEXT_ESCAPE_RE), TEXT_ESCAPE_MAP)
     end
 
     # @return [String] attribute value with & < > " escaped
     def escape_attribute(value)
       str = value.is_a?(String) ? value : value.to_s
-      return str unless str.match?(ATTRIBUTE_ESCAPE_RE)
+      return str unless str.match?(Moxml::RactorLocal.regexp(ATTRIBUTE_ESCAPE_RE))
 
-      str.gsub(ATTRIBUTE_ESCAPE_RE, ATTRIBUTE_ESCAPE_MAP)
+      str.gsub(Moxml::RactorLocal.regexp(ATTRIBUTE_ESCAPE_RE), ATTRIBUTE_ESCAPE_MAP)
     end
 
     # @return [String] a CDATA section, splitting any embedded end
     #   sequence into adjacent sections
     def cdata(content)
-      "<![CDATA[#{content.to_s.gsub(CDATA_END, CDATA_END_SPLIT)}]]>"
+      "<![CDATA[#{content.to_s.gsub(Moxml::RactorLocal.regexp(CDATA_END), CDATA_END_SPLIT)}]]>"
     end
 
     # @return [String] an XML declaration with only the set attributes

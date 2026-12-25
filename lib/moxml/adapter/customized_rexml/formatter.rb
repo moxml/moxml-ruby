@@ -115,7 +115,7 @@ module Moxml
         end
 
         def escape_text(text)
-          text.to_s.gsub(/[<>&]/) do |match|
+          text.to_s.gsub(Moxml::RactorLocal.regexp(/[<>&]/)) do |match|
             case match
             when "<" then "&lt;"
             when ">" then "&gt;"
@@ -215,7 +215,7 @@ module Moxml
         end
 
         def escape_attribute_value(value)
-          value.to_s.gsub(/[<>&"]/) do |match|
+          value.to_s.gsub(Moxml::RactorLocal.regexp(/[<>&"]/)) do |match|
             case match
             when "<" then "&lt;"
             when ">" then "&gt;"

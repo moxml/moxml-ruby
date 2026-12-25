@@ -258,7 +258,7 @@ module Moxml
         # Expand empty elements outside literal regions: this never sees
         # CDATA/comment/PI content, where markup is literal data.
         def normalize_markup(markup)
-          markup.gsub(EMPTY_ELEMENT_RE) do
+          markup.gsub(Moxml::RactorLocal.regexp(EMPTY_ELEMENT_RE)) do
             "<#{Regexp.last_match(1)}#{Regexp.last_match(2)}></#{Regexp.last_match(1)}>"
           end
         end

@@ -138,7 +138,12 @@ module Moxml
     # Fragment serialization (#584): every top-level node serialized
     # and concatenated — no root, no declaration. Fragment mode
     # only; document builds keep the document's own to_xml.
-    def to_xml(expand_empty: true)
+    #
+    # The default is Nokogiri's Builder shape: empty elements stay
+    # self-closing (<br/>). HTML pipelines reparse this output, and
+    # an expanded </br> reads as a second <br>. Pass
+    # expand_empty: true for the lane's expanded form.
+    def to_xml(expand_empty: false)
       unless @fragment
         raise Moxml::AdapterError.new(
           "Builder#to_xml is the fragment-mode serialization; " \
@@ -148,9 +153,6 @@ module Moxml
         )
       end
 
-      # The fragment default keeps the lane's expanded empty form
-      # (<x></x>); expand_empty: false pins the compact Nokogiri
-      # Builder shape (<x/>) the HTML pipelines reparse.
       @fragment_root.children.map do |child|
         if expand_empty
           child.to_xml
@@ -367,7 +369,7 @@ module Moxml
     # Uses yield so blocks preserve the caller's self context.
     # Supported call shapes: (), (String), (Hash), (String, Hash).
     def method_missing(method_name, *args, &block)
-      return super if RESERVED_METHOD_PATTERN.match?(method_name.to_s)
+      return super if Moxml::RactorLocal.regexp(RESERVED_METHOD_PATTERN).match?(method_name.to_s)
       if @caller_context.respond_to?(method_name)
         return @caller_context.public_send(method_name, *args, &block)
       end
@@ -407,7 +409,7 @@ module Moxml
     end
 
     def respond_to_missing?(method_name, _include_private = false)
-      return super if RESERVED_METHOD_PATTERN.match?(method_name.to_s)
+      return super if Moxml::RactorLocal.regexp(RESERVED_METHOD_PATTERN).match?(method_name.to_s)
 
       true
     end
@@ -429,7 +431,7 @@ module Moxml
     end
 
     def face_escape_text(value)
-      value.to_s.gsub(FACE_ESCAPE_RE, FACE_ESCAPE)
+      value.to_s.gsub(Moxml::RactorLocal.regexp(FACE_ESCAPE_RE), FACE_ESCAPE)
     end
 
     # One element into the face markup; the face opens/closes around
@@ -438,7 +440,7 @@ module Moxml
     # manual escaping. Returns no wrapper: nothing exists until the
     # flush.
     def face_element(tag_name, attrs, text_content, block)
-      unless FACE_NAME.match?(tag_name)
+      unless Moxml::RactorLocal.regexp(FACE_NAME).match?(tag_name)
         return face_raw_element(tag_name, attrs, text_content, block)
       end
 
@@ -522,7 +524,7 @@ module Moxml
     end
 
     def face_escape(value)
-      value.to_s.gsub(FACE_ESCAPE_RE, FACE_ESCAPE)
+      value.to_s.gsub(Moxml::RactorLocal.regexp(FACE_ESCAPE_RE), FACE_ESCAPE)
     end
 
     def flush_face
