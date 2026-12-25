@@ -646,15 +646,20 @@ module Moxml
 
           if RactorLocal.available? && !RactorLocal.main?
             return RactorLocal.fetch(:__moxml_leptris_engine_descriptor__) do
-              ::Leptris::XML.capabilities if defined?(::Leptris::XML.capabilities)
+              leptris_capabilities
             end
           end
 
-          @engine_descriptor = RactorLocal.shareable(
-            if defined?(::Leptris::XML.capabilities)
-              ::Leptris::XML.capabilities
-            end,
-          )
+          @engine_descriptor = RactorLocal.shareable(leptris_capabilities)
+        end
+
+        # Leptris::XML.capabilities names the compiled Native module
+        # itself and re-raises its NameError on the FFI-only lane; ask
+        # only when that module is present.
+        def leptris_capabilities
+          return unless defined?(::Leptris::XML::Native)
+
+          ::Leptris::XML.capabilities
         end
 
         # WeakMap registries are main-Ractor state: their semantics
@@ -1684,9 +1689,11 @@ module Moxml
       # NoMethodError. Floor also carries moxml#344: 1.9.314-1.9.319
       # mis-match on the plan path (leptris#1585/#1586, silent nil
       # captures) — the struct executor degrades to the Ruby Plan
-      # fallback below the fix, same as the varargs-mint floor.
+      # fallback below the fix, same as the varargs-mint floor. The
+      # FFI-only lane (no compiled Native module) takes that fallback
+      # too: plan_structs names the module (#793).
       NATIVE_PLAN_STRUCTS =
-        !defined?(::Leptris::XML::Native) ||
+        defined?(::Leptris::XML::Native) &&
         ::Leptris::XML::Native.respond_to?(:plan_structs)
 
       # leptris-ruby#275 (binding 1.9.204, the remove half of the
@@ -1699,7 +1706,7 @@ module Moxml
       # numeric/boolean slots). Capability-probed, not
       # version-gated.
       NATIVE_PLAN_TYPED =
-        !defined?(::Leptris::XML::Native) ||
+        defined?(::Leptris::XML::Native) &&
         ::Leptris::XML::Native.respond_to?(:plan_structs_typed?)
 
       NATIVE_DOC_PARTS =
@@ -3958,8 +3965,9 @@ module Moxml
           # document, and the NativeNode answers both natively
           # (address / document). The twin mint per building parent
           # (FFI::Pointer + binding Node.wrap + registry insert) is
-          # pure construction overhead.
-          if parent.is_a?(::Leptris::XML::NativeNode)
+          # pure construction overhead. NN keeps the FFI-only lane on
+          # the binding path: NativeNode is undefined there (#793).
+          if parent.is_a?(NN)
             doc = parent.respond_to?(:native_document) &&
               parent.native_document or return nil
             return nil unless ::Leptris::XML::Native.respond_to?(:create_element_with_attrs)
@@ -3984,7 +3992,8 @@ module Moxml
           end
           binding_parent = to_binding(parent)
           doc = binding_parent.document or return nil
-          return nil unless ::Leptris::XML::Native.respond_to?(:create_element_with_attrs)
+          return nil unless defined?(::Leptris::XML::Native) &&
+            ::Leptris::XML::Native.respond_to?(:create_element_with_attrs)
 
           flat = attrs.flatten
           # C-mint (#340): on registered documents the wrapped face
