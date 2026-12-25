@@ -38,7 +38,11 @@ RSpec.describe "divergence register linkage" do
     /lacks the /, /carries /, /degraded below/, /lockstep/i,
     /unreleased/i, /stood down/, /recovered without/,
     /Only \S+ available in CI/i, /adapter-specific/i, /noblanks/,
-    /SKIP_ parse flags/, /engine < \d/
+    /SKIP_ parse flags/, /engine < \d/,
+    # GC-retention gate: a runtime/platform combination keeps the
+    # scoped context marked past the collection budget. An environment
+    # fact tracked in an issue, not an engine-vs-model difference.
+    /retention is tracked in #\d+/
   ].freeze
 
   def register_ids
