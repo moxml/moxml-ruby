@@ -200,4 +200,22 @@ RSpec.describe "port parity: attribute cache, children=, namespaces, XPath" do
         .to raise_error(Moxml::ParseError)
     end
   end
+
+  describe "parse preprocessing cost (#791)" do
+    # Well-formed input never contains a bare `&`: the escaping pass
+    # stays a single probe instead of walking the document (the walk
+    # cost ~1s per 400KB of entity-bearing XML in the relaton crawls).
+    it "does not walk well-formed, entity-bearing input" do
+      record = '<record id="%d"><name>Alpha &amp; Beta</name>' \
+               "<note>see &lt;http://example.org/x&gt;</note></record>"
+      xml = +"<registry>"
+      2000.times { |i| xml << format(record, i) }
+      xml << "</registry>"
+      context.parse(xml)
+
+      allocations = AllocationHelper.count_allocations { context.parse(xml) }
+
+      expect(allocations).to be < 2_000
+    end
+  end
 end
