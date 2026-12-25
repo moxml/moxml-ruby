@@ -360,7 +360,7 @@ module Moxml
       end
 
       def codepoint(digits, base)
-        unless digits.match?(base == 16 ? /\A[0-9A-Fa-f]+\z/ : /\A[0-9]+\z/)
+        unless digits.match?(Moxml::RactorLocal.regexp(base == 16 ? /\A[0-9A-Fa-f]+\z/ : /\A[0-9]+\z/))
           raise error("malformed character reference")
         end
 

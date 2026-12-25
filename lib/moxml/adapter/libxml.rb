@@ -1175,8 +1175,8 @@ module Moxml
         # rewrite is for): a name/`*`/`@` start, no function call (the
         # scalar arm), no union.
         def relative_name_path?(expression)
-          return false unless expression.match?(/\A[A-Za-z_*@]/)
-          return false if expression.match?(/\A[A-Za-z][\w.-]*\s*\(/)
+          return false unless expression.match?(Moxml::RactorLocal.regexp(/\A[A-Za-z_*@]/))
+          return false if expression.match?(Moxml::RactorLocal.regexp(/\A[A-Za-z][\w.-]*\s*\(/))
 
           !expression.include?("|")
         end

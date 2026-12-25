@@ -170,7 +170,7 @@ module Moxml
             case token
             when "##defined" then :defined
             when "##definedSibling" then :sibling
-            when /\A([^:]+):(.+)\z/
+            when Moxml::RactorLocal.regexp(/\A([^:]+):(.+)\z/)
               uri = ::Moxml::XSD::SchemaRules.prefix_uri(
                 Regexp.last_match(1), element
               )
@@ -995,11 +995,11 @@ module Moxml
         end
 
         def namespace_of(qname)
-          qname[/^\{(.*)\}/, 1].to_s
+          qname[Moxml::RactorLocal.regexp(/^\{(.*)\}/), 1].to_s
         end
 
         def local(qname)
-          qname[/\}(.*)$/, 1].to_s
+          qname[Moxml::RactorLocal.regexp(/\}(.*)$/), 1].to_s
         end
 
         def child_elements(node)

@@ -59,7 +59,7 @@ module Moxml
         def on_xml_declaration(node, output)
           super
           # remove the space before the closing tag
-          output.gsub!(/ \?>$/, "?>")
+          output.gsub!(Moxml::RactorLocal.regexp(/ \?>$/), "?>")
         end
 
         protected

@@ -170,14 +170,14 @@ module Moxml
           return nil if output.include?("&#x")
 
           # Layout: pull closing tags onto the last child's line
-          output = output.gsub(/\n[ \t]*(<\/[\w.:-]+>)/, '\1')
+          output = output.gsub(Moxml::RactorLocal.regexp(/\n[ \t]*(<\/[\w.:-]+>)/), '\1')
 
           if output.include?("/>")
             # A literal "/>" inside a comment or CDATA section would be
             # falsely expanded — the segment-aware walker is correct here
             return nil if output.include?("<!--") || output.include?("<![CDATA[")
 
-            output = output.gsub(EMPTY_ELEMENT_EXPANSION_RE, '<\1\2></\1>')
+            output = output.gsub(Moxml::RactorLocal.regexp(EMPTY_ELEMENT_EXPANSION_RE), '<\1\2></\1>')
           end
 
           # Native escapes attribute apostrophes; moxml keeps them literal
@@ -423,7 +423,7 @@ module Moxml
         end
 
         def blank_content?(content)
-          content.nil? || !content.match?(NON_WHITESPACE_RE)
+          content.nil? || !content.match?(Moxml::RactorLocal.regexp(NON_WHITESPACE_RE))
         end
 
         def collect_non_blank_children(elem)

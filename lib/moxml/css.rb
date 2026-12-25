@@ -188,13 +188,13 @@ module Moxml
         "count(preceding-sibling::*) = 0"
       when "last-child"
         "count(following-sibling::*) = 0"
-      when /\Anth-child\((\d+)\)\z/
+      when Moxml::RactorLocal.regexp(/\Anth-child\((\d+)\)\z/)
         "count(preceding-sibling::*) = #{Regexp.last_match(1).to_i - 1}"
-      when /\Anth-child\(odd\)\z/i
+      when Moxml::RactorLocal.regexp(/\Anth-child\(odd\)\z/i)
         "count(preceding-sibling::*) mod 2 = 0"
-      when /\Anth-child\(even\)\z/i
+      when Moxml::RactorLocal.regexp(/\Anth-child\(even\)\z/i)
         "count(preceding-sibling::*) mod 2 = 1"
-      when /\Anot\((.+)\)\z/
+      when Moxml::RactorLocal.regexp(/\Anot\((.+)\)\z/)
         inner = Regexp.last_match(1).strip
         negate(inner, local_names: local_names)
       else
@@ -226,11 +226,11 @@ module Moxml
       # the equivalent greedy regex (optional groups + .*\z
       # backtrack polynomially on adversarial input).
       expr = expr.strip
-      name = expr[/\A[\w:-]+/]
+      name = expr[Moxml::RactorLocal.regexp(/\A[\w:-]+/)]
       raise Error, "bad attribute selector: [#{expr}]" unless name
 
       rest = expr[name.length..].to_s.strip
-      op = rest[/\A[~^$*|]?=/]
+      op = rest[Moxml::RactorLocal.regexp(/\A[~^$*|]?=/)]
       value = (op ? rest[op.length..] : "").to_s.strip
       # No-backreference unquote (CodeQL rb/polynomial-redos: the
       # ('(["']).*\1\z shape backtracks polynomially).

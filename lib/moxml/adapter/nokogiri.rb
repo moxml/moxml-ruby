@@ -184,7 +184,7 @@ module Moxml
           # the root (after optional BOM/xml-decl/whitespace) means
           # the source had one.
           had_doctype = html_string.match?(
-            /\A(\xEF\xBB\xBF|\s|<\?xml[^>]*\?>)*<!DOCTYPE/i,
+            Moxml::RactorLocal.regexp(/\A(\xEF\xBB\xBF|\s|<\?xml[^>]*\?>)*<!DOCTYPE/i),
           )
           native_doc = ::Nokogiri::HTML(html_string, &:huge)
           if !had_doctype &&
@@ -292,7 +292,7 @@ module Moxml
         # the message; the position rides the structured fields.
         def strip_libxml2_position(message)
           msg = message.to_s
-          if (m = msg.match(/\A\d+:\d+: (?:ERROR|WARNING|FATAL): (.*)\z/m))
+          if (m = msg.match(Moxml::RactorLocal.regexp(/\A\d+:\d+: (?:ERROR|WARNING|FATAL): (.*)\z/m)))
             m[1]
           else
             msg

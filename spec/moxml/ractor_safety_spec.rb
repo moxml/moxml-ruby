@@ -2,19 +2,148 @@
 
 require "spec_helper"
 
-RSpec.describe "Ractor safety" do
-  def ractor_supported?
-    defined?(Ractor) && Ractor.respond_to?(:new)
+# #781: a Regexp object is a frozen per-ISeq singleton, and Ruby
+# 3.3/3.4 corrupt the heap when two Ractors run one. This pass
+# drives every API face that runs a shared Regexp in a worker and
+# checks each answered object: a per-Ractor copy below 4.0, the
+# shareable shared object on 4.0+.
+ROUTED_SITE_SCRIPT = <<~'RUBY'
+  require "moxml"
+  require "moxml/css"
+  require "moxml/signature"
+
+  LOG_KEY = :__moxml_regexp_log__
+
+  module Moxml
+    module RactorLocal
+      class << self
+        alias_method :regexp_without_log, :regexp
+        def regexp(pattern_or_regexp, options = 0)
+          answer = regexp_without_log(pattern_or_regexp, options)
+          if pattern_or_regexp.is_a?(::Regexp)
+            (Thread.current[LOG_KEY] ||= []) << [pattern_or_regexp, answer]
+          end
+          answer
+        end
+      end
+    end
   end
 
-  def run_ractor_script(script)
-    IO.popen(
-      [RbConfig.ruby, "-e", script],
-      err: %i[child out],
-      "RUBYOPT" => "-rbundler/setup",
-      &:read
+  STRICT_SCHEMA = (<<~XSD).freeze
+    <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+      <xs:element name="r">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:any namespace="##other" processContents="strict"
+                     notQName="x:foo"/>
+            <xs:element name="n" type="xs:int" minOccurs="0"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+    </xs:schema>
+  XSD
+
+  # One pass over every API face that runs a shared Regexp.
+  def drive_routed_sites
+    Moxml::Css.to_xpath(
+      "a:nth-child(2) b:nth-child(odd):nth-child(even):not(c)[href^='x'][id]",
     )
+    Moxml::XPath::Lexer.new("//a[1]/b-c/d_e").tokenize
+    Moxml::VersionCompare.compare("1.2.3", "1.10.0")
+    Moxml::Reference::Normalizer.expand_entities("&#65;&#x42;&lt;")
+
+    context = Moxml.new(:leptris)
+    doc = context.parse("<r xml:id='x'><a/><n>3</n></r>")
+    doc.xpath("//a[1]").size
+    doc.css("a:nth-child(1)").size
+    resolver = Moxml::Signature::ReferenceResolver.new(
+      context: context, document: doc,
+    )
+    resolver.resolve("#x")
+    resolver.resolve("xpointer(/)")
+    resolver.resolve("xpointer(id('x'))")
+    context.xsd(STRICT_SCHEMA).validate("<r><p xmlns='urn:x'/><n>7</n></r>")
+    nil
   end
+
+  def regexp_log
+    Thread.current[LOG_KEY] || []
+  end
+
+  # Pattern sources the pass must reach (substring matches): the
+  # sites the follow-up routed (#781).
+  ROUTED_SOURCES = [
+    "nth-child",            # Css pseudo predicates
+    '\Anot\(',
+    '\A[\w:-]+',            # Css attribute predicate
+    '\A[~^$*|]?=',
+    "[a-zA-Z_]",            # XPath lexer name start
+    '\A#',                  # Signature reference URIs
+    "xpointer",
+    '\A[0-9A-Fa-f]+\z',     # Reference numeric entities
+    '\A\d+',                # VersionCompare
+    '\A([^:]+):(.+)\z',     # XSD notQName
+    '^\{(.*)\}',            # XSD qname namespace
+    '\}(.*)$',              # XSD qname local part
+  ].freeze
+
+  # Main Ractor: the handed object comes back untouched.
+  drive_routed_sites
+  main_log = regexp_log
+  abort "main Ractor had no routed calls" if main_log.empty?
+  changed = main_log.reject { |pattern, answer| answer.equal?(pattern) }
+  abort "main Ractor replaced #{changed.map { |p, _| p.source }.uniq.inspect}" unless changed.empty?
+  main_sources = main_log.map { |pattern, _| pattern.source }.uniq
+
+  r = Ractor.new do
+    begin
+      drive_routed_sites
+      log = regexp_log
+      # Every distinct pattern the pass runs, with the object it
+      # got, whether that is the handed object, and whether the
+      # answer is shareable (the Ruby 4.0+ contract).
+      [
+        log.size,
+        log.map do |pattern, answer|
+          [pattern.source, pattern.options, answer.equal?(pattern),
+           Ractor.shareable?(answer)]
+        end.uniq,
+        log.reject do |pattern, answer|
+          answer.source == pattern.source && answer.options == pattern.options
+        end.size,
+      ].freeze
+    rescue StandardError => e
+      [:error, e.class.name, e.message].freeze
+    end
+  end
+  value = r.respond_to?(:value) ? r.value : r.take
+  abort "worker raised: #{value.inspect}" if value.first == :error
+
+  calls, worker_rows, mismatched = value
+  copies = Moxml::RactorLocal::SHARED_REGEXP_UNSAFE
+  abort "worker had no routed calls" unless calls.positive?
+  abort "worker lost source/options on #{mismatched} calls" unless mismatched.zero?
+  if copies
+    reused = worker_rows.select { |_, _, same, _| same }
+    abort "worker ran a main-Ractor Regexp at #{reused.size} sites" unless reused.empty?
+  else
+    unshared = worker_rows.reject { |_, _, same, _| same }
+    abort "Ruby 4.0+ should share the object: #{unshared.inspect}" if unshared.any?
+    frozen_out = worker_rows.reject { |_, _, _, shareable| shareable }
+    abort "shared Regexp is not shareable: #{frozen_out.inspect}" if frozen_out.any?
+  end
+  worker_sources = worker_rows.map { |source, _, _| source }
+  missing = ROUTED_SOURCES.reject do |expected|
+    worker_sources.any? { |source| source.include?(expected) }
+  end
+  abort "worker never reached: #{missing.inspect}" unless missing.empty?
+  absent = main_sources - worker_sources
+  abort "worker skipped patterns main ran: #{absent.inspect}" unless absent.empty?
+  puts "RACTOR_OK"
+RUBY
+
+RSpec.describe "Ractor safety" do
+  include RactorScriptHelper
 
   before do
     skip "Ractor unavailable on this runtime" unless ractor_supported?
@@ -593,21 +722,16 @@ RSpec.describe "Ractor safety" do
       expect(out).to include("RACTOR_OK"), "subprocess output:\n#{out}"
     end
 
-    it "gives worker Ractors their own Regexp copies" do
-      out = run_ractor_script(<<~'RUBY')
-        require "moxml"
-        PROBE_RE = /\A[a-z]+\z/
-        main_copy = Moxml::RactorLocal.regexp(PROBE_RE)
-        r = Ractor.new do
-          copy = Moxml::RactorLocal.regexp(PROBE_RE)
-          [copy.equal?(PROBE_RE), copy.match?("abc"),
-           copy.equal?(Moxml::RactorLocal.regexp(PROBE_RE))].freeze
-        end
-        value = r.respond_to?(:value) ? r.value : r.take
-        abort "bad regexp copy result: #{value.inspect}" unless
-          main_copy.equal?(PROBE_RE) && value == [false, true, true]
-        puts "RACTOR_OK"
-      RUBY
+    # #781: a Regexp object is a frozen per-ISeq singleton, and Ruby
+    # 3.3/3.4 corrupt the heap when two Ractors run one. Every routed
+    # site must hand a worker its own copy on those runtimes, and keep
+    # the shared object on 4.0+ (where the defect does not reproduce).
+    # #781: a Regexp object is a frozen per-ISeq singleton, and Ruby
+    # 3.3/3.4 corrupt the heap when two Ractors run one. Every routed
+    # site must hand a worker its own copy on those runtimes, and keep
+    # the shared object on 4.0+ (where the defect does not reproduce).
+    it "hands every routed site a worker its own Regexp (#781)" do
+      out = run_ractor_script(ROUTED_SITE_SCRIPT)
       expect(out).to include("RACTOR_OK"), "subprocess output:\n#{out}"
     end
 
