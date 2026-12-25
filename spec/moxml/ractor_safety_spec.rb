@@ -593,6 +593,24 @@ RSpec.describe "Ractor safety" do
       expect(out).to include("RACTOR_OK"), "subprocess output:\n#{out}"
     end
 
+    it "gives worker Ractors their own Regexp copies" do
+      out = run_ractor_script(<<~'RUBY')
+        require "moxml"
+        PROBE_RE = /\A[a-z]+\z/
+        main_copy = Moxml::RactorLocal.regexp(PROBE_RE)
+        r = Ractor.new do
+          copy = Moxml::RactorLocal.regexp(PROBE_RE)
+          [copy.equal?(PROBE_RE), copy.match?("abc"),
+           copy.equal?(Moxml::RactorLocal.regexp(PROBE_RE))].freeze
+        end
+        value = r.respond_to?(:value) ? r.value : r.take
+        abort "bad regexp copy result: #{value.inspect}" unless
+          main_copy.equal?(PROBE_RE) && value == [false, true, true]
+        puts "RACTOR_OK"
+      RUBY
+      expect(out).to include("RACTOR_OK"), "subprocess output:\n#{out}"
+    end
+
     it "keeps EntityRegistry data and defaults Ractor-safe" do
       out = run_ractor_script(<<~'RUBY')
         require "moxml"

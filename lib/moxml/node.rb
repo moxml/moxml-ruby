@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+using Moxml::RactorRegexp
+
 module Moxml
   # Instance behavior for Moxml::Node, extracted so the leptris
   # adapter can extend natives with it in place (issue #230); the

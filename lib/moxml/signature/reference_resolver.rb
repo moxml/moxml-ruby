@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+using Moxml::RactorRegexp
+
 module Moxml
   module Signature
     # Translates a Reference URI to a node (subtree) or octet string ready

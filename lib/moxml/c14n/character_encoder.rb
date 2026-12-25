@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+using Moxml::RactorRegexp
+
 module Moxml
   module C14n
     # Character encoder for C14N output. Handles the entity escaping

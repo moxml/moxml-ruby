@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+using Moxml::RactorRegexp
+
 module Moxml
   # Executable reference semantics (TODO.sota/03): a pure-Ruby XML
   # reader, writer, and normalizer that answer the processing model

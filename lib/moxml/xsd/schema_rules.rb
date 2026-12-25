@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+using Moxml::RactorRegexp
+
 module Moxml
   module XSD
     # Ruby-side post-validation rules closing the tier-1
@@ -513,14 +515,14 @@ module Moxml
         private_constant :LEXICAL_MESSAGE, :CONTENT_MODEL_MESSAGE
 
         def lexical_subject(message)
-          match = LEXICAL_MESSAGE.match(message.to_s)
+          match = Moxml::RactorLocal.regexp(LEXICAL_MESSAGE).match(message.to_s)
           return unless match
 
           [match[2], match[3]]
         end
 
         def content_model_subject(message)
-          match = CONTENT_MODEL_MESSAGE.match(message.to_s)
+          match = Moxml::RactorLocal.regexp(CONTENT_MODEL_MESSAGE).match(message.to_s)
           return unless match
 
           [match[2], match[3]]

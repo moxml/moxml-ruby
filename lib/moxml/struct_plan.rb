@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+using Moxml::RactorRegexp
+
 module Moxml
   # Struct-compiled materialization — the fully compiled grammar:
   # declare the document shape once as STRUCTS; adapters with a C

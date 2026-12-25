@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+using Moxml::RactorRegexp
+
 module Moxml
   class Context
     # Runtimes without ObjectSpace::WeakMap take the strong Hash

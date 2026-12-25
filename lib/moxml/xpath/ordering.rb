@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+using Moxml::RactorRegexp
+
 module Moxml
   module XPath
     # Document ordering for node-set results (TODO.sota/02, M3).

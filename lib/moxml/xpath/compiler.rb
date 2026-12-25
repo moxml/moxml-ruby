@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+using Moxml::RactorRegexp
+
 module Moxml
   module XPath
     # Compiler for transforming XPath AST into executable Ruby code.

@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+using Moxml::RactorRegexp
+
 module Moxml
   module XSD
     # Facade-owned lexical validation for the XSD built-in simple
@@ -74,7 +76,7 @@ module Moxml
       end
 
       def ncname?(lexical)
-        NCNAME.match?(lexical)
+        Moxml::RactorLocal.regexp(NCNAME).match?(lexical)
       end
 
       # A QName is an optional NCName prefix, a colon, and an NCName
@@ -100,7 +102,7 @@ module Moxml
       # lexical space requires at least one component, and a "T"
       # must be followed by one.
       def duration?(lexical)
-        return false unless DURATION_LEXICAL.match?(lexical)
+        return false unless Moxml::RactorLocal.regexp(DURATION_LEXICAL).match?(lexical)
 
         body = lexical.sub(/\A-?P/, "")
         if (time_at = body.index("T"))
@@ -164,7 +166,7 @@ module Moxml
       end
 
       def integer?(lexical, range: nil)
-        return false unless INTEGER_LEXICAL.match?(lexical)
+        return false unless Moxml::RactorLocal.regexp(INTEGER_LEXICAL).match?(lexical)
 
         range.nil? || range.cover?(Integer(lexical))
       end
@@ -186,21 +188,21 @@ module Moxml
         "xs:string" => ->(_lexical) { true },
         "xs:normalizedString" => ->(_lexical) { true },
         "xs:token" => ->(_lexical) { true },
-        "xs:language" => ->(lexical) { LANGUAGE_LEXICAL.match?(collapsed(lexical)) },
-        "xs:Name" => ->(lexical) { NAME.match?(collapsed(lexical)) },
+        "xs:language" => ->(lexical) { Moxml::RactorLocal.regexp(LANGUAGE_LEXICAL).match?(collapsed(lexical)) },
+        "xs:Name" => ->(lexical) { Moxml::RactorLocal.regexp(NAME).match?(collapsed(lexical)) },
         "xs:NCName" => ->(lexical) { ncname?(collapsed(lexical)) },
         "xs:ID" => ->(lexical) { ncname?(collapsed(lexical)) },
         "xs:IDREF" => ->(lexical) { ncname?(collapsed(lexical)) },
         "xs:ENTITY" => ->(lexical) { ncname?(collapsed(lexical)) },
-        "xs:NMTOKEN" => ->(lexical) { NMTOKEN.match?(collapsed(lexical)) },
+        "xs:NMTOKEN" => ->(lexical) { Moxml::RactorLocal.regexp(NMTOKEN).match?(collapsed(lexical)) },
         "xs:IDREFS" => ->(lexical) { list?(lexical) { |item| ncname?(item) } },
         "xs:ENTITIES" => ->(lexical) { list?(lexical) { |item| ncname?(item) } },
-        "xs:NMTOKENS" => ->(lexical) { list?(lexical) { |item| NMTOKEN.match?(item) } },
-        "xs:boolean" => ->(lexical) { BOOLEAN_LEXICAL.match?(lexical) },
-        "xs:decimal" => ->(lexical) { DECIMAL_LEXICAL.match?(lexical) },
-        "xs:precisionDecimal" => ->(lexical) { FLOAT_LEXICAL.match?(lexical) },
-        "xs:float" => ->(lexical) { FLOAT_LEXICAL.match?(lexical) },
-        "xs:double" => ->(lexical) { FLOAT_LEXICAL.match?(lexical) },
+        "xs:NMTOKENS" => ->(lexical) { list?(lexical) { |item| Moxml::RactorLocal.regexp(NMTOKEN).match?(item) } },
+        "xs:boolean" => ->(lexical) { Moxml::RactorLocal.regexp(BOOLEAN_LEXICAL).match?(lexical) },
+        "xs:decimal" => ->(lexical) { Moxml::RactorLocal.regexp(DECIMAL_LEXICAL).match?(lexical) },
+        "xs:precisionDecimal" => ->(lexical) { Moxml::RactorLocal.regexp(FLOAT_LEXICAL).match?(lexical) },
+        "xs:float" => ->(lexical) { Moxml::RactorLocal.regexp(FLOAT_LEXICAL).match?(lexical) },
+        "xs:double" => ->(lexical) { Moxml::RactorLocal.regexp(FLOAT_LEXICAL).match?(lexical) },
         "xs:integer" => ->(lexical) { integer?(lexical) },
         "xs:nonPositiveInteger" => signed(-Float::INFINITY..0),
         "xs:negativeInteger" => signed(-Float::INFINITY...0),
@@ -219,29 +221,29 @@ module Moxml
         "xs:yearMonthDuration" => ->(lexical) { year_month_duration?(lexical) },
         "xs:dateTime" => ->(lexical) do
           with_date_fields(lexical) do |y, m, d|
-            DATE_TIME_LEXICAL.match?(lexical) && calendar_date?(y, m, d)
+            Moxml::RactorLocal.regexp(DATE_TIME_LEXICAL).match?(lexical) && calendar_date?(y, m, d)
           end
         end,
         "xs:dateTimeStamp" => ->(lexical) do
           with_date_fields(lexical) do |y, m, d|
-            DATE_TIME_STAMP_LEXICAL.match?(lexical) && calendar_date?(y, m, d)
+            Moxml::RactorLocal.regexp(DATE_TIME_STAMP_LEXICAL).match?(lexical) && calendar_date?(y, m, d)
           end
         end,
-        "xs:time" => ->(lexical) { TIME_LEXICAL.match?(lexical) },
+        "xs:time" => ->(lexical) { Moxml::RactorLocal.regexp(TIME_LEXICAL).match?(lexical) },
         "xs:date" => ->(lexical) do
           with_date_fields(lexical) do |y, m, d|
-            DATE_LEXICAL.match?(lexical) && calendar_date?(y, m, d)
+            Moxml::RactorLocal.regexp(DATE_LEXICAL).match?(lexical) && calendar_date?(y, m, d)
           end
         end,
-        "xs:gYear" => ->(lexical) { G_YEAR_LEXICAL.match?(lexical) },
+        "xs:gYear" => ->(lexical) { Moxml::RactorLocal.regexp(G_YEAR_LEXICAL).match?(lexical) },
         "xs:gYearMonth" => ->(lexical) do
-          G_YEAR_MONTH_LEXICAL.match?(lexical) &&
+          Moxml::RactorLocal.regexp(G_YEAR_MONTH_LEXICAL).match?(lexical) &&
             with_date_fields("#{lexical.sub(/(?:Z|[+-][0-9]{2}:[0-9]{2})\z/, '')}-01") do |y, m, d|
               calendar_date?(y, m, d)
             end
         end,
-        "xs:gMonth" => ->(lexical) { G_MONTH_LEXICAL.match?(lexical) },
-        "xs:gDay" => ->(lexical) { G_DAY_LEXICAL.match?(lexical) },
+        "xs:gMonth" => ->(lexical) { Moxml::RactorLocal.regexp(G_MONTH_LEXICAL).match?(lexical) },
+        "xs:gDay" => ->(lexical) { Moxml::RactorLocal.regexp(G_DAY_LEXICAL).match?(lexical) },
         "xs:gMonthDay" => ->(lexical) do
           match = /\A--([0-9]{2})-([0-9]{2})/.match(lexical)
           next false unless match
@@ -249,11 +251,11 @@ module Moxml
           month = Integer(match[1])
           limit = MONTH_DAYS[month - 1]
           limit += 1 if month == 2
-          G_MONTH_DAY_LEXICAL.match?(lexical) &&
+          Moxml::RactorLocal.regexp(G_MONTH_DAY_LEXICAL).match?(lexical) &&
             Integer(match[2]).between?(1, limit)
         end,
-        "xs:hexBinary" => ->(lexical) { HEX_LEXICAL.match?(lexical) },
-        "xs:base64Binary" => ->(lexical) { BASE64_LEXICAL.match?(lexical.delete(" \t\r\n")) },
+        "xs:hexBinary" => ->(lexical) { Moxml::RactorLocal.regexp(HEX_LEXICAL).match?(lexical) },
+        "xs:base64Binary" => ->(lexical) { Moxml::RactorLocal.regexp(BASE64_LEXICAL).match?(lexical.delete(" \t\r\n")) },
         "xs:anyURI" => ->(_lexical) { true },
         "xs:QName" => ->(lexical) { qname?(collapsed(lexical)) },
         "xs:NOTATION" => ->(lexical) { qname?(collapsed(lexical)) },

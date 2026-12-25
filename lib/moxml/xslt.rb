@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+using Moxml::RactorRegexp
+
 module Moxml
   # XSLT transformation. Implementation-agnostic over engines that
   # ship an XSLT processor (currently nokogiri/libxslt and leptris;

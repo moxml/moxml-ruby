@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+using Moxml::RactorRegexp
+
 module Moxml
   # Flattened subtree records for conversion-style consumers
   # (issue #132): one record per node, emitted in post-order (children

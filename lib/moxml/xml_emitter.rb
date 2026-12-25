@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+using Moxml::RactorRegexp
+
 module Moxml
   # Single source of XML emission knowledge: character escaping,
   # CDATA end-sequence segmentation, and declaration/DOCTYPE

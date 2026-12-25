@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+using Moxml::RactorRegexp
+
 module Moxml
   module Reference
     # A small, total XML reader for the model's input taxonomy. No
@@ -98,7 +100,7 @@ module Moxml
         return false unless start_with?("<?xml")
 
         following = @source[@pos + 5]
-        following.nil? || following == "?" || XML_WHITESPACE.match?(following)
+        following.nil? || following == "?" || Moxml::RactorLocal.regexp(XML_WHITESPACE).match?(following)
       end
 
       def parse_declaration
@@ -380,7 +382,7 @@ module Moxml
       end
 
       def scan_name
-        match = NAME.match(@source, @pos)
+        match = Moxml::RactorLocal.regexp(NAME).match(@source, @pos)
         return unless match && match.begin(0) == @pos
 
         @pos = match.end(0)
@@ -388,7 +390,7 @@ module Moxml
       end
 
       def skip_whitespace
-        @pos += 1 while !at_end? && XML_WHITESPACE.match?(@source[@pos])
+        @pos += 1 while !at_end? && Moxml::RactorLocal.regexp(XML_WHITESPACE).match?(@source[@pos])
       end
 
       def expect(token)

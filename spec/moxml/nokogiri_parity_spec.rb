@@ -308,5 +308,13 @@ RSpec.describe "Nokogiri node parity batch" do
       doc.root.inner_html = "<b/>"
       expect(doc.root.inner_html).to eq("<b/>")
     end
+
+    it "serializes fragment empty elements self-closing by default" do
+      builder = Moxml.fragment(:leptris)
+      builder.build(&:br)
+
+      expect(builder.to_xml).to eq("<br/>")
+      expect(builder.to_xml(expand_empty: true)).to eq("<br></br>")
+    end
   end
 end

@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+using Moxml::RactorRegexp
+
 module Moxml
   module Reference
     # Pure-Ruby normalization faces: XML 1.0 §2.11 line endings and

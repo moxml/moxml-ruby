@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+using Moxml::RactorRegexp
+
 require "rexml/document"
 
 module Moxml
@@ -253,7 +255,7 @@ module Moxml
           end
         end
         engine_errors.reject do |finding|
-          match = NOT_DECLARED_ROW.match(finding.message)
+          match = Moxml::RactorLocal.regexp(NOT_DECLARED_ROW).match(finding.message)
           next false unless match
 
           element_name = match[1]

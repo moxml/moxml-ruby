@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+using Moxml::RactorRegexp
+
 module Moxml
   # Streaming pull reader (#582 gap 4): Nokogiri::XML::Reader parity
   # for memory-conscious consumers — the walk visits start elements,

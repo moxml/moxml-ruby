@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+using Moxml::RactorRegexp
+
 require "rexml/document"
 require "rexml/xpath"
 require "rexml/streamlistener"
