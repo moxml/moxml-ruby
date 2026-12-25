@@ -66,22 +66,32 @@ module Moxml
         # deletes — the adapter's xpath path hits three caches per
         # call.
         @entries = {}
+        # Threads in a Ractor share the cache, and every operation
+        # mutates the hash (a hit re-inserts its key); key hashing can
+        # run Ruby code and switch threads mid-operation (#788).
+        @lock = Mutex.new
       end
 
       # Gets a value from the cache or sets it using the provided block.
+      # The block runs outside the lock, so a concurrent miss may compute
+      # the same value twice; the values are equal and the last set wins.
       #
       # @param [Object] key Cache key
       # @yield Block to execute if key is not in cache
       # @return [Object] Cached or newly computed value
       def get_or_set(key)
-        if @entries.key?(key)
-          value = @entries.delete(key)
-          @entries[key] = value
-        else
-          value = yield
-          set(key, value)
-          value
+        hit = false
+        value = @lock.synchronize do
+          next unless @entries.key?(key)
+
+          hit = true
+          touch(key)
         end
+        return value if hit
+
+        value = yield
+        set(key, value)
+        value
       end
 
       # Sets a value in the cache.
@@ -90,9 +100,11 @@ module Moxml
       # @param [Object] value
       # @return [Object] The value
       def set(key, value)
-        @entries.delete(key)
-        @entries[key] = value
-        @entries.shift if @entries.size > @max_size
+        @lock.synchronize do
+          @entries.delete(key)
+          @entries[key] = value
+          @entries.shift if @entries.size > @max_size
+        end
         value
       end
 
@@ -101,24 +113,25 @@ module Moxml
       # @param [Object] key
       # @return [Object, nil]
       def get(key)
-        return unless @entries.key?(key)
+        @lock.synchronize do
+          next unless @entries.key?(key)
 
-        value = @entries.delete(key)
-        @entries[key] = value
+          touch(key)
+        end
       end
 
       # Clears the cache.
       #
       # @return [void]
       def clear
-        @entries.clear
+        @lock.synchronize { @entries.clear }
       end
 
       # Returns the current size of the cache.
       #
       # @return [Integer]
       def size
-        @entries.size
+        @lock.synchronize { @entries.size }
       end
 
       # Checks if a key exists in the cache.
@@ -126,7 +139,16 @@ module Moxml
       # @param [Object] key
       # @return [Boolean]
       def key?(key)
-        @entries.key?(key)
+        @lock.synchronize { @entries.key?(key) }
+      end
+
+      private
+
+      # Moves a key to the most-recently-used position. Callers hold
+      # the lock.
+      def touch(key)
+        value = @entries.delete(key)
+        @entries[key] = value
       end
     end
   end

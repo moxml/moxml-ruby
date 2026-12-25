@@ -8,10 +8,16 @@ module Moxml
     # {Compiler}. Not using a specific binding would result in the procs using
     # the binding of {Compiler#compile}, which could lead to race conditions.
     #
+    # One context is shared by every thread in a Ractor, and a Binding is
+    # not safe for concurrent eval (Prism's node teardown aborts when evals
+    # overlap, #788). Compilation is cached, so serializing it costs one
+    # eval per expression.
+    #
     # @private
     class Context
       def initialize
         @binding = binding
+        @lock = Mutex.new
       end
 
       # Evaluates a Ruby code string in this context's binding.
@@ -19,7 +25,7 @@ module Moxml
       # @param [String] string Ruby code to evaluate
       # @return [Proc]
       def evaluate(string)
-        @binding.eval(string)
+        @lock.synchronize { @binding.eval(string) }
       end
     end
   end

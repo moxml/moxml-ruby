@@ -355,4 +355,54 @@ RSpec.describe Moxml::XPath::Cache do
       expect(default_cache.key?("key0")).to be(false)
     end
   end
+
+  describe "thread safety" do
+    # Every operation mutates the insertion-ordered hash, so the
+    # threads sharing a Ractor's cache must not interleave (#788).
+    it "never exceeds the size limit under concurrent insertion" do
+      threads = Array.new(8) do |thread_index|
+        Thread.new { 100.times { |i| cache.set("t#{thread_index}-#{i}", i) } }
+      end
+      threads.each(&:value)
+
+      expect(cache.size).to eq(3)
+    end
+
+    it "returns the value belonging to the key under concurrent misses" do
+      mismatches = Queue.new
+      threads = Array.new(8) do |thread_index|
+        Thread.new do
+          50.times do |i|
+            key = "k#{thread_index}-#{i}"
+            value = cache.get_or_set(key) { key.upcase }
+            mismatches << [key, value] unless value == key.upcase
+          end
+        end
+      end
+      threads.each(&:value)
+
+      expect(mismatches.size).to eq(0)
+    end
+
+    it "stays consistent under concurrent reads, writes and clears" do
+      threads = Array.new(8) do |thread_index|
+        Thread.new do
+          100.times do |i|
+            key = "t#{thread_index}-k#{i % 20}"
+            cache.get_or_set(key) { "#{key}-v" }
+            cache.set("shared", thread_index)
+            cache.get(key)
+            cache.key?(key)
+            cache.size
+            cache.clear if (i % 50).zero?
+          end
+        end
+      end
+      threads.each(&:value)
+
+      cache.set("shared", 99)
+      expect(cache.size).to be <= 3
+      expect(cache.get("shared")).to eq(99)
+    end
+  end
 end
