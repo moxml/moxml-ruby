@@ -169,7 +169,7 @@ RSpec.describe Moxml::Context do
     end
 
     it "collects a document-scoped context's wrappers with the context" do
-      register_pair(context.for_document)
+      register_scoped_pair { context.for_document }
       collect_until_gone
 
       expect(live_payloads).to eq(0)
@@ -184,6 +184,15 @@ RSpec.describe Moxml::Context do
       wrapper = payload_class.new
       wrapper.native = native
       target.register_wrapper(native, wrapper)
+      nil
+    end
+
+    # The scope itself is minted in the fresh frame too: a stale slot in
+    # the example frame would pin the scoped context (and its strong
+    # registry) through the conservative stack scan — Ruby 4.1's CI
+    # leg kept it alive past the 50-collection budget.
+    def register_scoped_pair
+      register_pair(yield)
       nil
     end
   end
