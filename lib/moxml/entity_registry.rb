@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require "yeptris"
+require "json"
 require "set"
 
 module Moxml
@@ -177,7 +177,11 @@ module Moxml
                 "Entity data not found. Set MOXML_ENTITY_DEFINITIONS_PATH or ensure data/#{ENTITY_DATA_FILE} exists."
         end
 
-        Yeptris::JSON.load(data)["characters"]
+        # The entity table is read once per process from a plain JSON file;
+        # the standard library keeps `require "moxml"` from loading the
+        # optional native engine (this file is resolved at load time so a
+        # worker on Ruby < 3.4 can use entities).
+        JSON.parse(data)["characters"]
       rescue StandardError => e
         raise EntityDataError, "Failed to load entity definitions: #{e.message}"
       end
