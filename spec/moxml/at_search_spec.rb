@@ -363,10 +363,30 @@ RSpec.describe "Nokogiri-compatible node sugar" do
     end
 
     it "inserts nothing for malformed markup with no recoverable nodes" do
-      doc = Moxml.parse("<r><a/></r>")
-      a = doc.at("//a")
-      expect(a.add_child("<root").to_a).to eq([])
-      expect(a.children.to_a).to eq([])
+      # A stray end tag recovers into no node on every engine — rexml,
+      # libxml and leptris drop the fragment of a rootless recovery
+      # (leptris answers no nodes for it, 370ae66).
+      Moxml::Adapter::AVAILABLE_ADAPTERS.each do |adapter_name|
+        doc = Moxml.new(adapter_name).parse("<r><a/></r>")
+        a = doc.at("//a")
+        expect(a.add_child("</r>").to_a).to eq([]), "#{adapter_name}: recovered nodes"
+        expect(a.children.to_a).to eq([]), "#{adapter_name}: children"
+      end
+    end
+
+    # Recovery is engine-defined: libxml2 (nokogiri) and oga recover
+    # the unterminated start tag into a <root> element; rexml, libxml
+    # and leptris recover nothing. The insertion answers what the
+    # engine recovered — never a fixed count.
+    it "inserts what the engine recovers from truncated markup" do
+      recovering = %i[nokogiri oga]
+      Moxml::Adapter::AVAILABLE_ADAPTERS.each do |adapter_name|
+        doc = Moxml.new(adapter_name).parse("<r><a/></r>")
+        a = doc.at("//a")
+        recovered = a.add_child("<root").to_a.map(&:name)
+        expected = recovering.include?(adapter_name) ? ["root"] : []
+        expect(recovered).to eq(expected), "#{adapter_name}: recovered nodes"
+      end
     end
 
     it "inherits the in-scope namespaces for markup operands" do

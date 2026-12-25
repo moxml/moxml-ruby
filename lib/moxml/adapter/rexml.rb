@@ -533,15 +533,24 @@ module Moxml
 
         # add a namespace definition, keep the element name unchanged
         def create_native_namespace(element, prefix, uri)
-          element.add_namespace(prefix.to_s, uri)
-          ::REXML::Attribute.new(prefix.to_s, uri, element)
+          # A default declaration is the bare "xmlns" attribute — the
+          # key a parsed declaration carries. rexml's two-argument
+          # add_namespace builds the key "xmlns:" for an empty prefix;
+          # no lookup resolves that spelling since rexml 3.5.1, and it
+          # never was a declaration (it serializes as "xmlns:"). The
+          # one-argument form writes "xmlns" itself.
+          name = prefix.to_s
+          if name.empty?
+            element.add_namespace(uri.to_s)
+            name = "xmlns"
+          else
+            element.add_namespace(name, uri)
+          end
+          ::REXML::Attribute.new(name, uri, element)
         end
 
-        # REXML keys a default declaration made at runtime as "xmlns:"
-        # and one parsed with the document as "xmlns", the Attribute
-        # being named "xmlns" either way — a lookup by name finds only
-        # the parsed one, so the declaration is found by its shape and
-        # removed under its own key.
+        # Declarations are found by their shape (the "xmlns" attribute
+        # and every "xmlns:*" one) and removed under their own key.
         def remove_namespace_definition(element, prefix)
           namespace_definitions(element).each do |attr|
             next unless attr.name == (prefix || "xmlns").to_s
@@ -556,15 +565,26 @@ module Moxml
           if ns.nil?
             # Nil-clear contract (issue #164): the XML Namespaces 1.0
             # undeclaration, plus an unqualified name.
-            element.add_namespace(nil, "") if element.is_a?(::REXML::Element)
+            element.add_namespace("") if element.is_a?(::REXML::Element)
             element.name = element.name.to_s.sub(Moxml::RactorLocal.regexp(/\A(?:\w+):/), "")
             return element
           end
 
-          prefix = ns.name.to_s.empty? ? "xmlns" : ns.name.to_s
+          # The default declaration carries the name "xmlns" (parsed,
+          # namespace_native's synthetic, create_native_namespace's
+          # synthetic) — or the empty name the synthetic used to have.
+          # "xmlns" is a declaration, never a prefix: the element name
+          # stays unprefixed (rexml >= 3.5.1 resolves no "xmlns:..."
+          # prefix lookup at all).
+          name = ns.name.to_s
+          if name.empty? || name == "xmlns"
+            element.add_namespace(ns.value.to_s) if element.is_a?(::REXML::Element)
+            element.name = element.name.to_s.split(":", 2)[-1]
+            return element
+          end
+
           if element.is_a?(::REXML::Element)
-            element.add_namespace(prefix,
-                                  ns.value)
+            element.add_namespace(name, ns.value)
           end
           # Renames the node in place (works for elements and
           # attributes alike); the caller keeps tracking the same
@@ -572,7 +592,7 @@ module Moxml
           # Local part only — a qname create_element leaves "p:c"
           # and prefixing it again would double (issue #208).
           local = element.name.to_s.split(":", 2)[-1]
-          element.name = "#{prefix}:#{local}"
+          element.name = "#{name}:#{local}"
           element
         end
 
