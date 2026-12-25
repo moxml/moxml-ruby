@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-using Moxml::RactorRegexp
-
 module Moxml
   module Reference
     # Pure-Ruby serializers for the model's three shapes. The XML

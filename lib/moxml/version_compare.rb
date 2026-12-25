@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-using Moxml::RactorRegexp
-
 module Moxml
   # Gem::Version is not Ractor-safe (it mutates class-level state), so
   # runtime version gates compare numeric dot segments directly.

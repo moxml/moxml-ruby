@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-using Moxml::RactorRegexp
-
 require "rexml/document"
 require "rexml/xpath"
 require "rexml/streamlistener"
@@ -91,7 +89,7 @@ module Moxml
           return "UTF-8" unless decl_end
 
           decl = xml[0...decl_end]
-          match = decl.match(/encoding\s*=\s*["']([^"']+)["']/i)
+          match = decl.match(Moxml::RactorLocal.regexp(/encoding\s*=\s*["']([^"']+)["']/i))
           match ? match[1] : "UTF-8"
         end
 
@@ -637,7 +635,7 @@ module Moxml
           # Constructed doctypes keep the identifier as a raw
           # external_id string; parsed ones populate public directly
           native.public ||
-            native.external_id&.match(/PUBLIC\s+"([^"]*)"/)&.[](1)
+            native.external_id&.match(Moxml::RactorLocal.regexp(/PUBLIC\s+"([^"]*)"/))&.[](1)
         end
 
         def doctype_system_id(native)
@@ -677,7 +675,7 @@ module Moxml
           # no-namespace rule), and silently answers an empty set for
           # an XPath 2.0+ function call; the reference engine answers
           # the first two and names the unsupported function.
-          if expression.match?(/\btext\s*\(/) ||
+          if expression.match?(Moxml::RactorLocal.regexp(/\btext\s*\(/)) ||
               Moxml::XPath.namespace_axis_expression?(expression) ||
               Moxml::XPath.unprefixed_name_test_expression?(expression) ||
               Moxml::XPath.xpath20_function_expression?(expression)

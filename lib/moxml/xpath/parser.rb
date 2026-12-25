@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-using Moxml::RactorRegexp
-
 module Moxml
   module XPath
     # XPath expression parser
@@ -456,7 +454,7 @@ module Moxml
           # Convert string to actual numeric value. Exponent
           # literals must go through to_f — to_i truncates at the E
           # ("1E+1" became 1).
-          numeric_value = value.match?(/[.Ee]/) ? value.to_f : value.to_i
+          numeric_value = value.match?(Moxml::RactorLocal.regexp(/[.Ee]/)) ? value.to_f : value.to_i
           return AST::Node.number(numeric_value)
         elsif match?(:dollar)
           advance

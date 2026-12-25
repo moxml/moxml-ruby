@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-using Moxml::RactorRegexp
-
 module Moxml
   # Instance behavior for Moxml::Node, extracted so the leptris
   # adapter can extend natives with it in place (issue #230); the
@@ -850,7 +848,7 @@ module Moxml
       return all if all.empty?
 
       selector = selector.to_s
-      matched = if /\A(\.\/|\/|\.\.|\.\z)/.match?(selector)
+      matched = if Moxml::RactorLocal.regexp(/\A(\.\/|\/|\.\.|\.\z)/).match?(selector)
                   all.last.xpath(selector)
                 else
                   all.last.xpath(Moxml::Css.to_xpath(selector,

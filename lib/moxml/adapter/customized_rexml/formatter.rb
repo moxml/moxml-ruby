@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-using Moxml::RactorRegexp
-
 # Custom REXML formatter that fixes indentation and wrapping issues.
 # Engine gap (upstream rexml): REXML's Formatters::Pretty cannot be
 # configured to the facade's whitespace contract. Third-party engine,

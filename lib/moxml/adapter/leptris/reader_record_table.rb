@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-using Moxml::RactorRegexp
-
 module Moxml
   module Adapter
     class Leptris
@@ -28,7 +26,7 @@ module Moxml
           handler = Object.new
           handler.define_singleton_method(:on_start_element) do |name, attr_hash, _ns_hash|
             attrs = (attr_hash || {}).map do |k, v|
-              [k.to_s.dup, v.to_s.dup, v.match?(/[\t\n\r]/)]
+              [k.to_s.dup, v.to_s.dup, v.match?(Moxml::RactorLocal.regexp(/[\t\n\r]/))]
             end
             rows << { element: true, view: name.dup,
                       parent: stack.last, attrs: attrs }

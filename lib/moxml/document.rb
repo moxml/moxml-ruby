@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-using Moxml::RactorRegexp
-
 module Moxml
   module Document
     include Node
@@ -389,7 +387,7 @@ module Moxml
     private
 
     def relative_name_test?(expression)
-      expression.match?(RELATIVE_NAME_TEST)
+      expression.match?(Moxml::RactorLocal.regexp(RELATIVE_NAME_TEST))
     end
 
     # Anchor every top-level union branch at the document root

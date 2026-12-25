@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-using Moxml::RactorRegexp
-
 module Moxml
   module Reference
     # A small, total XML reader for the model's input taxonomy. No

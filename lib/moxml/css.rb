@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-using Moxml::RactorRegexp
-
 module Moxml
   # CSS selector -> XPath 1.0 translation (#362.1): the shared
   # implementation behind Node#css/at_css. One translator for
@@ -66,12 +64,12 @@ module Moxml
           depth += 1 if c == "["
           depth -= 1 if c == "]"
           current << c
-        elsif c.match?(/[\s>+~]/)
+        elsif c.match?(Moxml::RactorLocal.regexp(/[\s>+~]/))
           flush.call
           if tokens.last && tokens.last[0] == :comb
             # a concrete combinator replaces the whitespace run;
             # extra whitespace after one collapses
-            if c.match?(/[>+~]/)
+            if c.match?(Moxml::RactorLocal.regexp(/[>+~]/))
               tokens[-1] = [:comb, c]
             end
             next
@@ -206,7 +204,7 @@ module Moxml
 
     def negate(inner_selector, local_names: false)
       raise Error, ":not supports a single simple selector" if
-        inner_selector.match?(/[\s>+~,]/)
+        inner_selector.match?(Moxml::RactorLocal.regexp(/[\s>+~,]/))
 
       tag, preds = parse_simple(inner_selector, local_names: local_names)
       return "false()" if tag == "*" && preds.empty?

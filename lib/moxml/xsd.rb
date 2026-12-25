@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-using Moxml::RactorRegexp
-
 require "rexml/document"
 
 module Moxml
@@ -210,7 +208,7 @@ module Moxml
           when "noNamespaceSchemaLocation"
             hints << value
           when "schemaLocation"
-            hints.concat(value.split(/\s+/).reject(&:empty?)
+            hints.concat(value.split(Moxml::RactorLocal.regexp(/\s+/)).reject(&:empty?)
               .each_slice(2).map(&:last))
           end
         end
@@ -322,7 +320,7 @@ module Moxml
             next unless node.name == tag
 
             loc = node.attributes["schemaLocation"]
-            out << loc if loc.to_s.match?(/\S/)
+            out << loc if loc.to_s.match?(Moxml::RactorLocal.regexp(/\S/))
           end
         end.flatten
         refs.freeze
@@ -464,7 +462,7 @@ module Moxml
 
               groups[name] = walk_group_members(body, member_uri)
               redefines[name] = File.expand_path(loc, File.dirname(unit)) if
-                loc.to_s.match?(/\S/)
+                loc.to_s.match?(Moxml::RactorLocal.regexp(/\S/))
             end
           end
         end
@@ -506,7 +504,7 @@ module Moxml
             attrs << [name, member_uri.call(child)] if name
           when "attributeGroup"
             ref = child.attributes["ref"]
-            refs << ref if ref.to_s.match?(/\S/)
+            refs << ref if ref.to_s.match?(Moxml::RactorLocal.regexp(/\S/))
           end
         end
         { attrs: attrs, refs: refs }
@@ -522,7 +520,7 @@ module Moxml
           case child.name
           when "attributeGroup"
             ref = child.attributes["ref"]
-            refs << ref if ref.to_s.match?(/\S/)
+            refs << ref if ref.to_s.match?(Moxml::RactorLocal.regexp(/\S/))
           when "attribute"
             name = child.attributes["name"]
             attrs << [name, member_uri.call(child)] if name

@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-using Moxml::RactorRegexp
-
 module Moxml
   # Entity-reference round-trip pipeline.
   #
@@ -63,7 +61,7 @@ module Moxml
       if probe
         probe.call(str, str.bytesize) == 1
       else
-        str.include?("&") && str.match?(NON_STANDARD_ENTITY_RE)
+        str.include?("&") && str.match?(Moxml::RactorLocal.regexp(NON_STANDARD_ENTITY_RE))
       end
     end
 

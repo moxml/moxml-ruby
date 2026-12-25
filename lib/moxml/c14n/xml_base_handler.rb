@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-using Moxml::RactorRegexp
-
 require "uri"
 
 module Moxml
@@ -72,7 +70,7 @@ module Moxml
 
       def parse_uri(uri_str)
         parts = {}
-        if uri_str.to_s =~ %r{\A(([^:/?#]+):)?(//([^/?#]*))?([^?#]*)(\?([^#]*))?(#(.*))?\z}
+        if uri_str.to_s =~ Moxml::RactorLocal.regexp(%r{\A(([^:/?#]+):)?(//([^/?#]*))?([^?#]*)(\?([^#]*))?(#(.*))?\z})
           parts[:scheme] = Regexp.last_match(2)
           parts[:authority] = Regexp.last_match(4)
           parts[:path] = Regexp.last_match(5)
@@ -116,7 +114,7 @@ module Moxml
           elsif TERMINAL_DOT_SEGMENTS.include?(input)
             input = ""
           else
-            seg_match = input.start_with?("/") ? input.match(%r{\A(/[^/]*)}) : input.match(%r{\A([^/]*)})
+            seg_match = input.start_with?("/") ? input.match(Moxml::RactorLocal.regexp(%r{\A(/[^/]*)})) : input.match(Moxml::RactorLocal.regexp(%r{\A([^/]*)}))
             seg = seg_match[1]
             input = input[seg.length..]
             output << seg

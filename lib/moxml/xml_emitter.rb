@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-using Moxml::RactorRegexp
-
 module Moxml
   # Single source of XML emission knowledge: character escaping,
   # CDATA end-sequence segmentation, and declaration/DOCTYPE
@@ -31,7 +29,7 @@ module Moxml
     # @return [String] text with & < > escaped
     def escape_text(text)
       str = text.is_a?(String) ? text : text.to_s
-      return str unless str.match?(TEXT_ESCAPE_RE)
+      return str unless str.match?(Moxml::RactorLocal.regexp(TEXT_ESCAPE_RE))
 
       str.gsub(Moxml::RactorLocal.regexp(TEXT_ESCAPE_RE), TEXT_ESCAPE_MAP)
     end
@@ -39,7 +37,7 @@ module Moxml
     # @return [String] attribute value with & < > " escaped
     def escape_attribute(value)
       str = value.is_a?(String) ? value : value.to_s
-      return str unless str.match?(ATTRIBUTE_ESCAPE_RE)
+      return str unless str.match?(Moxml::RactorLocal.regexp(ATTRIBUTE_ESCAPE_RE))
 
       str.gsub(Moxml::RactorLocal.regexp(ATTRIBUTE_ESCAPE_RE), ATTRIBUTE_ESCAPE_MAP)
     end

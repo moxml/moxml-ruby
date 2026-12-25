@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-using Moxml::RactorRegexp
-
 require "uri" unless defined?(URI)
 
 module Moxml
@@ -66,7 +64,7 @@ module Moxml
       cache = valid_element_names_cache
       return if name.is_a?(String) && cache.key?(name)
 
-      if name.is_a?(String) && name.match?(/^[a-zA-Z_][\w\-.:]*$/)
+      if name.is_a?(String) && name.match?(Moxml::RactorLocal.regexp(/^[a-zA-Z_][\w\-.:]*$/))
         cache[name] = true if cache.size < 1024
         return
       end
@@ -75,7 +73,7 @@ module Moxml
     end
 
     def validate_pi_target(target)
-      return if target.is_a?(String) && target.match?(/^[a-zA-Z_][\w\-.]*$/)
+      return if target.is_a?(String) && target.match?(Moxml::RactorLocal.regexp(/^[a-zA-Z_][\w\-.]*$/))
 
       raise ValidationError,
             "Invalid XML processing instruction target: #{target}"
@@ -88,7 +86,7 @@ module Moxml
       # In lenient mode, accept any string as a namespace URI.
       # Only reject strings containing XML-invalid characters (control characters).
       if mode == :lenient
-        if uri.match?(/[\x00-\x08\x0B\x0C\x0E-\x1F]/)
+        if uri.match?(Moxml::RactorLocal.regexp(/[\x00-\x08\x0B\x0C\x0E-\x1F]/))
           raise ValidationError, "Invalid URI: #{uri}"
         end
 
@@ -101,11 +99,11 @@ module Moxml
       # that rejects valid opaque URIs like "mailto:bar".
       if defined?(URI::RFC3986_PARSER)
         URI::RFC3986_PARSER.split(uri)
-      elsif uri.match?(/\A[a-zA-Z][a-zA-Z0-9+\-.]*:[^\x00-\x20]*\z/)
+      elsif uri.match?(Moxml::RactorLocal.regexp(/\A[a-zA-Z][a-zA-Z0-9+\-.]*:[^\x00-\x20]*\z/))
         # Minimal validation where URI::RFC3986_PARSER is unavailable
       else
         # Accept relative references and bare paths
-        return unless uri.match?(/[\x00-\x08\x0B\x0C\x0E-\x1F]/)
+        return unless uri.match?(Moxml::RactorLocal.regexp(/[\x00-\x08\x0B\x0C\x0E-\x1F]/))
 
         raise ValidationError, "Invalid URI: #{uri}"
       end
@@ -114,7 +112,7 @@ module Moxml
     end
 
     def validate_prefix(prefix)
-      return if prefix.match?(/\A[a-zA-Z_][\w.-]*\z/)
+      return if prefix.match?(Moxml::RactorLocal.regexp(/\A[a-zA-Z_][\w.-]*\z/))
 
       raise ValidationError, "Invalid namespace prefix: #{prefix}"
     end
@@ -131,7 +129,7 @@ module Moxml
     def validate_entity_reference_name(name)
       # Entity names follow the same pattern as element names
       # They must start with a letter or underscore, followed by letters, digits, hyphens, underscores, periods, or colons
-      return if name.is_a?(String) && name.match?(/^[a-zA-Z_][\w\-.:]*$/)
+      return if name.is_a?(String) && name.match?(Moxml::RactorLocal.regexp(/^[a-zA-Z_][\w\-.:]*$/))
 
       raise ValidationError, "Invalid entity reference name: #{name}"
     end

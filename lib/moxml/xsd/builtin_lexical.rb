@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-using Moxml::RactorRegexp
-
 module Moxml
   module XSD
     # Facade-owned lexical validation for the XSD built-in simple
@@ -94,7 +92,7 @@ module Moxml
       # List lexical spaces are whitespace-separated items, at least
       # one; every item must be a valid item-type lexical.
       def list?(lexical, &block)
-        items = lexical.split(/[ \t\r\n]+/).reject(&:empty?)
+        items = lexical.split(Moxml::RactorLocal.regexp(/[ \t\r\n]+/)).reject(&:empty?)
         !items.empty? && items.all?(&block)
       end
 
@@ -106,9 +104,9 @@ module Moxml
 
         body = lexical.sub(Moxml::RactorLocal.regexp(/\A-?P/), "")
         if (time_at = body.index("T"))
-          /[0-9]/.match?(body[(time_at + 1)..].to_s)
+          Moxml::RactorLocal.regexp(/[0-9]/).match?(body[(time_at + 1)..].to_s)
         else
-          /[0-9]/.match?(body)
+          Moxml::RactorLocal.regexp(/[0-9]/).match?(body)
         end
       end
 
@@ -120,11 +118,11 @@ module Moxml
         return false unless duration?(lexical)
 
         head = lexical.split("T", 2).first.to_s
-        !head.match?(/[0-9](?=[YM])/)
+        !head.match?(Moxml::RactorLocal.regexp(/[0-9](?=[YM])/))
       end
 
       def year_month_duration?(lexical)
-        duration?(lexical) && !lexical.match?(/[0-9](?=D)/) &&
+        duration?(lexical) && !lexical.match?(Moxml::RactorLocal.regexp(/[0-9](?=D)/)) &&
           !lexical.include?("T")
       end
 
@@ -144,7 +142,7 @@ module Moxml
       end
 
       def date_fields(lexical)
-        match = /\A(-?[0-9]{4,})-([0-9]{2})-([0-9]{2})/.match(lexical)
+        match = Moxml::RactorLocal.regexp(/\A(-?[0-9]{4,})-([0-9]{2})-([0-9]{2})/).match(lexical)
         return unless match
 
         match.captures.map { |field| Integer(field) }
@@ -245,7 +243,7 @@ module Moxml
         "xs:gMonth" => ->(lexical) { Moxml::RactorLocal.regexp(G_MONTH_LEXICAL).match?(lexical) },
         "xs:gDay" => ->(lexical) { Moxml::RactorLocal.regexp(G_DAY_LEXICAL).match?(lexical) },
         "xs:gMonthDay" => ->(lexical) do
-          match = /\A--([0-9]{2})-([0-9]{2})/.match(lexical)
+          match = Moxml::RactorLocal.regexp(/\A--([0-9]{2})-([0-9]{2})/).match(lexical)
           next false unless match
 
           month = Integer(match[1])

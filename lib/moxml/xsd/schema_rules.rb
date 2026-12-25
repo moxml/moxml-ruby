@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-using Moxml::RactorRegexp
-
 module Moxml
   module XSD
     # Ruby-side post-validation rules closing the tier-1
@@ -152,7 +150,7 @@ module Moxml
         # equal a Symbol namespace — the comparison would silently
         # under-report on every :list and :not wildcard.
         def namespace_entries(value)
-          value.to_s.split(/\s+/).reject(&:empty?).map do |entry|
+          value.to_s.split(Moxml::RactorLocal.regexp(/\s+/)).reject(&:empty?).map do |entry|
             case entry
             when "##targetNamespace", "##local" then entry
             else entry.to_sym
@@ -168,7 +166,7 @@ module Moxml
         # namespace. Unresolvable prefixes are dropped: the index
         # under-reports, never false-reports.
         def disallowed_names(not_qname, element)
-          not_qname.to_s.split(/\s+/).reject(&:empty?).filter_map do |token|
+          not_qname.to_s.split(Moxml::RactorLocal.regexp(/\s+/)).reject(&:empty?).filter_map do |token|
             case token
             when "##defined" then :defined
             when "##definedSibling" then :sibling

@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-using Moxml::RactorRegexp
-
 require "ffi"
 
 require "stringio"
@@ -2040,9 +2038,9 @@ module Moxml
           # Binary-tagged head: the prolog is ASCII, and matching
           # never raises on binary-tagged bytes (invalid-UTF-8 input
           # is exactly the case this check exists for).
-          declared = xml_string.b[0, 256].match(DECLARED_ENCODING_RE)
+          declared = xml_string.b[0, 256].match(Moxml::RactorLocal.regexp(DECLARED_ENCODING_RE))
           declared &&
-            !declared[1].match?(/\A(?:utf-?8|us-ascii|ascii)\z/i)
+            !declared[1].match?(Moxml::RactorLocal.regexp(/\A(?:utf-?8|us-ascii|ascii)\z/i))
         end
 
         # Non-strict parses historically preserved a bare `&` (and the
@@ -2617,7 +2615,7 @@ module Moxml
               strip_blanks_under(child, binding_ffi, buf, capacity)
             when ::Leptris::XML::FFI::NODE_TEXT
               content = binding_ffi.leptris_text_node_get_content(child)
-              next unless content.match?(BLANK_TEXT_RE)
+              next unless content.match?(Moxml::RactorLocal.regexp(BLANK_TEXT_RE))
 
               binding_ffi.check_status(binding_ffi.leptris_node_unlink(child))
             end
@@ -5788,9 +5786,9 @@ module Moxml
           # invalid bytes never reach regexes: named parse errors own
           # malformed input (taxonomy differential, malformed class)
           had = xml_string.valid_encoding? &&
-            (head.match?(SOURCE_DECLARATION_RE) ||
-             (head.match?(/\A\s*\z/) &&
-              xml_string.match?(SOURCE_DECLARATION_RE)))
+            (head.match?(Moxml::RactorLocal.regexp(SOURCE_DECLARATION_RE)) ||
+             (head.match?(Moxml::RactorLocal.regexp(/\A\s*\z/)) &&
+              xml_string.match?(Moxml::RactorLocal.regexp(SOURCE_DECLARATION_RE))))
           attachments.set(native_doc, :had_source_declaration, had)
         end
       end
