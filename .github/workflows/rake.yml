@@ -48,6 +48,30 @@ jobs:
           LEPTRIS_BENCH_LOCK: "1"
         run: bundle exec rake benchmark:plan
 
+  # The newest Ruby line: frozen Regexp instances and Symbol#to_s, and
+  # Ractor.make_shareable wrapping #freeze errors in Ractor::Error. The
+  # fast suite and rubocop run here; the performance gates stay on the
+  # 3.3 baseline above.
+  ruby-41:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "4.1"
+          bundler-cache: false
+
+      - name: Install dependencies
+        run: bundle install
+
+      - name: Run fast tests (unit + adapter + integration)
+        run: bundle exec rake spec:fast
+
+      - name: Run rubocop
+        run: bundle exec rubocop
+
   # Order-flake tripwire (TODO.model/06 checker integrity): the same
   # example order every run - a red here reproduces locally with
   # `rspec --bisect --order rand:424242`. The per-PR matrix legs keep
