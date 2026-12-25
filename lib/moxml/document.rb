@@ -235,6 +235,8 @@ module Moxml
       Wrappers::Text.new(native, context)
     end
 
+    alias_method :create_text_node, :create_text
+
     def create_cdata(content)
       Wrappers::Cdata.new(adapter.create_cdata(content, owner_doc: @native), context)
     end

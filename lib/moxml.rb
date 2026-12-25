@@ -92,6 +92,10 @@ module Moxml
       seen[namespace] = true
       namespace.constants(false).each do |name|
         path = "#{namespace.name}::#{name}"
+        # Adapter gems stay lazy: Adapter.load resolves the adapter's
+        # own namespace (and the Customized<Name> helpers) on the
+        # main Ractor when an adapter is actually selected.
+        next if path == "Moxml::Adapter"
         next if path.start_with?("Moxml::Adapter::Customized")
 
         value = begin

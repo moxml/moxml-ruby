@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require "yeptris"
+require "json"
 require "set"
 
 module Moxml
@@ -177,9 +177,21 @@ module Moxml
                 "Entity data not found. Set MOXML_ENTITY_DEFINITIONS_PATH or ensure data/#{ENTITY_DATA_FILE} exists."
         end
 
-        Yeptris::JSON.load(data)["characters"]
+        entity_json.load(data)["characters"]
       rescue StandardError => e
         raise EntityDataError, "Failed to load entity definitions: #{e.message}"
+      end
+
+      # Yeptris is an optional accelerator: the library loads it on
+      # first entity-data use on the main Ractor, never at require
+      # time, and workers fall back to stdlib JSON when it is absent.
+      def entity_json
+        return ::Yeptris::JSON if defined?(::Yeptris::JSON)
+
+        require "yeptris"
+        ::Yeptris::JSON
+      rescue LoadError, StandardError
+        ::JSON
       end
     end
 

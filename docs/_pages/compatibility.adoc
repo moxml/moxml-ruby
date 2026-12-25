@@ -366,6 +366,31 @@ Need pure Ruby?
 | LibXML
 |===
 
+=== Nokogiri API notes
+
+Moxml keeps a Nokogiri-compatible surface, with a few deliberate
+conventions:
+
+* `add_child`, `add_previous_sibling`, and `add_next_sibling` return
+  `self` for Node operands and a `Moxml::NodeSet` for String/NodeSet
+  operands (markup insertion). Use the operand node or
+  `node_set.first` when you need the inserted node.
+* `prepend_child`, `unlink`, `create_text_node`, `inner_html`,
+  `inner_html=`, and `text=` are available on the matching
+  Node/Document/Element classes.
+* `strict_parsing` defaults to `true`. For Nokogiri-like recovery,
+  parse with `strict: false` or set
+  `config.strict_parsing = false`.
+* `namespaces` returns an Array of `Moxml::Namespace` objects (with
+  `prefix` and `uri`), not a Hash. Convert when needed:
+
+[source,ruby]
+----
+hash = node.namespaces.to_h { |ns| [ns.prefix, ns.uri] }
+----
+
+* `default_namespace = ""` is a no-op, matching Nokogiri.
+
 === Testing across adapters
 
 To ensure your code works across adapters:

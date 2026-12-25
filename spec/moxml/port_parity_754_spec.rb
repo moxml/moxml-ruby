@@ -183,11 +183,20 @@ RSpec.describe "port parity: attribute cache, children=, namespaces, XPath" do
       expect(doc.root.to_xml).to eq("<r><a><b>x</b></a></r>")
     end
 
-    it "drops a bare ampersand in recover mode and rejects it strictly" do
-      doc = context.parse("<r>a & b</r>", strict: false)
+    it "preserves a bare ampersand in recover and strict modes" do
+      recover_doc = context.parse("<r>a & b</r>", strict: false)
+      strict_doc = context.parse("<r>a & b</r>", strict: true)
 
-      expect(doc.root.text).to eq("a  b")
-      expect { context.parse("<r>a & b</r>", strict: true) }
+      expect(recover_doc.root.text).to eq("a & b")
+      expect(strict_doc.root.text).to eq("a & b")
+    end
+
+    it "refuses content after the root element in recover mode" do
+      doc = context.parse("<r>x</r>trailing", strict: false)
+
+      expect(doc.root).to be_nil
+      expect(doc.parse_errors).not_to be_empty
+      expect { context.parse("<r>x</r>trailing", strict: true) }
         .to raise_error(Moxml::ParseError)
     end
   end

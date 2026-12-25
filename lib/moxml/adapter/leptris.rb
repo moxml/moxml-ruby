@@ -2043,6 +2043,244 @@ module Moxml
             !declared[1].match?(/\A(?:utf-?8|us-ascii|ascii)\z/i)
         end
 
+        # Non-strict parses historically preserved a bare `&` (and the
+        # strict lane did not fail on it). The 1.10.11 engine follows
+        # libxml2 and drops/rejects it; escape only malformed `&` so
+        # the parsed text keeps the character while every valid
+        # entity/character reference stays intact.
+        def escape_bare_ampersands(str)
+          return str unless str.include?("&")
+
+          out = str[0, 0].dup
+          i = 0
+          len = str.length
+          while i < len
+            lt = str.index("<", i)
+            segment_end = lt || len
+            out << escape_bare_ampersands_in_segment(str[i...segment_end])
+            break unless lt
+
+            if str[lt, 4] == "<!--"
+              close = str.index("-->", lt + 4)
+              return str unless close
+
+              out << str[lt...(close + 3)]
+              i = close + 3
+            elsif str[lt, 9] == "<![CDATA["
+              close = str.index("]]>", lt + 9)
+              return str unless close
+
+              out << str[lt...(close + 3)]
+              i = close + 3
+            elsif str[lt, 2] == "<?"
+              close = str.index("?>", lt + 2)
+              return str unless close
+
+              out << str[lt...(close + 2)]
+              i = close + 2
+            elsif str[lt, 2] == "<!"
+              close = skip_declaration(str, lt + 2)
+              return str unless close
+
+              out << str[lt..close]
+              i = close + 1
+            else
+              close = find_tag_end(str, lt + 1)
+              return str unless close
+
+              out << escape_bare_ampersands_in_segment(str[lt..close])
+              i = close + 1
+            end
+          end
+          out
+        end
+
+        def escape_bare_ampersands_in_segment(segment)
+          return segment unless segment.include?("&")
+
+          out = segment[0, 0].dup
+          pos = 0
+          while (amp = segment.index("&", pos))
+            out << segment[pos...amp]
+            out << (valid_entity_reference_at?(segment, amp) ? "&" : "&amp;")
+            pos = amp + 1
+          end
+          out << segment[pos..]
+          out
+        end
+
+        def valid_entity_reference_at?(str, amp)
+          semi = str.index(";", amp + 1)
+          return false unless semi
+
+          body = str[(amp + 1)...semi]
+          return false if body.empty?
+
+          if body.start_with?("#")
+            digits = body[1..]
+            return false if digits.empty?
+
+            if digits.start_with?("x", "X")
+              hex = digits[1..]
+              return !hex.empty? && hex.each_char.all? { |c| char_in?(c, HEX_DIGITS) }
+            end
+            return digits.each_char.all? { |c| char_in?(c, DECIMAL_DIGITS) }
+          end
+
+          first = body[0]
+          return false unless char_in?(first, NAME_START_CHARS)
+
+          body[1..].each_char.all? { |c| char_in?(c, NAME_CHARS) }
+        end
+
+        HEX_DIGITS = "0123456789abcdefABCDEF"
+        DECIMAL_DIGITS = "0123456789"
+        NAME_START_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_"
+        NAME_CHARS = "#{NAME_START_CHARS}0123456789.:-".freeze
+        XML_SPACE_CHARS = " \t\r\n"
+        QUOTE_CHARS = "\"'"
+
+        def char_in?(char, allowed)
+          allowed.include?(char)
+        end
+
+        # True only when the root element closed cleanly and non-space,
+        # non-comment/PI content follows it. Unparseable/recoverable
+        # input answers nil so the engine's recovery lane stays in
+        # charge; the 1.10.11 engine silently ignores trailing content.
+        def trailing_content_after_root?(xml)
+          index = 0
+          depth = 0
+          root_seen = false
+          length = xml.length
+          while index < length
+            lt = xml.index("<", index)
+            return false unless lt
+
+            if xml[lt, 4] == "<!--"
+              close = xml.index("-->", lt + 4)
+              return false unless close
+
+              index = close + 3
+            elsif xml[lt, 9] == "<![CDATA["
+              close = xml.index("]]>", lt + 9)
+              return false unless close
+
+              index = close + 3
+            elsif xml[lt, 2] == "<?"
+              close = xml.index("?>", lt + 2)
+              return false unless close
+
+              index = close + 2
+            elsif xml[lt, 2] == "<!"
+              close = skip_declaration(xml, lt + 2)
+              return false unless close
+
+              index = close + 1
+            elsif xml[lt, 2] == "</"
+              close = xml.index(">", lt + 2)
+              return false unless close
+
+              depth -= 1 if depth.positive?
+              index = close + 1
+              if root_seen && depth.zero?
+                return trailing_after_root?(xml, index)
+              end
+            else
+              close = find_tag_end(xml, lt + 1)
+              return false unless close
+
+              self_closing = xml[close - 1] == "/"
+              if root_seen
+                depth += 1 unless self_closing
+              else
+                root_seen = true
+                if self_closing
+                  return trailing_after_root?(xml, close + 1)
+                end
+
+                depth = 1
+              end
+              index = close + 1
+            end
+          end
+          false
+        end
+
+        def trailing_after_root?(xml, index)
+          length = xml.length
+          while index < length
+            ch = xml[index]
+            if XML_SPACE_CHARS.include?(ch)
+              index += 1
+            elsif xml[index, 4] == "<!--"
+              close = xml.index("-->", index + 4)
+              return false unless close
+
+              index = close + 3
+            elsif xml[index, 2] == "<?"
+              close = xml.index("?>", index + 2)
+              return false unless close
+
+              index = close + 2
+            else
+              return true
+            end
+          end
+          false
+        end
+
+        def find_tag_end(xml, index)
+          quote = nil
+          length = xml.length
+          while index < length
+            ch = xml[index]
+            if quote
+              quote = nil if ch == quote
+            elsif QUOTE_CHARS.include?(ch)
+              quote = ch
+            elsif ch == ">"
+              return index
+            end
+            index += 1
+          end
+          nil
+        end
+
+        def skip_declaration(xml, index)
+          bracket = 0
+          quote = nil
+          length = xml.length
+          while index < length
+            ch = xml[index]
+            if quote
+              quote = nil if ch == quote
+            elsif QUOTE_CHARS.include?(ch)
+              quote = ch
+            elsif ch == "["
+              bracket += 1
+            elsif ch == "]"
+              bracket -= 1 if bracket.positive?
+            elsif ch == ">"
+              return index if bracket.zero?
+            elsif xml[index, 4] == "<!--"
+              close = xml.index("-->", index + 4)
+              return nil unless close
+
+              index = close + 3
+              next
+            end
+            index += 1
+          end
+          nil
+        end
+
+        private :escape_bare_ampersands,
+                :escape_bare_ampersands_in_segment,
+                :valid_entity_reference_at?,
+                :char_in?, :trailing_content_after_root?, :trailing_after_root?,
+                :find_tag_end, :skip_declaration
+
         def parse(xml, options = {}, _context = nil)
           xml_string = xml.is_a?(IO) || xml.is_a?(StringIO) ? xml.read : xml.to_s
           # Strict parse raises on bytes invalid in the effective
@@ -2069,6 +2307,7 @@ module Moxml
             else
               Entity.preprocess_with_marker_flag(xml_string)
             end
+          processed = escape_bare_ampersands(processed)
 
           # readonly: true (issue #133): the binding memoizes reads and
           # refuses mutations — the parse-and-read lifecycle for
@@ -2084,6 +2323,8 @@ module Moxml
           # config.strict_parsing; bypassing it means the caller
           # chose the mode).
           recover = !options[:strict] && RECOVER_MODE
+          trailing_content =
+            recover && trailing_content_after_root?(xml_string)
           native_doc = begin
             ::Leptris::XML::Document.parse(
               processed,
@@ -2110,6 +2351,14 @@ module Moxml
             # says why it came back empty.
             recover_errors = [e.message]
             create_document
+          end
+          if recover && trailing_content
+            # 1.10.11's recover lane ignores trailing content silently;
+            # the historical contract refused it (rootless document
+            # with the reason on parse_errors).
+            recover_errors =
+              ["leptris parse: extra content after the root element"]
+            native_doc = create_document
           end
           if recover && native_doc.root.nil? && !recover_errors
             # The recover path answers a rootless document for
