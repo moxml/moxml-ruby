@@ -26,6 +26,22 @@ RSpec.describe "Nokogiri node parity batch" do
       expect(nodes.map { |a| [a.name, a.value] }).to eq([["b", "1"], ["c", "2"]])
     end
 
+    it "answers the owner document on an XPath attribute result" do
+      expect(context.parse('<a b="1"/>').at("//a/@b").document).to be_a(Moxml::Document)
+    end
+
+    it "answers xml? only on document nodes" do
+      doc = context.parse("<a/>")
+      expect(doc.xml?).to be(true)
+      expect(doc.root.xml?).to be(false)
+    end
+
+    it "allows ignored bracket attribute access on documents" do
+      doc = context.parse("<a/>")
+      expect(doc["missing"]).to be_nil
+      expect { doc["type"] = "presentation" }.not_to raise_error
+    end
+
     it "answers nil / empty lists on non-element nodes" do
       text = context.parse("<a>t</a>").root.children.first
       expect(text.attr("b")).to be_nil
