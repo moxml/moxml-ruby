@@ -207,4 +207,39 @@ RSpec.describe Moxml::XPath::Context do
       expect(result).to eq("Hello\nWorld")
     end
   end
+
+  describe "thread safety" do
+    # The context is shared by every thread of a Ractor; overlapping
+    # evals on its binding abort Prism (#788).
+    it "serializes #evaluate across the threads sharing the context" do
+      active = 0
+      peak = 0
+      probe = Mutex.new
+      context.define_singleton_method(:enter_probe) do
+        probe.synchronize do
+          active += 1
+          peak = active if active > peak
+        end
+        sleep(0.002)
+        probe.synchronize { active -= 1 }
+      end
+
+      threads = Array.new(4) do
+        Thread.new { 5.times { context.evaluate("enter_probe") } }
+      end
+      threads.each(&:value)
+
+      expect(peak).to eq(1)
+    end
+
+    it "answers each thread's own evaluation" do
+      threads = Array.new(4) do |thread_index|
+        Thread.new { (0...20).map { |i| context.evaluate("#{thread_index} + #{i}") } }
+      end
+
+      threads.each_with_index do |thread, thread_index|
+        expect(thread.value).to eq((0...20).map { |i| thread_index + i })
+      end
+    end
+  end
 end

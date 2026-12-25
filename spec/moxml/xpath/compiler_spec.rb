@@ -42,6 +42,32 @@ RSpec.describe Moxml::XPath::Compiler do
     end
   end
 
+  describe "concurrent compilation" do
+    # Distinct first-use expressions compiled from worker threads used to
+    # abort Prism and corrupt the cache (#788).
+    it "compiles distinct expressions from many threads into one cache" do
+      described_class::CACHE.clear
+      documents = Array.new(4) do |thread_index|
+        context.parse(
+          "<root>#{(0...15).map { |i| "<item id=\"t#{thread_index}-#{i}\"/>" }.join}</root>",
+        )
+      end
+
+      threads = documents.each_with_index.map do |document, thread_index|
+        Thread.new do
+          (0...15).map do |i|
+            expression = "/root/item[@id='t#{thread_index}-#{i}']"
+            proc = described_class.compile_with_cache(Moxml::XPath::Parser.parse(expression))
+            proc.call(document).map(&:name)
+          end
+        end
+      end
+
+      threads.each { |thread| expect(thread.value).to all(eq(["item"])) }
+      expect(described_class::CACHE.size).to eq(60)
+    end
+  end
+
   describe "Basic compilation" do
     it "compiles and executes /root" do
       ast = Moxml::XPath::Parser.parse("/root")
