@@ -106,7 +106,9 @@ module Moxml
       end
 
       def cdata(data)
-        "<![CDATA[#{data.gsub(Moxml::RactorLocal.regexp(CDATA_END), CDATA_SPLIT)}]]>"
+        # CDATA_END is a String: String#gsub runs a literal substring
+        # search, never a shared Regexp.
+        "<![CDATA[#{data.gsub(CDATA_END, CDATA_SPLIT)}]]>"
       end
 
       def escape_text(text)

@@ -99,7 +99,7 @@ module Moxml
         end
 
         def blank_content?(content)
-          content.nil? || !content.match?(NON_WHITESPACE_RE)
+          content.nil? || !content.match?(Moxml::RactorLocal.regexp(NON_WHITESPACE_RE))
         end
       end
     end

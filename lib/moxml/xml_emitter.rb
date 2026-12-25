@@ -45,7 +45,9 @@ module Moxml
     # @return [String] a CDATA section, splitting any embedded end
     #   sequence into adjacent sections
     def cdata(content)
-      "<![CDATA[#{content.to_s.gsub(Moxml::RactorLocal.regexp(CDATA_END), CDATA_END_SPLIT)}]]>"
+      # CDATA_END is a String: String#gsub runs a literal substring
+      # search, never a shared Regexp.
+      "<![CDATA[#{content.to_s.gsub(CDATA_END, CDATA_END_SPLIT)}]]>"
     end
 
     # @return [String] an XML declaration with only the set attributes

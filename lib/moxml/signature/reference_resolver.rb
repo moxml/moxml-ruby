@@ -23,7 +23,7 @@ module Moxml
         case uri.to_s
         when ""
           document.root
-        when /\A#/
+        when Moxml::RactorLocal.regexp(/\A#/)
           resolve_fragment(uri[1..])
         else
           uri.to_s
@@ -34,9 +34,9 @@ module Moxml
 
       def resolve_fragment(fragment)
         case fragment
-        when /\Axpointer\(\/\)\z/
+        when Moxml::RactorLocal.regexp(/\Axpointer\(\/\)\z/)
           document.root
-        when /\Axpointer\(id\(['"]([^'"]+)['"]\)\)\z/
+        when Moxml::RactorLocal.regexp(/\Axpointer\(id\(['"]([^'"]+)['"]\)\)\z/)
           find_by_id(::Regexp.last_match(1))
         else
           find_by_id(fragment)

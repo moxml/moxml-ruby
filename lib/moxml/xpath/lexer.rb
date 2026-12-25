@@ -139,9 +139,9 @@ module Moxml
             advance
           when '"', "'"
             scan_string(token_start)
-          when /\d/
+          when Moxml::RactorLocal.regexp(/\d/)
             scan_number(token_start)
-          when /[a-zA-Z_]/
+          when Moxml::RactorLocal.regexp(/[a-zA-Z_]/)
             scan_name_or_keyword(token_start)
           else
             raise_syntax_error(

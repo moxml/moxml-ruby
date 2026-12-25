@@ -53,7 +53,7 @@ module Moxml
       end
 
       def numeric(digits, base)
-        pattern = base == 16 ? /\A[0-9A-Fa-f]+\z/ : /\A[0-9]+\z/
+        pattern = Moxml::RactorLocal.regexp(base == 16 ? /\A[0-9A-Fa-f]+\z/ : /\A[0-9]+\z/)
         raise ParseError, "malformed character reference" unless digits.match?(pattern)
 
         [digits.to_i(base)].pack("U")

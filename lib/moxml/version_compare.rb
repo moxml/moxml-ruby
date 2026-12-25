@@ -20,7 +20,7 @@ module Moxml
     end
 
     def numeric_segments(version)
-      version.to_s.split(".").map { |part| part[/\A\d+/].to_i }
+      version.to_s.split(".").map { |part| part[Moxml::RactorLocal.regexp(/\A\d+/)].to_i }
     end
   end
 end
