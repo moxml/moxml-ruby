@@ -20,7 +20,7 @@ module Moxml
 
         def transform(input)
           text = input.is_a?(Array) ? input.map { |n| text_of(n) }.join : input.to_s
-          stripped = text.gsub(/\s+/, "")
+          stripped = text.gsub(Moxml::RactorLocal.regexp(/\s+/), "")
           Base64.strict_decode64(stripped)
         rescue ArgumentError => e
           raise TransformError.new(

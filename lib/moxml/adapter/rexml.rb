@@ -559,7 +559,7 @@ module Moxml
             # Nil-clear contract (issue #164): the XML Namespaces 1.0
             # undeclaration, plus an unqualified name.
             element.add_namespace(nil, "") if element.is_a?(::REXML::Element)
-            element.name = element.name.to_s.sub(/\A(?:\w+):/, "")
+            element.name = element.name.to_s.sub(Moxml::RactorLocal.regexp(/\A(?:\w+):/), "")
             return element
           end
 
@@ -643,7 +643,7 @@ module Moxml
         def doctype_system_id(native)
           return native.system if native.system
 
-          quoted = native.external_id&.scan(/"([^"]*)"/)
+          quoted = native.external_id&.scan(Moxml::RactorLocal.regexp(/"([^"]*)"/))
           quoted&.last&.first
         end
 

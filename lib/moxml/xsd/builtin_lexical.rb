@@ -72,7 +72,7 @@ module Moxml
 
       # whiteSpace=collapse, shared by token and its derivatives.
       def collapsed(lexical)
-        lexical.gsub(/[ \t\r\n]+/, " ").strip
+        lexical.gsub(Moxml::RactorLocal.regexp(/[ \t\r\n]+/), " ").strip
       end
 
       def ncname?(lexical)
@@ -104,7 +104,7 @@ module Moxml
       def duration?(lexical)
         return false unless Moxml::RactorLocal.regexp(DURATION_LEXICAL).match?(lexical)
 
-        body = lexical.sub(/\A-?P/, "")
+        body = lexical.sub(Moxml::RactorLocal.regexp(/\A-?P/), "")
         if (time_at = body.index("T"))
           /[0-9]/.match?(body[(time_at + 1)..].to_s)
         else
@@ -238,7 +238,7 @@ module Moxml
         "xs:gYear" => ->(lexical) { Moxml::RactorLocal.regexp(G_YEAR_LEXICAL).match?(lexical) },
         "xs:gYearMonth" => ->(lexical) do
           Moxml::RactorLocal.regexp(G_YEAR_MONTH_LEXICAL).match?(lexical) &&
-            with_date_fields("#{lexical.sub(/(?:Z|[+-][0-9]{2}:[0-9]{2})\z/, '')}-01") do |y, m, d|
+            with_date_fields("#{lexical.sub(Moxml::RactorLocal.regexp(/(?:Z|[+-][0-9]{2}:[0-9]{2})\z/), '')}-01") do |y, m, d|
               calendar_date?(y, m, d)
             end
         end,

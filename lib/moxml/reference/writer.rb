@@ -108,15 +108,15 @@ module Moxml
       end
 
       def cdata(data)
-        "<![CDATA[#{data.gsub(CDATA_END, CDATA_SPLIT)}]]>"
+        "<![CDATA[#{data.gsub(Moxml::RactorLocal.regexp(CDATA_END), CDATA_SPLIT)}]]>"
       end
 
       def escape_text(text)
-        text.to_s.gsub(TEXT_ESCAPE_RE, TEXT_ESCAPES)
+        text.to_s.gsub(Moxml::RactorLocal.regexp(TEXT_ESCAPE_RE), TEXT_ESCAPES)
       end
 
       def escape_attribute(value)
-        value.to_s.gsub(ATTRIBUTE_ESCAPE_RE, ATTRIBUTE_ESCAPES)
+        value.to_s.gsub(Moxml::RactorLocal.regexp(ATTRIBUTE_ESCAPE_RE), ATTRIBUTE_ESCAPES)
       end
     end
   end

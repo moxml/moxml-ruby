@@ -46,7 +46,7 @@ module Moxml
               content.force_encoding("UTF-8")
             end
             if content&.include?(Entity::MARKER)
-              content.scan(/([^#{Entity::MARKER}]*)(?:#{Entity::MARKER}([\w.:-]+);)?/o) do
+              content.scan(Moxml::RactorLocal.regexp(/([^#{Entity::MARKER}]*)(?:#{Entity::MARKER}([\w.:-]+);)?/o)) do
                 text_part = Regexp.last_match(1)
                 name = Regexp.last_match(2)
                 result << CustomizedLeptris::TextSegment.new(text_part, parent) unless text_part.empty?

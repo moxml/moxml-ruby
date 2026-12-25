@@ -167,7 +167,7 @@ module Moxml
       tag = "*"
       preds = []
 
-      simple.scan(SIMPLE_PART) do |tag_m, klass, id, pseudo, attr|
+      simple.scan(Moxml::RactorLocal.regexp(SIMPLE_PART)) do |tag_m, klass, id, pseudo, attr|
         if tag_m
           tag = tag_m
         elsif klass

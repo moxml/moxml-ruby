@@ -83,7 +83,7 @@ module Moxml
 
       def merge_paths(base_path, ref_path)
         if base_path&.include?("/")
-          base_path.sub(%r{/[^/]*\z}, "/#{ref_path}")
+          base_path.sub(Moxml::RactorLocal.regexp(%r{/[^/]*\z}), "/#{ref_path}")
         else
           ref_path
         end
@@ -95,7 +95,7 @@ module Moxml
 
       def remove_dot_segments(path)
         input = path.to_s.dup
-        input = input.sub(%r{/\.\.\z}, "/../")
+        input = input.sub(Moxml::RactorLocal.regexp(%r{/\.\.\z}), "/../")
         output = +""
 
         until input.empty?
@@ -109,10 +109,10 @@ module Moxml
             input = "/"
           elsif input.start_with?("/../")
             input = "/#{input[4..]}"
-            output = output.sub(%r{/[^/]*\z}, "")
+            output = output.sub(Moxml::RactorLocal.regexp(%r{/[^/]*\z}), "")
           elsif input == "/.."
             input = "/"
-            output = output.sub(%r{/[^/]*\z}, "")
+            output = output.sub(Moxml::RactorLocal.regexp(%r{/[^/]*\z}), "")
           elsif TERMINAL_DOT_SEGMENTS.include?(input)
             input = ""
           else

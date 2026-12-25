@@ -26,14 +26,14 @@ module Moxml
       # Attribute-value normalization: literal tab/newline/CR become a
       # space (character references keep their value).
       def normalize_attribute_literal(text)
-        text.to_s.gsub(/[\t\n\r]/, " ")
+        text.to_s.gsub(Moxml::RactorLocal.regexp(/[\t\n\r]/), " ")
       end
 
       # Expand built-in and numeric references; custom entities come
       # from the provided table. An undefined reference raises a named
       # ParseError (the model has no silently unresolved entities).
       def expand_entities(text, entities = {})
-        text.to_s.gsub(ENTITY_REFERENCE) do
+        text.to_s.gsub(Moxml::RactorLocal.regexp(ENTITY_REFERENCE)) do
           reference = Regexp.last_match(1)
           resolve(reference, BUILTIN_ENTITIES.merge(entities))
         end

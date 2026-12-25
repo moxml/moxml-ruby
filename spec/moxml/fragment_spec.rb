@@ -36,10 +36,10 @@ RSpec.describe "Moxml.fragment" do
       element("x")
     end
 
-    # the empty-element form is the lane serialization (self-closed
-    # comes from the face path only) - the fragment contract is the
-    # concatenated structure
-    expect(out.to_xml).to eq("<x></x>")
+    # the default is the Nokogiri Builder shape (self-closing empty
+    # elements); expand_empty: true keeps the expanded lane form
+    expect(out.to_xml).to eq("<x/>")
+    expect(out.to_xml(expand_empty: true)).to eq("<x></x>")
   end
 
   it "answers empty fragments with an empty string" do

@@ -142,7 +142,7 @@ module Moxml
       end
 
       def collect_entities(raw)
-        raw.scan(/<!ENTITY\s+([^\s%][^\s]*)\s+(?:"([^"]*)"|'([^']*)')/) do |name, dq, sq|
+        raw.scan(Moxml::RactorLocal.regexp(/<!ENTITY\s+([^\s%][^\s]*)\s+(?:"([^"]*)"|'([^']*)')/)) do |name, dq, sq|
           @entities[name] = dq || sq
         end
       end
@@ -275,7 +275,7 @@ module Moxml
         @pos = stop + PI_CLOSE_SIZE
         # The separating whitespace after the target is parser syntax,
         # not data (model, Access semantics).
-        data = data.sub(/\A[ \t\n\r]+/, "")
+        data = data.sub(Moxml::RactorLocal.regexp(/\A[ \t\n\r]+/), "")
         node = Node.new(kind: :processing_instruction, name: target, data: data)
         node.parent = parent
         node
@@ -321,7 +321,7 @@ module Moxml
 
         raw = @source[@pos...stop]
         @pos = stop + 1
-        expand_entities(raw.gsub(ATTRIBUTE_LITERAL_WHITESPACE, " "))
+        expand_entities(raw.gsub(Moxml::RactorLocal.regexp(ATTRIBUTE_LITERAL_WHITESPACE), " "))
       end
 
       def expand_entities(raw)

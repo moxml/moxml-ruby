@@ -20,26 +20,6 @@ module Moxml
         super(Moxml::RactorLocal.regexp(pattern))
       end
 
-      def gsub(pattern, ...)
-        super(Moxml::RactorLocal.regexp(pattern), ...)
-      end
-
-      def gsub!(pattern, ...)
-        super(Moxml::RactorLocal.regexp(pattern), ...)
-      end
-
-      def sub(pattern, ...)
-        super(Moxml::RactorLocal.regexp(pattern), ...)
-      end
-
-      def sub!(pattern, ...)
-        super(Moxml::RactorLocal.regexp(pattern), ...)
-      end
-
-      def scan(pattern, ...)
-        super(Moxml::RactorLocal.regexp(pattern), ...)
-      end
-
       def split(pattern, ...)
         super(Moxml::RactorLocal.regexp(pattern), ...)
       end

@@ -20,11 +20,11 @@ module Moxml
       ).freeze
 
       def encode_text(text)
-        text.to_s.gsub(/[&<>\r]/, TEXT_ESCAPES)
+        text.to_s.gsub(Moxml::RactorLocal.regexp(/[&<>\r]/), TEXT_ESCAPES)
       end
 
       def encode_attribute(value)
-        value.to_s.gsub(/[&<"\t\n\r]/, ATTRIBUTE_ESCAPES)
+        value.to_s.gsub(Moxml::RactorLocal.regexp(/[&<"\t\n\r]/), ATTRIBUTE_ESCAPES)
       end
     end
   end

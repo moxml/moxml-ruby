@@ -433,7 +433,7 @@ module Moxml
     end
 
     def face_escape_text(value)
-      value.to_s.gsub(FACE_ESCAPE_RE, FACE_ESCAPE)
+      value.to_s.gsub(Moxml::RactorLocal.regexp(FACE_ESCAPE_RE), FACE_ESCAPE)
     end
 
     # One element into the face markup; the face opens/closes around
@@ -526,7 +526,7 @@ module Moxml
     end
 
     def face_escape(value)
-      value.to_s.gsub(FACE_ESCAPE_RE, FACE_ESCAPE)
+      value.to_s.gsub(Moxml::RactorLocal.regexp(FACE_ESCAPE_RE), FACE_ESCAPE)
     end
 
     def flush_face

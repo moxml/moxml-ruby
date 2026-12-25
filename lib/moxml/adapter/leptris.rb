@@ -1036,10 +1036,10 @@ module Moxml
                 if content.nil?
                   return ::Moxml::Adapter::Leptris.to_binding(self)
                       .content.to_s
-                      .sub(/\A\s+/, "")
+                      .sub(Moxml::RactorLocal.regexp(/\A\s+/), "")
                 end
 
-                content.sub(/\A\s+/, "")
+                content.sub(Moxml::RactorLocal.regexp(/\A\s+/), "")
               end
             end
 
@@ -1950,7 +1950,7 @@ module Moxml
           unless canonical.encoding == Encoding::UTF_8
             canonical = canonical.dup.force_encoding(Encoding::UTF_8)
           end
-          canonical.gsub(NATIVE_C14N_PI_SEPARATOR, '<?\1 ')
+          canonical.gsub(Moxml::RactorLocal.regexp(NATIVE_C14N_PI_SEPARATOR), '<?\1 ')
         end
 
         def expanded_attr_value(element, uri, local)
@@ -5228,13 +5228,13 @@ module Moxml
             content = NN_CONTENT.bind_call(node)
             # NativeNode#content answers nil for PI-kind nodes too
             # (leptris-ruby#344 covers comments); bridge for the data.
-            return to_binding(node).content.to_s.sub(/\A\s+/, "") if
+            return to_binding(node).content.to_s.sub(Moxml::RactorLocal.regexp(/\A\s+/), "") if
               content.nil?
 
-            return content.sub(/\A\s+/, "")
+            return content.sub(Moxml::RactorLocal.regexp(/\A\s+/), "")
           end
 
-          node.content.to_s.sub(/\A\s+/, "")
+          node.content.to_s.sub(Moxml::RactorLocal.regexp(/\A\s+/), "")
         end
 
         def set_processing_instruction_content(node, content)
