@@ -2048,8 +2048,17 @@ module Moxml
         # libxml2 and drops/rejects it; escape only malformed `&` so
         # the parsed text keeps the character while every valid
         # entity/character reference stays intact.
+        #
+        # Well-formed documents contain no bare `&`, and the probe is one
+        # C-level scan; the tag walk below runs only for input that needs
+        # it (#791 — a per-byte Ruby walk on every parse cost ~1s per
+        # 400KB).
+        BARE_AMPERSAND_RE =
+          /&(?!(?:[A-Za-z_][A-Za-z0-9_.:-]*|#[0-9]+|#[xX][0-9A-Fa-f]+);)/
+        private_constant :BARE_AMPERSAND_RE
+
         def escape_bare_ampersands(str)
-          return str unless str.include?("&")
+          return str unless str.include?("&") && bare_ampersand?(str)
 
           out = str[0, 0].dup
           i = 0
@@ -2098,51 +2107,19 @@ module Moxml
         def escape_bare_ampersands_in_segment(segment)
           return segment unless segment.include?("&")
 
-          out = segment[0, 0].dup
-          pos = 0
-          while (amp = segment.index("&", pos))
-            out << segment[pos...amp]
-            out << (valid_entity_reference_at?(segment, amp) ? "&" : "&amp;")
-            pos = amp + 1
-          end
-          out << segment[pos..]
-          out
+          segment.gsub(Moxml::RactorLocal.regexp(BARE_AMPERSAND_RE), "&amp;")
         end
 
-        def valid_entity_reference_at?(str, amp)
-          semi = str.index(";", amp + 1)
-          return false unless semi
-
-          body = str[(amp + 1)...semi]
-          return false if body.empty?
-
-          if body.start_with?("#")
-            digits = body[1..]
-            return false if digits.empty?
-
-            if digits.start_with?("x", "X")
-              hex = digits[1..]
-              return !hex.empty? && hex.each_char.all? { |c| char_in?(c, HEX_DIGITS) }
-            end
-            return digits.each_char.all? { |c| char_in?(c, DECIMAL_DIGITS) }
-          end
-
-          first = body[0]
-          return false unless char_in?(first, NAME_START_CHARS)
-
-          body[1..].each_char.all? { |c| char_in?(c, NAME_CHARS) }
+        def bare_ampersand?(str)
+          Moxml::RactorLocal.regexp(BARE_AMPERSAND_RE).match?(str)
+        rescue ArgumentError
+          # Invalid bytes in the declared encoding: that verdict belongs
+          # to the engine lane (strict parses raised before reaching here).
+          false
         end
 
-        HEX_DIGITS = "0123456789abcdefABCDEF"
-        DECIMAL_DIGITS = "0123456789"
-        NAME_START_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_"
-        NAME_CHARS = "#{NAME_START_CHARS}0123456789.:-".freeze
         XML_SPACE_CHARS = " \t\r\n"
         QUOTE_CHARS = "\"'"
-
-        def char_in?(char, allowed)
-          allowed.include?(char)
-        end
 
         # True only when the root element closed cleanly and non-space,
         # non-comment/PI content follows it. Unparseable/recoverable
@@ -2277,8 +2254,8 @@ module Moxml
 
         private :escape_bare_ampersands,
                 :escape_bare_ampersands_in_segment,
-                :valid_entity_reference_at?,
-                :char_in?, :trailing_content_after_root?, :trailing_after_root?,
+                :bare_ampersand?,
+                :trailing_content_after_root?, :trailing_after_root?,
                 :find_tag_end, :skip_declaration
 
         def parse(xml, options = {}, _context = nil)
