@@ -145,6 +145,28 @@ module Moxml
       @children_generation = @children_generation.to_i + 1
     end
 
+    # native => [rank, position] for every node of the document in
+    # document order (Moxml::XPath::Ordering). Keyed on the children
+    # generation: the index is one whole-document traverse, and a
+    # consumer that queries each of thousands of subtrees (metanorma's
+    # math cleanup over a formula-heavy standard) used to pay it per
+    # query — two thousand traverses of a hundred thousand nodes, half
+    # of the compile in GC alone. Between two mutations every wide
+    # result now shares the one index.
+    def document_position_index(document)
+      if @position_index.nil? || @position_index_generation != children_generation
+        index = {}.compare_by_identity
+        position = 0
+        document.traverse do |node|
+          index[node.native] = [Moxml::XPath::Ordering::INDEXED_ELEMENT_RANK, position]
+          position += 1
+        end
+        @position_index = index
+        @position_index_generation = children_generation
+      end
+      @position_index
+    end
+
     def namespace_scope_generation
       @namespace_scope_generation
     end
