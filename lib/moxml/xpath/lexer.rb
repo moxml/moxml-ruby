@@ -206,6 +206,15 @@ module Moxml
 
       # Scan string literal
       #
+      # XPath 1.0 §2.4 defines a literal as any run of characters
+      # between two quotes — it has NO escape sequences. A backslash
+      # is an ordinary character, so `'TOC \o'` is the six characters
+      # `TOC \o`; decoding C-style escapes there silently rewrote the
+      # literal (`TOC o`) and let `"a\"b"` smuggle a quote character
+      # the grammar does not allow (libxml2 rejects that expression).
+      # A literal that must contain its own quote character is written
+      # with the other quote spelling: `"it's"`, `'say "hi"'`.
+      #
       # @param start_pos [Integer] Starting position
       def scan_string(start_pos)
         quote = current_char
@@ -213,31 +222,7 @@ module Moxml
 
         value = ""
         while @position < @length && current_char != quote
-          if current_char == "\\"
-            advance
-            if @position < @length
-              # Handle escape sequences
-              value += case current_char
-                       when "t"
-                         "\t"
-                       when "n"
-                         "\n"
-                       when "r"
-                         "\r"
-                       when "\\"
-                         "\\"
-                       when '"'
-                         '"'
-                       when "'"
-                         "'"
-                       else
-                         # Unknown escape - add literally
-                         current_char
-                       end
-            end
-          else
-            value += current_char
-          end
+          value += current_char
           advance
         end
 

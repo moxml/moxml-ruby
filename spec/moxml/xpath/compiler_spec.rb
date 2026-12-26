@@ -334,6 +334,36 @@ RSpec.describe Moxml::XPath::Compiler do
     end
   end
 
+  describe "String literals in predicates" do
+    # XPath 1.0 §2.4: a literal is everything between its quotes, so a
+    # backslash reaches the comparison unchanged — decoding it as an
+    # escape made `contains(., 'TOC \o')` test `TOC o` and match nothing.
+    let(:field_doc) { context.parse("<a><c>TOC \\o</c><c>plain</c></a>") }
+
+    def select(expression)
+      ast = Moxml::XPath::Parser.parse(expression)
+      described_class.compile_with_cache(ast).call(field_doc).map(&:text)
+    end
+
+    it "compares a single-quoted literal with a backslash" do
+      expect(select("//c[contains(., 'TOC \\o')]")).to eq(["TOC \\o"])
+    end
+
+    it "compares a double-quoted literal with a backslash" do
+      expect(select('//c[contains(., "TOC \\o")]')).to eq(["TOC \\o"])
+    end
+
+    it "compares a backslash literal for equality" do
+      expect(select("//c[.='TOC \\o']")).to eq(["TOC \\o"])
+      expect(select("//c[.='TOC o']")).to be_empty
+    end
+
+    it "answers the node itself for a bare string literal" do
+      ast = Moxml::XPath::Parser.parse("'TOC \\o'")
+      expect(described_class.compile_with_cache(ast).call(field_doc)).to eq("TOC \\o")
+    end
+  end
+
   describe "Special nodes" do
     it "handles current node (.)" do
       ast = Moxml::XPath::Parser.parse(".")
@@ -385,6 +415,60 @@ RSpec.describe Moxml::XPath::Compiler do
       result = proc.call(doc)
 
       expect(result).to be_empty
+    end
+  end
+
+  describe "Nested predicates" do
+    # A node-set-valued predicate is existential: the nested path
+    # streams its nodes through a block, so evaluating it bare entered
+    # on_predicate without one and its `yield matched` raised
+    # LocalJumpError. Every predicate strategy evaluates the predicate
+    # expression through Compiler#predicate_value.
+    let(:w_ns) { "http://schemas.openxmlformats.org/wordprocessingml/2006/main" }
+    let(:cells_doc) do
+      context.parse(<<~XML)
+        <w:document xmlns:w="#{w_ns}">
+          <w:tc><w:p/><w:r/></w:tc>
+          <w:tc><w:p/></w:tc>
+        </w:document>
+      XML
+    end
+
+    def select_cells(expression)
+      ast = Moxml::XPath::Parser.parse(expression)
+      proc = described_class.compile_with_cache(ast, namespaces: { "w" => w_ns })
+      proc.call(cells_doc).to_a
+    end
+
+    it "filters on a nested path whose last node fails a self test" do
+      # The last child of the two-children cell is a run, of the other
+      # cell a paragraph — only the run cell survives.
+      cells = select_cells("//w:tc[*[last()][not(self::w:p)]]")
+      expect(cells.size).to eq(1)
+      expect(cells.first.children.size).to eq(2)
+    end
+
+    it "filters on a nested path whose last node passes a self test" do
+      cells = select_cells("//w:tc[*[last()][self::w:r]]")
+      expect(cells.size).to eq(1)
+      expect(cells.first.children.size).to eq(2)
+    end
+
+    it "keeps the not() form working with the self test inside the nested path" do
+      cells = select_cells("//w:tc[not(*[last()][self::w:p])]")
+      expect(cells.size).to eq(1)
+      expect(cells.first.children.size).to eq(2)
+    end
+
+    it "filters on a nested position test" do
+      expect(select_cells("//w:tc[*[position()=last()]]").size).to eq(2)
+      expect(select_cells("//w:tc[*[last()]]").size).to eq(2)
+    end
+
+    it "counts the nested path inside a comparison" do
+      cells = select_cells("//w:tc[count(*[last()][not(self::w:p)]) = 1]")
+      expect(cells.size).to eq(1)
+      expect(cells.first.children.size).to eq(2)
     end
   end
 

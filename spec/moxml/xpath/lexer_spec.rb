@@ -217,9 +217,35 @@ RSpec.describe Moxml::XPath::Lexer do
         expect(tokens).to eq([[:string, "hello world", 0]])
       end
 
-      it "tokenizes string with escaped quote" do
-        tokens = described_class.new('"hello\\"world"').tokenize
-        expect(tokens).to eq([[:string, 'hello"world', 0]])
+      it "keeps a backslash in a single-quoted literal" do
+        tokens = described_class.new("'TOC \\o'").tokenize
+        expect(tokens).to eq([[:string, "TOC \\o", 0]])
+      end
+
+      it "keeps a backslash in a double-quoted literal" do
+        tokens = described_class.new('"TOC \\o"').tokenize
+        expect(tokens).to eq([[:string, "TOC \\o", 0]])
+      end
+
+      it "decodes no C escape sequences" do
+        tokens = described_class.new("'a\\tb\\nc\\\\d'").tokenize
+        expect(tokens).to eq([[:string, "a\\tb\\nc\\\\d", 0]])
+      end
+
+      it "spells a quote inside a literal with the other quote character" do
+        expect(described_class.new(%("it's")).tokenize).to eq([[:string, "it's", 0]])
+        expect(described_class.new(%('say "hi"')).tokenize)
+          .to eq([[:string, 'say "hi"', 0]])
+      end
+
+      it "closes a literal at a quote the backslash does not escape" do
+        # XPath 1.0 §2.4: a literal is [^"]* between its quotes, so the
+        # `"` after the backslash ends the string and the trailing name
+        # leaves the expression invalid — libxml2 rejects it the same way.
+        tokens = described_class.new('"hello\\"world').tokenize
+        expect(tokens.first).to eq([:string, "hello\\", 0])
+        expect { described_class.new('"hello\\"world"').tokenize }
+          .to raise_error(Moxml::XPath::SyntaxError, /Unterminated string/)
       end
 
       it "raises error for unterminated string" do

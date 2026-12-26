@@ -17,6 +17,7 @@ require "spec_helper"
 #   //*[f()]/@id — fixed by the engine's VM path work).
 CML_NS = "http://www.xml-cml.org/schema"
 ACI_NS = "http://www.xml-cml.org/schema/asciichem"
+WORD_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 
 RSpec.describe "XPath idioms across adapters" do
   let(:default_ns_xml) do
@@ -227,6 +228,39 @@ RSpec.describe "XPath idioms across adapters" do
             node.is_a?(Moxml::Attribute) ? "@#{node.name}" : node.name
           end,
         ).to eq(%w[@id p])
+      end
+
+      # XPath 1.0 §2.4: a literal is every character between its
+      # quotes — the grammar has no escape sequences, so a backslash
+      # reaches the comparison unchanged and a literal carrying its own
+      # quote character is spelled with the other quote.
+      it "compares string literals with a literal backslash" do
+        doc = ctx.parse("<a><c>TOC \\o</c><c>plain</c></a>")
+
+        expect(doc.xpath("//c[contains(., 'TOC \\o')]").map(&:text))
+          .to eq(["TOC \\o"])
+        expect(doc.xpath('//c[contains(., "TOC \\o")]').map(&:text))
+          .to eq(["TOC \\o"])
+        expect(doc.xpath("//c[contains(., 'TOC o')]")).to be_empty
+      end
+
+      # XPath 1.0 §2.4: a predicate filters on the value its expression
+      # takes per context node, and a node-set-valued expression (a
+      # nested path) answers existentially — true when any of its nodes
+      # satisfies the inner tests.
+      it "filters on a node-set-valued nested predicate" do
+        doc = ctx.parse(<<~XML)
+          <w:document xmlns:w="#{WORD_NS}">
+            <w:tc><w:p/><w:r/></w:tc>
+            <w:tc><w:p/></w:tc>
+          </w:document>
+        XML
+
+        expect(doc.xpath("//w:tc[*[last()][not(self::w:p)]]", "w" => WORD_NS).length)
+          .to eq(1)
+        expect(doc.xpath("//w:tc[not(*[last()][self::w:p])]", "w" => WORD_NS).length)
+          .to eq(1)
+        expect(doc.xpath("//w:tc[*[last()]]", "w" => WORD_NS).length).to eq(2)
       end
     end
   end
