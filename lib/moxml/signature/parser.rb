@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-require "base64"
-
 module Moxml
   module Signature
     # Translates a Moxml::Document containing ds:Signature into a Model::Signature.
@@ -98,7 +96,7 @@ module Moxml
         return nil unless elem
 
         text = (elem.text || "").gsub(Moxml::RactorLocal.regexp(/\s+/), "")
-        value = text.empty? ? nil : Base64.strict_decode64(text)
+        value = text.empty? ? nil : Signature.decode64(text)
         Model::SignatureValue.new(id: elem["Id"], value: value)
       rescue ArgumentError => e
         raise MalformedSignatureError.new(

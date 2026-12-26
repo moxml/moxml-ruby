@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-require "base64"
-
 module Moxml
   module Signature
     # Translates a Model::Signature into a Moxml::Document.
@@ -122,7 +120,7 @@ module Moxml
         el = create_namespaced_element("SignatureValue", doc)
         el["Id"] = signature_value.id if signature_value.id
         if signature_value.value
-          el.add_child(doc.create_text(Base64.strict_encode64(signature_value.value)))
+          el.add_child(doc.create_text(Signature.encode64(signature_value.value)))
         end
         el
       end

@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 require "openssl"
-require "base64"
 
 module Moxml
   module Signature
@@ -37,7 +36,7 @@ module Moxml
 
         # Certificates are stored as base64-encoded DER (spec §4.5.4).
         # Decode here so we hand OpenSSL raw DER bytes.
-        cert_der = Base64.strict_decode64(cert_b64.to_s.gsub(Moxml::RactorLocal.regexp(/\s+/), ""))
+        cert_der = Signature.decode64(cert_b64.to_s.gsub(Moxml::RactorLocal.regexp(/\s+/), ""))
         cert = OpenSSL::X509::Certificate.new(cert_der)
         cert.public_key
       rescue OpenSSL::X509::CertificateError, ArgumentError
@@ -108,7 +107,7 @@ module Moxml
 
         # The XML signature PublicKey element already contains the
         # uncompressed-point form (0x04 || x || y) per spec §4.5.2.3.
-        public_key_decoded = Base64.strict_decode64(ec_kv.public_key)
+        public_key_decoded = Signature.decode64(ec_kv.public_key)
         spki_der = build_ec_subject_public_key_info(curve_name, public_key_decoded)
         OpenSSL::PKey::EC.new(spki_der)
       rescue OpenSSL::PKey::ECError, ArgumentError
@@ -150,7 +149,7 @@ module Moxml
       def crypto_binary_to_integer(base64_text)
         return nil unless base64_text
 
-        raw = Base64.strict_decode64(base64_text.to_s.gsub(Moxml::RactorLocal.regexp(/\s+/), ""))
+        raw = Signature.decode64(base64_text.to_s.gsub(Moxml::RactorLocal.regexp(/\s+/), ""))
         raw.bytes.reduce(0) { |acc, byte| (acc << 8) | byte }
       rescue ArgumentError
         nil
