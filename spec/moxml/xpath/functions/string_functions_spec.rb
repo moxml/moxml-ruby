@@ -282,11 +282,21 @@ RSpec.describe "XPath String Functions" do
     end
 
     it "handles mixed whitespace characters" do
-      ast = Moxml::XPath::Parser.parse('normalize-space("  Hello \t\n World  ")')
+      ast = Moxml::XPath::Parser.parse("normalize-space(\"  Hello \t\n World  \")")
       proc = Moxml::XPath::Compiler.compile_with_cache(ast)
       result = proc.call(doc)
 
       expect(result).to eq("Hello World")
+    end
+
+    it "leaves a backslash-spelled whitespace escape as written" do
+      # XPath 1.0 §2.4 has no escape sequences: `\t` is a backslash and
+      # a `t`, not a tab (libxml2 answers the same).
+      ast = Moxml::XPath::Parser.parse('normalize-space("  Hello \t\n World  ")')
+      proc = Moxml::XPath::Compiler.compile_with_cache(ast)
+      result = proc.call(doc)
+
+      expect(result).to eq("Hello \\t\\n World")
     end
 
     it "works with node values" do

@@ -1107,7 +1107,7 @@ module Moxml
           end
           .followed_by do
             temp_set.each.add_block(pred_node) do
-              pred_ast = process(predicate, pred_node)
+              pred_ast = predicate_value(predicate, pred_node)
 
               pred_var.assign(pred_ast)
                 .followed_by do
@@ -1137,16 +1137,7 @@ module Moxml
         conversion = literal(Moxml::XPath::Conversion)
 
         process(test, input) do |matched_test_node|
-          pred_ast = if return_nodeset?(predicate)
-                       # Use catch/throw for early return
-                       catch_message(:predicate_matched) do
-                         process(predicate, matched_test_node) do
-                           throw_message(:predicate_matched, self_true)
-                         end
-                       end
-                     else
-                       process(predicate, matched_test_node)
-                     end
+          pred_ast = predicate_value(predicate, matched_test_node)
 
           pred_var.assign(pred_ast)
             .followed_by do
@@ -1180,6 +1171,29 @@ module Moxml
             .followed_by do
               index_var.assign(index_var + index_step)
             end
+        end
+      end
+
+      # Value of one predicate expression for one context node, as the
+      # predicate's boolean/numeric test consumes it.
+      #
+      # A node-set-valued predicate (a nested path such as
+      # `*[last()][not(self::w:p)]`) is EXISTENTIAL: the first matching
+      # node answers true and the walk stops there. It cannot be
+      # processed bare — a node-set AST streams its nodes through a
+      # block, so `on_predicate` would be entered without one and its
+      # `yield matched` raises LocalJumpError. Every predicate strategy
+      # goes through here so the guard cannot drift apart again (the
+      # temporary strategy lacked it and raised on
+      # `//w:tc[*[last()][not(self::w:p)]]` while the direct one worked).
+      def predicate_value(predicate, context_node)
+        return process(predicate, context_node) unless return_nodeset?(predicate)
+
+        # Use catch/throw for early return
+        catch_message(:predicate_matched) do
+          process(predicate, context_node) do
+            throw_message(:predicate_matched, self_true)
+          end
         end
       end
 
