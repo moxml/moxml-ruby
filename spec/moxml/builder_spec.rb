@@ -498,11 +498,11 @@ RSpec.describe Moxml::Builder do
       expect(doc.root.element_children.map(&:name)).to eq(["child"])
     end
 
-    it "delegates to a private helper of the caller context (#813)" do
+    it "does not delegate a private helper of the caller context (Nokogiri parity, #813)" do
       converter_class = Class.new do
         def run(context)
           Moxml::Builder.new(context).build do
-            root { child(helper_text) }
+            root { helper_text }
           end
         end
 
@@ -514,13 +514,15 @@ RSpec.describe Moxml::Builder do
       end
 
       doc = converter_class.new.run(Moxml.new(:leptris))
-      child = doc.root.element_children.first
-      expect(child.name).to eq("child")
-      expect(child.text).to eq("from-private-helper")
+      expect(doc.root.element_children.map(&:name)).to eq(["helper_text"])
     end
 
     it "delegates to the caller context for a zero-arity block on a direct builder (#813)" do
       converter_class = Class.new do
+        def helper_text
+          "from-direct-builder"
+        end
+
         def run(context)
           builder = Moxml::Builder.new(context)
           emit = lambda do |xml|
@@ -529,12 +531,6 @@ RSpec.describe Moxml::Builder do
           end
           emit.call(builder)
           builder.document
-        end
-
-        private
-
-        def helper_text
-          "from-direct-builder"
         end
       end
 
