@@ -498,6 +498,66 @@ RSpec.describe Moxml::Builder do
       expect(doc.root.element_children.map(&:name)).to eq(["child"])
     end
 
+    it "does not delegate a private helper of the caller context (Nokogiri parity, #813)" do
+      converter_class = Class.new do
+        def run(context)
+          Moxml::Builder.new(context).build do
+            root { helper_text }
+          end
+        end
+
+        private
+
+        def helper_text
+          "from-private-helper"
+        end
+      end
+
+      doc = converter_class.new.run(Moxml.new(:leptris))
+      expect(doc.root.element_children.map(&:name)).to eq(["helper_text"])
+    end
+
+    it "delegates to the caller context for a zero-arity block on a direct builder (#813)" do
+      converter_class = Class.new do
+        def helper_text
+          "from-direct-builder"
+        end
+
+        def run(context)
+          builder = Moxml::Builder.new(context)
+          emit = lambda do |xml|
+            xml.declaration
+            xml.grammar { child(helper_text) }
+          end
+          emit.call(builder)
+          builder.document
+        end
+      end
+
+      doc = converter_class.new.run(Moxml.new(:leptris))
+      child = doc.root.element_children.first
+      expect(doc.root.name).to eq("grammar")
+      expect(child.text).to eq("from-direct-builder")
+    end
+
+    it "still creates an element for a tag-shaped name the caller does not define (#813)" do
+      converter_class = Class.new do
+        def run(context)
+          builder = Moxml::Builder.new(context)
+          emit = lambda do |xml|
+            xml.declaration
+            xml.grammar { child("kept") }
+          end
+          emit.call(builder)
+          builder.document
+        end
+      end
+
+      doc = converter_class.new.run(Moxml.new(:leptris))
+      expect(doc.root.element_children.map(&:name)).to eq(["child"])
+      expect(doc.root.element_children.first.text).to eq("kept")
+    end
+
     it "accepts a symbol-to-proc block, which has no binding" do
       doc = Moxml.new(:leptris).build(&:wrapper)
 

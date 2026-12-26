@@ -507,10 +507,22 @@ module Moxml
     # Nokogiri's sticky block arity: the top-level build block's arity
     # decides instance_eval vs yield for every nested block (#729). A
     # direct builder used without #build sets it from the first block,
-    # matching Nokogiri's Builder#insert.
+    # matching Nokogiri's Builder#insert, and arms the caller context from
+    # that block the way #build does (Nokogiri's Builder#initialize), so
+    # the delegation also covers the direct-builder path (#813).
     def run_builder_block(block)
       @arity ||= block.arity
-      @arity <= 0 ? instance_eval(&block) : block.call(self)
+      if @arity <= 0
+        @caller_context ||= begin
+          block.binding.receiver
+        rescue ArgumentError
+          # A Symbol#to_proc (or other C-level Proc) has no binding.
+          nil
+        end
+        instance_eval(&block)
+      else
+        block.call(self)
+      end
     end
 
     # A helper-named call with Nokogiri's tag call shape creates the
