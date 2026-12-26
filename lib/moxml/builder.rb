@@ -370,8 +370,8 @@ module Moxml
     # Supported call shapes: (), (String), (Hash), (String, Hash).
     def method_missing(method_name, *args, &block)
       return super if Moxml::RactorLocal.regexp(RESERVED_METHOD_PATTERN).match?(method_name.to_s)
-      if @caller_context.respond_to?(method_name)
-        return @caller_context.public_send(method_name, *args, &block)
+      if @caller_context && (caller_method = caller_context_method(method_name))
+        return caller_method.call(*args, &block)
       end
 
       if @strict
@@ -504,13 +504,34 @@ module Moxml
       @current = face_path_node(@face_stack) unless @face
     end
 
+    # The caller context's method, private ones included: before #729 a tag
+    # block was yielded, so every helper of the caller was reachable however
+    # it was declared (#813).
+    def caller_context_method(method_name)
+      return nil unless @caller_context.respond_to?(method_name, true)
+
+      @caller_context.method(method_name)
+    end
+
     # Nokogiri's sticky block arity: the top-level build block's arity
     # decides instance_eval vs yield for every nested block (#729). A
     # direct builder used without #build sets it from the first block,
-    # matching Nokogiri's Builder#insert.
+    # matching Nokogiri's Builder#insert, and arms the caller context from
+    # that block the way #build does, so its delegation also covers the
+    # direct-builder path (#813).
     def run_builder_block(block)
       @arity ||= block.arity
-      @arity <= 0 ? instance_eval(&block) : block.call(self)
+      if @arity <= 0
+        @caller_context ||= begin
+          block.binding.receiver
+        rescue ArgumentError
+          # A Symbol#to_proc (or other C-level Proc) has no binding.
+          nil
+        end
+        instance_eval(&block)
+      else
+        block.call(self)
+      end
     end
 
     # A helper-named call with Nokogiri's tag call shape creates the
