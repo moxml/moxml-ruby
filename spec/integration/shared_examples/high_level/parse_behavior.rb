@@ -43,4 +43,45 @@ RSpec.shared_examples "Moxml::Parse Behavior" do
       expect(non_ws_children[2]).to be_a(Moxml::ProcessingInstruction)
     end
   end
+
+  describe "named entities in literal constructs" do
+    it "keeps a CDATA section with a named entity as one node" do
+      doc = context.parse("<a><![CDATA[A&trade; B]]></a>")
+
+      expect(doc.root.children.to_a).to contain_exactly(be_a(Moxml::Cdata))
+      expect(doc.root.children.first.content).to eq("A&trade; B")
+      expect(doc.root.text).to eq("A&trade; B")
+      expect(doc.root.to_xml).to include("<![CDATA[A&trade; B]]>")
+    end
+
+    it "keeps a named entity verbatim in a comment" do
+      doc = context.parse("<a><!--A&trade; B--></a>")
+
+      expect(doc.root.children.first.content).to eq("A&trade; B")
+      expect(doc.root.to_xml).to include("<!--A&trade; B-->")
+    end
+
+    it "keeps a named entity verbatim in a processing instruction" do
+      doc = context.parse("<a><?p A&trade; B?></a>")
+
+      expect(doc.root.children.first.content).to eq("A&trade; B")
+      expect(doc.root.to_xml).to match(/<\?p\s+A&trade; B\?>/)
+    end
+
+    it "preserves references outside a CDATA section that holds an entity" do
+      doc = context.parse("<a>x&copy;y<![CDATA[A&trade; B]]>z&nbsp;</a>")
+
+      expect(doc.root.children.grep(Moxml::Cdata).map(&:content))
+        .to eq(["A&trade; B"])
+      expect(doc.root.to_xml)
+        .to include("x&copy;y<![CDATA[A&trade; B]]>z&nbsp;")
+    end
+
+    it "keeps a CDATA section with a named entity in a fragment" do
+      nodes = context.parse_fragment("<![CDATA[A&trade; B]]>").to_a
+
+      expect(nodes).to contain_exactly(be_a(Moxml::Cdata))
+      expect(nodes.first.content).to eq("A&trade; B")
+    end
+  end
 end
