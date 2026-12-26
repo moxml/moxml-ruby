@@ -55,7 +55,7 @@ help route them.
 
 Published advisories are listed under
 <https://github.com/moxml/moxml-ruby/security/advisories> and cross-published
-as Ribose advisories at <https://open.ribose.com/security/advisories/>.
+as Ribose advisories at <https://www.ribose.com/security/advisories/>.
 
 - RA-2026-12-26 / GHSA-rxc2-66gj-vrmx — untrusted XML data forges entity
   references via marker collision; fixed in 0.6.77.
