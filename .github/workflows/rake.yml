@@ -78,13 +78,20 @@ jobs:
   # their random seeds for breadth; this one is the deterministic twin.
   battery-fixed-seed:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.4 carries the historical order baseline; 4.1 runs the same
+        # order so a Ruby-4.1-only ordering fault surfaces at the fixed
+        # seed too, not only on the random-seed legs.
+        ruby: [ "3.4", "4.1" ]
     steps:
       - uses: actions/checkout@v6
 
       - name: Set up Ruby
         uses: ruby/setup-ruby@v1
         with:
-          ruby-version: "3.4"
+          ruby-version: ${{ matrix.ruby }}
           bundler-cache: false
 
       - name: Install dependencies
