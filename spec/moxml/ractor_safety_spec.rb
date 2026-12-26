@@ -916,6 +916,26 @@ RSpec.describe "Ractor safety" do
       expect(out).to include("RACTOR_OK"), "subprocess output:\n#{out}"
     end
 
+    # Ruby 4.1 enforces shareability on every constant a worker reads:
+    # a frozen table whose entries are mutable raises IsolationError.
+    it "lets a worker read the binding fast-wrap table" do
+      out = run_ractor_script(<<~RUBY)
+        require "moxml"
+        Moxml.parse("<warm/>").xpath("//a")
+        table = Moxml::Adapter::Leptris.singleton_class.const_get(:BINDING_FAST_WRAP)
+        abort "table not shareable" unless Ractor.shareable?(table)
+
+        r = Ractor.new do
+          entries = Moxml::Adapter::Leptris.singleton_class.const_get(:BINDING_FAST_WRAP)
+          [entries.size, Moxml.parse("<r><a>x</a></r>").xpath("//a").first.text]
+        end
+        value = r.respond_to?(:value) ? r.value : r.take
+        abort "bad worker result: " + value.inspect unless value == [5, "x"]
+        puts "RACTOR_OK"
+      RUBY
+      expect(out).to include("RACTOR_OK"), "subprocess output:\n#{out}"
+    end
+
     it "publishes install-invariant leptris verdicts and node maps to workers" do
       out = run_ractor_script(<<~'RUBY')
         require "moxml"

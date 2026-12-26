@@ -1308,13 +1308,20 @@ module Moxml
               :processing_instruction,
           }.freeze
 
+          # Ruby 4.1 refuses a constant read from a worker Ractor unless
+          # the whole object graph is shareable: the entries are frozen
+          # too, not just the table (#807).
           BINDING_FAST_WRAP = {
-            ::Leptris::XML::Element => [Moxml::Wrappers::Element, :element],
-            ::Leptris::XML::Text => [Moxml::Wrappers::Text, :text],
-            ::Leptris::XML::CDATA => [Moxml::Wrappers::Cdata, :cdata],
-            ::Leptris::XML::Comment => [Moxml::Wrappers::Comment, :comment],
+            ::Leptris::XML::Element =>
+              [Moxml::Wrappers::Element, :element].freeze,
+            ::Leptris::XML::Text => [Moxml::Wrappers::Text, :text].freeze,
+            ::Leptris::XML::CDATA =>
+              [Moxml::Wrappers::Cdata, :cdata].freeze,
+            ::Leptris::XML::Comment =>
+              [Moxml::Wrappers::Comment, :comment].freeze,
             ::Leptris::XML::ProcessingInstruction =>
-              [Moxml::Wrappers::ProcessingInstruction, :processing_instruction],
+              [Moxml::Wrappers::ProcessingInstruction,
+               :processing_instruction].freeze,
           }.freeze
 
           def wrap_binding_node(node, context)
@@ -2064,51 +2071,58 @@ module Moxml
           /&(?!(?:[A-Za-z_][A-Za-z0-9_.:-]*|#[0-9]+|#[xX][0-9A-Fa-f]+);)/
         private_constant :BARE_AMPERSAND_RE
 
+        # The walk runs on a binary view: on a multibyte String every
+        # character index is O(n) in MRI (str_utf8_nth), which made the
+        # tag walk quadratic on large UTF-8 documents (#806). Byte
+        # offsets are O(1), and every delimiter the walk looks for is
+        # ASCII, so the splits land on character boundaries by
+        # construction.
         def escape_bare_ampersands(str)
           return str unless str.include?("&") && bare_ampersand?(str)
 
-          out = str[0, 0].dup
+          bytes = str.b
+          out = +"".b
           i = 0
-          len = str.length
+          len = bytes.bytesize
           while i < len
-            lt = str.index("<", i)
+            lt = bytes.index("<", i)
             segment_end = lt || len
-            out << escape_bare_ampersands_in_segment(str[i...segment_end])
+            out << escape_bare_ampersands_in_segment(bytes[i...segment_end])
             break unless lt
 
-            if str[lt, 4] == "<!--"
-              close = str.index("-->", lt + 4)
+            if bytes[lt, 4] == "<!--"
+              close = bytes.index("-->", lt + 4)
               return str unless close
 
-              out << str[lt...(close + 3)]
+              out << bytes[lt...(close + 3)]
               i = close + 3
-            elsif str[lt, 9] == "<![CDATA["
-              close = str.index("]]>", lt + 9)
+            elsif bytes[lt, 9] == "<![CDATA["
+              close = bytes.index("]]>", lt + 9)
               return str unless close
 
-              out << str[lt...(close + 3)]
+              out << bytes[lt...(close + 3)]
               i = close + 3
-            elsif str[lt, 2] == "<?"
-              close = str.index("?>", lt + 2)
+            elsif bytes[lt, 2] == "<?"
+              close = bytes.index("?>", lt + 2)
               return str unless close
 
-              out << str[lt...(close + 2)]
+              out << bytes[lt...(close + 2)]
               i = close + 2
-            elsif str[lt, 2] == "<!"
-              close = skip_declaration(str, lt + 2)
+            elsif bytes[lt, 2] == "<!"
+              close = skip_declaration(bytes, lt + 2)
               return str unless close
 
-              out << str[lt..close]
+              out << bytes[lt..close]
               i = close + 1
             else
-              close = find_tag_end(str, lt + 1)
+              close = find_tag_end(bytes, lt + 1)
               return str unless close
 
-              out << escape_bare_ampersands_in_segment(str[lt..close])
+              out << escape_bare_ampersands_in_segment(bytes[lt..close])
               i = close + 1
             end
           end
-          out
+          out.force_encoding(str.encoding)
         end
 
         def escape_bare_ampersands_in_segment(segment)
@@ -2133,6 +2147,9 @@ module Moxml
         # input answers nil so the engine's recovery lane stays in
         # charge; the 1.10.11 engine silently ignores trailing content.
         def trailing_content_after_root?(xml)
+          # Binary view: byte indexing stays O(1) on multibyte input
+          # (#806); only ASCII delimiters are inspected.
+          xml = xml.b
           index = 0
           depth = 0
           root_seen = false
