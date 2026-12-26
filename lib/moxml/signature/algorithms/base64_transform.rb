@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-require "base64"
-
 module Moxml
   module Signature
     module Algorithms
@@ -19,7 +17,7 @@ module Moxml
         def transform(input)
           text = input.is_a?(Array) ? input.map { |n| text_of(n) }.join : input.to_s
           stripped = text.gsub(Moxml::RactorLocal.regexp(/\s+/), "")
-          Base64.strict_decode64(stripped)
+          Signature.decode64(stripped)
         rescue ArgumentError => e
           raise TransformError.new(
             "base64 decode failed: #{e.message}",
