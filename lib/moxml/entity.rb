@@ -1,5 +1,8 @@
 # frozen_string_literal: true
 
+require "digest"
+require "securerandom"
+
 module Moxml
   # Entity-reference round-trip pipeline.
   #
@@ -39,8 +42,20 @@ module Moxml
     MARKER = "\u{FFFC}\u{FEFF}"
     NAME_PATTERN = "[a-zA-Z_][\\w.:-]*"
     NAME_RE = /&(#{NAME_PATTERN});/
-    MARKER_RE = /\u{FFFC}\u{FEFF}(#{NAME_PATTERN});/
-    SERIALIZED_MARKER_RE = /&#xFFFC;&#xFEFF;(#{NAME_PATTERN});/
+    # The marker on its own is not a signal: untrusted text can carry
+    # the same two characters, raw or as character references, and a
+    # pattern-only restore would turn that data into a reference it
+    # never contained (GHSA-rxc2-66gj-vrmx). Every minted marker
+    # therefore carries a keyed tag over the entity name, computed
+    # with a per-process secret; a marker that fails verification is
+    # data and stays literal text.
+    TAG_KEY = SecureRandom.random_bytes(32).freeze
+    TAG_LENGTH = 12
+    private_constant :TAG_KEY
+    TAG_PATTERN = "[0-9a-f]{#{TAG_LENGTH}}".freeze
+    MARKER_RE = /\u{FFFC}\u{FEFF}(#{TAG_PATTERN})(#{NAME_PATTERN});/
+    SERIALIZED_MARKER_RE =
+      /&#xFFFC;&#xFEFF;(#{TAG_PATTERN})(#{NAME_PATTERN});/
     STANDARD_ENTITIES = %w[amp lt gt quot apos].freeze
 
     # One regex pass, no allocations: true when a NON-standard named
@@ -100,6 +115,17 @@ module Moxml
 
     module_function
 
+    # The keyed tag over an entity name (see MARKER_RE).
+    def tag(name)
+      Digest::SHA256.hexdigest("#{TAG_KEY}#{name}")[0, TAG_LENGTH]
+    end
+
+    # The in-band form of a named entity reference between parse and
+    # serialize: the marker, its verification tag, the name.
+    def reference_marker(name)
+      "#{MARKER}#{tag(name)}#{name};"
+    end
+
     # Replace non-standard entity references with markers before
     # parsing. Always returns a UTF-8 encoded string, and reports
     # whether the result can contain markers: the flag rides the
@@ -148,7 +174,7 @@ module Moxml
           match
         else
           marked = true
-          "#{MARKER}#{name};"
+          reference_marker(name)
         end
       end
       [processed, marked]
@@ -212,7 +238,9 @@ module Moxml
       end
     end
 
-    # Restore entity markers back to named entity references.
+    # Restore entity markers back to named entity references. A marker
+    # whose tag does not verify for its name was never minted here — it
+    # is data carrying the marker bytes, and stays literal text.
     def restore_entities(text)
       return text unless text.is_a?(String)
 
@@ -223,8 +251,19 @@ module Moxml
       return str unless str.include?(MARKER) ||
         str.include?("&#xFFFC;")
 
-      result = str.gsub(Moxml::RactorLocal.regexp(MARKER_RE), '&\1;')
-      result.gsub(Moxml::RactorLocal.regexp(SERIALIZED_MARKER_RE), '&\1;')
+      result = str.gsub(Moxml::RactorLocal.regexp(MARKER_RE)) do
+        verified_reference(::Regexp.last_match)
+      end
+      result.gsub(Moxml::RactorLocal.regexp(SERIALIZED_MARKER_RE)) do
+        verified_reference(::Regexp.last_match)
+      end
     end
+
+    def verified_reference(match)
+      tag = match[1]
+      name = match[2]
+      tag == tag(name) ? "&#{name};" : match[0]
+    end
+    private_class_method :verified_reference
   end
 end

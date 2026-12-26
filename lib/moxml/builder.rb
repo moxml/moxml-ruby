@@ -308,7 +308,7 @@ module Moxml
       # marker text exactly where the DSL puts it, and the flush
       # arms the document's entity-marker restoration.
       if @face && @face_stack.any?
-        @face_markup << "#{Entity::MARKER}#{name};"
+        @face_markup << Entity.reference_marker(name)
         @face_entity_markers = true
         return
       end
