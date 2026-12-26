@@ -91,7 +91,10 @@ RSpec.describe Moxml::Context do
   # spec failure and not a memory report from the field.
   describe "wrapper registry flavor" do
     it "takes the weak registry on the Ruby 4.0 line" do
-      skip "not the Ruby 4.0 line" unless RUBY_VERSION.start_with?("4.0.")
+      # A version gate, not a divergence: which registry flavor a
+      # runtime gets is decided by WEAK_WRAPPERS, so only the 4.0 line
+      # can answer this one.
+      skip "requires the Ruby 4.0 line" unless RUBY_VERSION.start_with?("4.0.")
 
       expect(Moxml::Context::WEAK_WRAPPERS).to be(true)
     end
@@ -197,7 +200,11 @@ RSpec.describe Moxml::Context do
     # context pins until it releases), which is why the lane is the
     # assertion, not the count.
     it "sheds a dropped batch on a reused context without #release" do
-      skip "strong-registry engines pin until #release (#648)" unless Moxml::Context::WEAK_WRAPPERS
+      # The lane is the assertion: which flavor a runtime gets is a
+      # version allowlist (a deployment fact, not a divergence), and
+      # the strong lane's pinning is the documented #648 trade — the
+      # sibling example above pins that lane's half.
+      skip "requires a weak-registry engine (#648)" unless Moxml::Context::WEAK_WRAPPERS
 
       register_batch(context, 300)
       collect_until_gone

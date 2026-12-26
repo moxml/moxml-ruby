@@ -71,7 +71,7 @@ RSpec.describe "leptris parsed-document retention (#1352)" do
   # the lane is the assertion and the count only runs where the
   # contract says the documents go.
   it "retains nothing from a reused, unreleased context's dropped documents" do
-    skip "strong-registry engines pin until #release (#648)" unless Moxml::Context::WEAK_WRAPPERS
+    skip "requires a weak-registry engine (#648)" unless Moxml::Context::WEAK_WRAPPERS
 
     parse_batch(ctx, 1)
     baseline = live(Leptris::XML::Document)
