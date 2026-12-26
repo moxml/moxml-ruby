@@ -123,7 +123,7 @@ fast_context.config.adapter = :libxml
 full_context = Moxml.new
 full_context.config.adapter = :nokogiri
 
-# Pure Ruby requirement
+# Pure Ruby (standard library) requirement
 pure_context = Moxml.new
 pure_context.config.adapter = :rexml
 ----

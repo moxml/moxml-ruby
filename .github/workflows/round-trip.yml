@@ -16,8 +16,8 @@ permissions:
   contents: read
 
 jobs:
-  # Fast: Ruby versions with the full-support Nokogiri adapter.
-  # Nokogiri provides complete XML conformance for production use.
+  # Fast: Ruby versions with the full-support adapter (Nokogiri).
+  # It provides complete XML conformance for production use.
   ruby-versions:
     runs-on: ubuntu-latest
     strategy:

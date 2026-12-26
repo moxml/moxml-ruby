@@ -188,15 +188,12 @@ adapter-specific notes below; they are not failures.
 
 1. **Benchmarks** — optional performance measurements, skipped with `SKIP_BENCHMARKS=1`
 
-2. **SAX adapter limitations**:
-   * REXML: error handling differences
-
-3. **Edge case validations**:
+2. **Edge case validations**:
    * Empty namespace handling (LibXML)
    * Whitespace edge cases (all adapters)
    * Platform-specific behaviors
 
-4. **Other**:
+3. **Other**:
    * Declaration removal (Nokogiri, REXML have default declarations)
    * Encoding normalization (REXML upcases encoding names)
 

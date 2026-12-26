@@ -7,8 +7,7 @@ RSpec.shared_examples "Memory Usage Examples" do
   let(:context) { Moxml.new }
 
   describe "Memory efficient processing" do
-    it "processes large documents efficiently",
-       skip: "flaky: process RSS comparison across GC is non-deterministic" do
+    it "processes large documents efficiently", skip: "memory_after <= memory_before is environment-sensitive" do
       # Create large document
       doc = context.create_document
       root = doc.create_element("root")

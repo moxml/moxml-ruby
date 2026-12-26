@@ -374,8 +374,8 @@ RSpec.describe "Nokogiri-compatible node sugar" do
       end
     end
 
-    # Recovery is engine-defined: libxml2 (nokogiri) recovers
-    # the unterminated start tag into a <root> element; rexml, libxml
+    # Recovery is engine-defined: libxml2 (nokogiri) recovers the
+    # unterminated start tag into a <root> element; rexml, libxml
     # and leptris recover nothing. The insertion answers what the
     # engine recovered — never a fixed count.
     it "inserts what the engine recovers from truncated markup" do

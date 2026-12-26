@@ -5,7 +5,7 @@ require "spec_helper"
 # Pins cross-adapter parity for entity-decoding in attribute values and
 # text content, across SAX, DOM, and build-then-serialize-then-reparse.
 # Previously the adapters diverged: nokogiri/libxml SAX failed to
-# resolve "&amp;#NN;", and rexml SAX delivered raw escaped strings.
+# resolve "&amp;#NN;"; rexml SAX delivered raw escaped strings.
 
 # Namespace-isolated container for the test data and the SAX capture
 # handler. Wrapping these in a module rather than declaring them as
@@ -261,7 +261,7 @@ RSpec.describe "SAX/DOM entity parity" do
         expect(serialized).not_to include("&amp;amp;")
       end
 
-      # Regressions around &amp; appearing inside contexts that the
+      # Regressions around &amp; appearing inside contexts that a
       # source-level preprocessor must not touch (CDATA, comments,
       # DOCTYPE) — verified across adapters to ensure parity holds.
       it "preserves literal &amp; inside CDATA" do
@@ -282,21 +282,21 @@ RSpec.describe "SAX/DOM entity parity" do
 
       it "preserves literal U+FDD0 U+FDD0 user data in attribute" do
         # Single noncharacters near the marker codepoints — must not
-        # collide with the internal Moxml::Entity::MARKER sentinel.
+        # collide with an internal marker sentinel.
         xml = "<doc x=\"\u{FDD0}\u{FDD0} test\"/>"
         expect(ctx.parse(xml).root["x"]).to eq("\u{FDD0}\u{FDD0} test")
       end
 
-      it "preserves the exact entity-marker sequence in attribute (no amp)" do
-        # User data matching the default marker codepoints with NO
-        # &amp; in the input — restore must not run, so the sequence
+      it "preserves the exact marker-codepoint sequence in attribute (no amp)" do
+        # User data matching a marker codepoint sequence with NO &amp;
+        # in the input — restore must not run, so the sequence
         # survives intact.
         xml = "<doc x=\"\u{FDD0}\u{FDD1}\u{FDD2} plain\"/>"
         expect(ctx.parse(xml).root["x"]).to eq("\u{FDD0}\u{FDD1}\u{FDD2} plain")
       end
 
-      it "preserves the exact entity-marker sequence in attribute (with amp)" do
-        # User data matching the default marker codepoints alongside
+      it "preserves the exact marker-codepoint sequence in attribute (with amp)" do
+        # User data matching a marker codepoint sequence alongside
         # an &amp; that the preprocessor would otherwise substitute.
         # The adapter must pick a marker not present in user data so
         # restore doesn't corrupt the original sequence.
@@ -304,7 +304,7 @@ RSpec.describe "SAX/DOM entity parity" do
         expect(ctx.parse(xml).root["x"]).to eq("\u{FDD0}\u{FDD1}\u{FDD2} & foo")
       end
 
-      it "preserves the exact entity-marker sequence in text" do
+      it "preserves the exact marker-codepoint sequence in text" do
         xml = "<doc>\u{FDD0}\u{FDD1}\u{FDD2} &amp; foo</doc>"
         expect(ctx.parse(xml).root.text).to eq("\u{FDD0}\u{FDD1}\u{FDD2} & foo")
       end
@@ -320,11 +320,9 @@ RSpec.describe "SAX/DOM entity parity" do
       it "handles bare DOCTYPE with '>' in quoted system ID" do
         # Bare DOCTYPE (no internal subset) — the terminator is ">".
         # A literal ">" inside the quoted SYSTEM id must not be treated
-        # as the end of the declaration. This also exercises
-        # find_block_terminator's quote-aware ">" scan; if the
-        # bare-DOCTYPE end was misidentified, the preprocessor would
-        # rewrite "&amp;" inside the remaining quoted ID region to
-        # Moxml::Entity::MARKER and leak it into the serialized doctype.
+        # as the end of the declaration; a source-level preprocessor
+        # must not rewrite "&amp;" inside the remaining quoted ID region
+        # and leak a marker into the serialized doctype.
         xml = %(<!DOCTYPE root SYSTEM "a>b&amp;c"><root x="&amp;#38;"/>)
         expect(ctx.parse(xml).root["x"]).to eq("&#38;")
       end
@@ -332,9 +330,9 @@ RSpec.describe "SAX/DOM entity parity" do
       it "handles DOCTYPE with ']>' inside a quoted entity value" do
         # Quote-aware DOCTYPE terminator must skip past a literal "]>"
         # appearing inside a quoted ExternalID / ENTITY value so the
-        # internal subset terminator is matched correctly. This also
-        # exercises the source-level DOCTYPE skipper; native-DOCTYPE
-        # parsers must reach the same result.
+        # internal subset terminator is matched correctly; a
+        # source-level DOCTYPE skipper and native-DOCTYPE parsers must
+        # reach the same result.
         xml = '<!DOCTYPE root [ <!ENTITY foo "]>"> ]><root x="&amp;#38;"/>'
         expect(ctx.parse(xml).root["x"]).to eq("&#38;")
       end

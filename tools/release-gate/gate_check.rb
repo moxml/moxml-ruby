@@ -113,7 +113,6 @@ check.("XSLT on rexml is a named NotImplementedError", err.is_a?(Moxml::NotImple
 # default-declaration reach (#655).
 ADAPTERS = %i[leptris nokogiri rexml libxml].freeze
 NO_REMOVAL_FACE = %i[nokogiri libxml].freeze
-EMPTY_DEFAULT_UNDECLARES = [].freeze
 available = lambda do |name|
   Moxml.new(name)
   true
@@ -176,13 +175,6 @@ end
   check.("#{name}: the serialized root carries the declaration",
          root.to_xml[/^<r[^>]*>/] == '<r xmlns="http://ud.org/">', root.to_xml)
 end
-(LOADABLE & EMPTY_DEFAULT_UNDECLARES).each do |name|
-  c = Moxml.new(name)
-  d = c.parse('<r xmlns="http://d.org/"><u xmlns=""><d/></u></r>').root
-    .at_xpath("*[local-name()='u']/*[local-name()='d']")
-  check.("#{name}: an empty default declaration leaves no namespace", d.namespace.nil?, d.namespace&.uri)
-end
-
 # 0.6.46 — #669 end to end: a finding-bearing validation reaches the XSD
 # layer's REXML composition walk and reports its findings (no LoadError).
 require "tmpdir"

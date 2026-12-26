@@ -35,7 +35,8 @@ module Moxml
 
     # Adapters in their deprecation cycle (#491): warned once per
     # process at configuration, removed after the cycle. The value is
-    # the migration guidance shown in the warning.
+    # the migration guidance shown in the warning. The :oga adapter
+    # (#552) completed its cycle and was removed.
     DEPRECATED_ADAPTERS = {
       libxml: "use :nokogiri — the same libxml2 engine, governed by the consistency suite",
     }.freeze

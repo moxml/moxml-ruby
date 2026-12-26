@@ -60,10 +60,10 @@ module InputTaxonomy
   }.freeze
 
   # Engines whose strict lane cannot see a class of malformedness are
-  # registered. leptris raises through the facade guard (D-18,
+  # registered here. leptris raises through the facade guard (D-18,
   # leptris-ruby#514) and is therefore verified, not exempt; entity
   # and prefix classes are engine-variant by design (entity modes,
-  # namespace validation).
+  # namespace validation). No engine is exempt today.
   STRICT_EXEMPT = {}.freeze
 
   def self.inputs
@@ -157,7 +157,7 @@ module InputTaxonomy
                 "<r>a<!-- mid -->b</r>", true, nil),
       Input.new("pi/comment/cdata: pi inside content", "pi/comment/cdata edges",
                 "<r>a<?pi data?>b</r>", true,
-                "PI content must not contribute to text"),
+                "PI content must not contribute to text (uniform)"),
       Input.new("pi/comment/cdata: pi multi-space separator", "pi/comment/cdata edges",
                 "<r><?pi   data?></r>", true,
                 "separator whitespace is not PI content (uniform)"),

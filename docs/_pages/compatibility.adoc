@@ -276,8 +276,7 @@ complexity.
 ----
 Need pure Ruby?
 ├─ Yes
-│  ├─ No external gems? → REXML
-│  └─ Basic XPath OK? → REXML
+│  └─ No external gems (REXML) → REXML
 └─ No (C extensions OK)
    ├─ Complex XPath? → Nokogiri or LibXML
    ├─ Industry standard? → Nokogiri

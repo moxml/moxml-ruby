@@ -5,8 +5,8 @@
 `Moxml::Signature` is a sub-module of moxml that implements W3C XML
 Signature (xmldsig-core-1.1). It is **XML implementation agnostic** —
 every XML operation flows through `Moxml::Document` / `Moxml::Element`,
-so the same signature code works whether you parse with Nokogiri, REXML,
-or LibXML.
+so the same signature code works whether you parse with Nokogiri,
+REXML, or LibXML.
 
 C14N itself is a top-level `Moxml::C14n` feature, sibling to
 `Moxml::XPath`, `Moxml::Builder`, and `Moxml::SAX`. Signature uses it;
@@ -59,7 +59,7 @@ lib/moxml/c14n/                           # canon-ported engine + moxml-native E
                                 ↕
 ┌──────────────────────────────────────────────────────────────────┐
 │ Moxml::Document / Element / Text / Namespace / Attribute          │
-│   (adapter-agnostic — Nokogiri, REXML, LibXML)                   │
+│   (adapter-agnostic — Nokogiri, REXML, LibXML)                    │
 └──────────────────────────────────────────────────────────────────┘
                                 ↕
                           OpenSSL (crypto)

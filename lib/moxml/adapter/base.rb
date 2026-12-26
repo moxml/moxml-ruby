@@ -642,7 +642,8 @@ namespace_validation_mode: :strict)
         # no-namespace attribute (qualified-name semantics) — the
         # gate for Element#[]'s fast path (bare_attr_value).
         # Differs per engine: rexml's bare read returns a namespaced
-        # sibling's value.
+        # sibling's value; raw values need resolver-only marker
+        # restoration.
         def bare_get_qname_safe?
           false
         end
@@ -650,8 +651,8 @@ namespace_validation_mode: :strict)
         # Whether set_attribute with a BARE name behaves as a
         # qualified-name write: replaces only the no-namespace
         # attribute and never touches a namespaced p:<local> sibling.
-        # Verified per engine; a diverging engine stays false here and
-        # assign keeps the full resolve.
+        # Verified per engine; engines whose repeated bare writes
+        # diverge stay false and assign keeps the full resolve.
         def bare_set_qname_safe?
           false
         end

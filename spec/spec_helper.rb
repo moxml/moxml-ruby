@@ -14,7 +14,6 @@ if ENV.fetch("COVERAGE", nil) == "true"
 
     # Adapter-specific groups
     add_group "Nokogiri Adapter", "lib/moxml/adapter/nokogiri.rb"
-
     add_group "REXML Adapter", "lib/moxml/adapter/rexml.rb"
     add_group "LibXML Adapter", "lib/moxml/adapter/libxml.rb"
 

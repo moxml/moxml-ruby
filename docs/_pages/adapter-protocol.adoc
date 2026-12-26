@@ -65,8 +65,8 @@ Namespaces::
 URI already declared is a no-op, a different URI is a named error),
 `set_namespace`, `remove_namespace_definition` (the declaration's
 removal; the base takes the raw attribute spelling for engines that
-keep declarations among attributes — rexml — leptris has a face of
-its own, and nokogiri and libxml have none and raise
+keep declarations among attributes — rexml — leptris has a face
+of its own, and nokogiri and libxml have none and raise
 `Moxml::NotImplementedError`), `namespace_resolves_runtime_declarations?`
 (whether the engine's element→namespace link follows a default
 declaration added at runtime) with `rebind_default_subtree` (the
