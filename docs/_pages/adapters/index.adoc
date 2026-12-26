@@ -15,7 +15,7 @@ how to choose the right adapter for your needs.
 
 Moxml uses an adapter pattern to provide a unified interface over different
 XML processing libraries. Each adapter wraps a specific XML library (Leptris,
-Nokogiri, LibXML, Oga, or REXML) and provides consistent behavior through
+Nokogiri, LibXML, or REXML) and provides consistent behavior through
 Moxml's API. See link:../adapter-protocol[the adapter protocol] for the seam
 itself.
 
@@ -33,10 +33,6 @@ is not installed. Excellent performance with full XPath 1.0 support.
 link:libxml[LibXML adapter]::
 Alternative to Nokogiri using native libxml2 bindings. Excellent performance
 with full feature support.
-
-link:oga[Oga adapter]::
-Pure Ruby XML parser with no C extensions. Ideal for JRuby, TruffleRuby, or
-environments where C extensions are not allowed.
 
 link:rexml[REXML adapter]::
 Ruby standard library XML parser. Always available, requiring no additional
@@ -60,7 +56,7 @@ feature comparison across all adapters.
 | link:leptris[Leptris] or link:libxml[LibXML]
 
 | Pure Ruby environment
-| link:oga[Oga]
+| link:rexml[REXML]
 
 | No external dependencies
 | link:rexml[REXML]
@@ -80,7 +76,7 @@ Moxml::Config.default_adapter = :libxml
 
 # Per instance
 context = Moxml.new
-context.config.adapter = :oga
+context.config.adapter = :rexml
 
 # With configuration
 moxml = Moxml.new do |config|

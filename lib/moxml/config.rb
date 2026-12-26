@@ -5,7 +5,7 @@ module Moxml
     LINE_ENDING_LF = "\n"
     LINE_ENDING_CRLF = "\r\n"
     VALID_LINE_ENDINGS = [LINE_ENDING_LF, LINE_ENDING_CRLF].freeze
-    VALID_ADAPTERS = %i[nokogiri oga rexml libxml leptris].freeze
+    VALID_ADAPTERS = %i[nokogiri rexml libxml leptris].freeze
     # Preferred CRuby default (issue #96): fastest on every measured
     # operation and the cleanest deployment story. Only takes effect
     # when the installed leptris supports programmatic document
@@ -200,7 +200,6 @@ module Moxml
 
       def detect_loaded_adapter
         return :nokogiri if Object.const_defined?(:Nokogiri)
-        return :oga if Object.const_defined?(:Oga)
 
         nil
       end

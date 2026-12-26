@@ -180,11 +180,6 @@ RSpec.describe "metamorphic properties (generated, seeded)" do
       next if input.well_formed
 
       Moxml::Adapter::AVAILABLE_ADAPTERS.each do |name|
-        # oga's strict lane is lexer-strict, not
-        # well-formedness-strict (D-17) — structural malformations
-        # parse there; every other adapter must raise the named error.
-        next if name == :oga # D-17
-
         expect { Moxml.new(name).parse(input.xml, strict: true) }
           .to raise_error(Moxml::ParseError),
               "#{input.id}: #{name} accepted malformed input or raised " \

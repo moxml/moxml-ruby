@@ -21,12 +21,6 @@ RSpec.describe Moxml::Adapter do
       end.not_to output.to_stderr
     end
 
-    it "warns for :oga at configuration, before the adapter load (#552)" do
-      expect do
-        Moxml.new(:oga)
-      end.to output(%r{:oga adapter is deprecated}).to_stderr
-    end
-
     it "guides every deprecated adapter toward the governed matrix" do
       described_class::DEPRECATED_ADAPTERS.each_value do |guidance|
         expect(guidance).to match(/:nokogiri|:leptris/)

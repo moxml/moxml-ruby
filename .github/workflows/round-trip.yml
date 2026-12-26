@@ -16,8 +16,8 @@ permissions:
   contents: read
 
 jobs:
-  # Fast: Ruby versions with full-support adapters (Nokogiri + Oga).
-  # These adapters provide complete XML conformance for production use.
+  # Fast: Ruby versions with the full-support adapter (Nokogiri).
+  # It provides complete XML conformance for production use.
   ruby-versions:
     runs-on: ubuntu-latest
     strategy:
@@ -41,7 +41,7 @@ jobs:
         run: bundle exec rspec spec/consistency/ --tag round_trip --tag fixture_category:${{ matrix.category }}
         env:
           MOXML_ROUNDTRIP_TIMEOUT: 120
-          MOXML_ROUNDTRIP_ADAPTERS: nokogiri,oga
+          MOXML_ROUNDTRIP_ADAPTERS: nokogiri
 
   # Experimental: REXML adapter with Nokogiri (REXML is pure Ruby, exponentially slow).
   # Skips fixtures over 50KB due to O(n²) complexity.

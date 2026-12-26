@@ -337,10 +337,6 @@ RSpec.shared_examples "xml adapter" do
     end
 
     it "respects indentation settings" do
-      if described_class.name.include?("Oga") &&
-          !described_class.indents_output?
-        pending("D-09: Oga does not support indentation settings")
-      end
       if described_class.name.include?("Libxml")
         skip("D-09: LibXML serialization does not support indentation (documented limitation)")
       end

@@ -178,8 +178,8 @@ Based on benchmarks:
 
 **Avoid REXML when:**
 
-* Namespace-aware XPath is required (use link:oga[Oga],
-link:nokogiri[Nokogiri], or link:libxml[LibXML])
+* Namespace-aware XPath is required (use link:nokogiri[Nokogiri] or
+link:libxml[LibXML])
 * High performance is needed (use link:leptris[Leptris] or link:nokogiri[Nokogiri])
 * Complex XPath expressions are needed (use link:nokogiri[Nokogiri])
 
@@ -249,37 +249,6 @@ titles.each do |title|
 end
 ----
 
-=== Comparison with other pure Ruby option
-
-[cols="2,2,2"]
-|===
-| Aspect | REXML | Oga
-
-| XPath support
-| Limited
-| Full XPath 1.0
-
-| Performance
-| Medium
-| Fast
-
-| Memory usage
-| Medium
-| Medium
-
-| Namespace XPath
-| Not supported
-| Full support
-
-| Standard library
-| Yes
-| No (external gem)
-
-| Dependencies
-| None
-| None (pure Ruby)
-|===
-
 === References
 
 * link:https://github.com/ruby/rexml[REXML on GitHub]
@@ -288,5 +257,4 @@ end
 === See also
 
 * link:../compatibility[Compatibility matrix] - Feature comparison
-* link:oga[Oga adapter] - Alternative pure Ruby with full XPath
 * link:../../guides/xpath-queries[XPath queries guide]

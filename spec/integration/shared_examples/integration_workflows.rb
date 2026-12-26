@@ -61,8 +61,6 @@ RSpec.shared_examples "Moxml Integration" do
       # XPath with a default namespace is a problem
       # Nokogiri:
       # https://timnew.me/blog/2012/10/25/pitfall-in-nokogiri-xpath-and-namespace/
-      # Oga:
-      # https://www.rubydoc.info/gems/oga/0.3.3#namespace-support
       expect(doc.xpath('//xmlns:item[@id="123"]')).not_to be_empty
       expect(doc.at_xpath("//xmlns:text").text).to include("Some text")
     end

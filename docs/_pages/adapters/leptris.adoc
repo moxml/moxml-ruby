@@ -84,7 +84,7 @@ source HTML doctype round-trips, and `template`/`colgroup` place
 correctly. Foreign-content camelCase names are currently
 lowercased (engine conformance note leptris/leptris#1013).
 
-Adapters without an engine HTML mode (Oga, REXML, LibXML) raise
+Adapters without an engine HTML mode (REXML, LibXML) raise
 `Moxml::AdapterError`; Nokogiri parses through libxml2's HTML mode.
 
 == Streaming iteration — `iterparse`

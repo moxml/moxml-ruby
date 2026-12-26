@@ -45,7 +45,7 @@ RSpec.describe "XPath Performance Benchmark", :performance do
     end
 
     let(:adapters) do
-      %i[nokogiri libxml oga rexml]
+      %i[nokogiri libxml rexml]
     end
 
     let(:xpath_patterns) do
@@ -186,7 +186,7 @@ RSpec.describe "XPath Performance Benchmark", :performance do
       end
 
       it "benchmarks namespace-aware XPath" do
-        namespace_capable_adapters = %i[nokogiri libxml oga]
+        namespace_capable_adapters = %i[nokogiri libxml]
 
         namespace_patterns.each_value do |(xpath, namespaces)|
           Benchmark.ips do |x|

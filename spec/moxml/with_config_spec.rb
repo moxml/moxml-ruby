@@ -13,8 +13,8 @@ RSpec.describe "Moxml.with_config" do
     stored_before = Moxml::Config.stored_default_adapter
     effective_before = Moxml::Config.default_adapter
     Moxml.with_config do
-      Moxml.configure { |config| config.default_adapter = :oga }
-      expect(Moxml::Config.default_adapter).to eq(:oga)
+      Moxml.configure { |config| config.default_adapter = :rexml }
+      expect(Moxml::Config.default_adapter).to eq(:rexml)
     end
 
     expect(Moxml::Config.default_adapter).to eq(effective_before)
@@ -25,7 +25,7 @@ RSpec.describe "Moxml.with_config" do
     stored_before = Moxml::Config.stored_default_adapter
     Moxml::Config.default_adapter = :nokogiri
     Moxml.with_config do
-      Moxml.configure { |config| config.default_adapter = :oga }
+      Moxml.configure { |config| config.default_adapter = :rexml }
     end
 
     expect(Moxml::Config.default_adapter).to eq(:nokogiri)

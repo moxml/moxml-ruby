@@ -12,67 +12,57 @@ require "set"
 module AllocationHelper
   # Adapters to guard in CI (ordered by importance).
   # Skip REXML/LibXML — not used in production.
-  GUARDED_ADAPTERS = %i[nokogiri oga].freeze
+  GUARDED_ADAPTERS = %i[nokogiri].freeze
 
   # Per-adapter allocation thresholds.
   # Format: { operation => { adapter => max_allocations } }
   #
   # Thresholds calibrated at ~2x measured baseline (2026-04-18).
-  # OGA is pure Ruby so naturally allocates more.
   THRESHOLDS = {
     # Parse a 100-element document (no subsequent access).
-    # Measured: nokogiri=299, oga=8732
+    # Measured: nokogiri=299
     parse_100: {
       nokogiri: 600,
-      oga: 18_000,
     },
     # Parse a 50-element document.
-    # Measured: nokogiri=148, oga=4365
+    # Measured: nokogiri=148
     parse_50: {
       nokogiri: 300,
-      oga: 9000,
     },
     # Access root.name after parse (lazy wrapping overhead).
-    # Measured: nokogiri=317, oga=8673
+    # Measured: nokogiri=317
     parse_and_root: {
       nokogiri: 700,
-      oga: 18_000,
     },
     # First access to children (NodeSet construction).
     first_children_access: {
       nokogiri: 200,
-      oga: 300,
     },
     # Second access to children (should be ~0 — cached).
     # Measured: all adapters = 1-3
     cached_children_access: {
       nokogiri: 5,
-      oga: 5,
     },
     # Second access to attributes (should be ~0 — cached).
     # Measured: all adapters = 1
     cached_attributes_access: {
       nokogiri: 5,
-      oga: 5,
     },
     # Second iteration of NodeSet (wrap cache hit).
     # Measured: all adapters = 2
     cached_iteration: {
       nokogiri: 10,
-      oga: 10,
     },
     # Parse + serialize round-trip (50 elements).
-    # Measured: nokogiri=222, oga=9523
+    # Measured: nokogiri=222
     round_trip: {
       nokogiri: 500,
-      oga: 20_000,
     },
     # Ratio of allocations for 200-element vs 100-element parse.
     # Must be <= max (linear growth). Quadratic would be > 4x.
-    # Measured: nokogiri=2.01, oga=1.99
+    # Measured: nokogiri=2.01
     scalability_ratio: {
       nokogiri: 2.5,
-      oga: 2.5,
     },
   }.freeze
 
