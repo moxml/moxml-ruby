@@ -169,11 +169,6 @@ RSpec.describe Moxml::Context do
     end
 
     it "collects a document-scoped context's wrappers with the context" do
-      # linux x86_64 Ruby 4.1 keeps the scoped context marked past the
-      # 50-collection budget while arm64-darwin 4.1 collects it (#801).
-      skip "Ruby 4.1 linux-x86_64 retention is tracked in #801" if
-        Gem::Version.new(RUBY_VERSION) >= Gem::Version.new("4.1")
-
       register_scoped_pair { context.for_document }
       collect_until_gone
 
@@ -192,12 +187,16 @@ RSpec.describe Moxml::Context do
       nil
     end
 
-    # The scope itself is minted in the fresh frame too: a stale slot in
-    # the example frame would pin the scoped context (and its strong
-    # registry) through the conservative stack scan — Ruby 4.1's CI
-    # leg kept it alive past the 50-collection budget.
+    # The scope is minted — and the pair registered — on a Fiber that
+    # terminates before the example collects (#801). In the example's own
+    # frame the scoped context stayed marked on Ruby 4.1 linux x86_64 past
+    # the 50-collection budget: no heap object referenced it, only the main
+    # Fiber's stack and the machine context (a dead VM-stack slot of the
+    # registration frame, which the collector still scans). A terminated
+    # Fiber's stack is freed, so the assertion measures the object graph,
+    # not the harness's own stack.
     def register_scoped_pair
-      register_pair(yield)
+      Fiber.new { register_pair(yield) }.resume
       nil
     end
   end
