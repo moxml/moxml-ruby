@@ -304,7 +304,7 @@ module Moxml
     # declaration raises Moxml::NamespaceError. XML has no second
     # declaration of one prefix on an element, and no engine offers a
     # safe in-place rebind — the lanes used to answer four ways
-    # (a duplicate xmlns attribute on leptris/oga/rexml, an ignored
+    # (a duplicate xmlns attribute on leptris/rexml, an ignored
     # write on nokogiri; #653). Remove the
     # declaration first (#remove_namespace), or declare on the element
     # that should carry the new binding.

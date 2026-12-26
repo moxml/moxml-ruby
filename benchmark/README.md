@@ -53,7 +53,7 @@ bundle exec rake benchmark:scoreboard
 SCORE_ROWS="parse,serialize" bundle exec ruby benchmark/scoreboard.rb
 
 # Another engine lane
-SCORE_ADAPTER=oga bundle exec ruby benchmark/scoreboard.rb
+SCORE_ADAPTER=rexml bundle exec ruby benchmark/scoreboard.rb
 
 # Machine-readable results (protocol metadata + rows)
 SCORE_JSON=benchmark/scoreboard.json bundle exec ruby benchmark/scoreboard.rb

@@ -504,7 +504,7 @@ namespace_validation_mode: :strict)
         # The default is the raw removal of the declaration's spelling:
         # engines that keep declarations among the attributes (rexml)
         # remove them that way. An engine with a declaration face
-        # or registry of its own overrides (leptris, oga); one with no
+        # or registry of its own overrides (leptris); one with no
         # removal at all raises Moxml::NotImplementedError (nokogiri,
         # libxml) — never a silent no-op (#653).
         def remove_namespace_definition(element, prefix)
@@ -642,8 +642,7 @@ namespace_validation_mode: :strict)
         # no-namespace attribute (qualified-name semantics) — the
         # gate for Element#[]'s fast path (bare_attr_value).
         # Differs per engine: rexml's bare read returns a namespaced
-        # sibling's value; oga's raw values need resolver-only
-        # marker restoration.
+        # sibling's value.
         def bare_get_qname_safe?
           false
         end
@@ -651,8 +650,8 @@ namespace_validation_mode: :strict)
         # Whether set_attribute with a BARE name behaves as a
         # qualified-name write: replaces only the no-namespace
         # attribute and never touches a namespaced p:<local> sibling.
-        # Verified per engine; oga's repeated bare writes diverge, so
-        # it stays false there and assign keeps the full resolve.
+        # Verified per engine; a diverging engine stays false here and
+        # assign keeps the full resolve.
         def bare_set_qname_safe?
           false
         end
@@ -722,7 +721,7 @@ namespace_validation_mode: :strict)
         # |name, attrs_pairs (flat [k, v, ...]), first-text, depth|
         # per element in document order (pre-order); first-text is
         # the element's first text child or nil. Adapters implement
-        # this natively off their engine nodes (nokogiri, oga,
+        # this natively off their engine nodes (nokogiri,
         # rexml, libxml, leptris do) — Moxml::Plan executes entirely
         # on these rows with no wrapper materialization. This default
         # returns nil, which makes Moxml::Plan fall back to the
@@ -834,7 +833,7 @@ namespace_validation_mode: :strict)
         # Whether `Node.wrap` may safely memoize the wrapper for this
         # native across calls. Adapters whose parser hands back the
         # same Ruby object for the same logical node (nokogiri,
-        # oga, rexml, leptris) opt in (default true). Adapters that
+        # rexml, leptris) opt in (default true). Adapters that
         # mint a new Ruby object per access (libxml) opt out so the
         # identity map does not accumulate dead entries.
         def wrappers_recyclable?

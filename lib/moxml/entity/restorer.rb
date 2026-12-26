@@ -6,7 +6,7 @@ module Moxml
     # Moxml::Entity::Reference nodes after a native tree has been
     # parsed and wrapped — for adapters whose parser resolves entities
     # during parsing (libxml, and the restore_entities option on
-    # rexml/oga).
+    # rexml).
     class Restorer
       def initialize(doc)
         @doc = doc

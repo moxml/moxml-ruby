@@ -374,12 +374,12 @@ RSpec.describe "Nokogiri-compatible node sugar" do
       end
     end
 
-    # Recovery is engine-defined: libxml2 (nokogiri) and oga recover
+    # Recovery is engine-defined: libxml2 (nokogiri) recovers
     # the unterminated start tag into a <root> element; rexml, libxml
     # and leptris recover nothing. The insertion answers what the
     # engine recovered — never a fixed count.
     it "inserts what the engine recovers from truncated markup" do
-      recovering = %i[nokogiri oga]
+      recovering = %i[nokogiri]
       Moxml::Adapter::AVAILABLE_ADAPTERS.each do |adapter_name|
         doc = Moxml.new(adapter_name).parse("<r><a/></r>")
         a = doc.at("//a")

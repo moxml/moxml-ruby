@@ -12,12 +12,11 @@ capabilities across all supported XML adapters.
 
 === Feature compatibility matrix
 
-[cols="3,1,1,1,1", options="header"]
+[cols="3,1,1,1", options="header"]
 |===
-| Feature/Operation | Nokogiri | Oga | REXML | LibXML
+| Feature/Operation | Nokogiri | REXML | LibXML
 
 | **Core operations**
-|
 |
 |
 |
@@ -26,10 +25,8 @@ capabilities across all supported XML adapters.
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ✅ Full
 
 | Parse XML file/IO
-| ✅ Full
 | ✅ Full
 | ✅ Full
 | ✅ Full
@@ -38,10 +35,8 @@ capabilities across all supported XML adapters.
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ✅ Full
 
 | **Element operations**
-|
 |
 |
 |
@@ -50,10 +45,8 @@ capabilities across all supported XML adapters.
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ✅ Full
 
 | Get/set attributes
-| ✅ Full
 | ✅ Full
 | ✅ Full
 | ✅ Full
@@ -62,10 +55,8 @@ capabilities across all supported XML adapters.
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ✅ Full
 
 | Replace nodes
-| ✅ Full
 | ✅ Full
 | ✅ Full
 | ✅ Full
@@ -74,10 +65,8 @@ capabilities across all supported XML adapters.
 |
 |
 |
-|
 
 | Add namespaces
-| ✅ Full
 | ✅ Full
 | ✅ Full
 | ✅ Full
@@ -86,10 +75,8 @@ capabilities across all supported XML adapters.
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ✅ Full
 
 | Namespace inheritance
-| ✅ Full
 | ✅ Full
 | ✅ Full
 | ✅ Full
@@ -98,10 +85,8 @@ capabilities across all supported XML adapters.
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ✅ Full
 
 | **XPath queries**
-|
 |
 |
 |
@@ -110,10 +95,8 @@ capabilities across all supported XML adapters.
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ✅ Full
 
 | Attribute predicates (`[@id]`)
-| ✅ Full
 | ✅ Full
 | ✅ Full
 | ✅ Full
@@ -122,10 +105,8 @@ capabilities across all supported XML adapters.
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ✅ Full
 
 | Logical operators
-| ✅ Full
 | ✅ Full
 | ✅ Full
 | ✅ Full
@@ -134,16 +115,13 @@ capabilities across all supported XML adapters.
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ✅ Full
 
 | Text predicates
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ✅ Full
 
 | Namespace XPath
-| ✅ Full
 | ✅ Full
 | ❌ None
 | ✅ Full
@@ -152,10 +130,8 @@ capabilities across all supported XML adapters.
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ✅ Full
 
 | Sibling axes
-| ✅ Full
 | ✅ Full
 | ✅ Full
 | ✅ Full
@@ -164,10 +140,8 @@ capabilities across all supported XML adapters.
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ✅ Full
 
 | **Special content**
-|
 |
 |
 |
@@ -176,10 +150,8 @@ capabilities across all supported XML adapters.
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ✅ Full
 
 | Comments
-| ✅ Full
 | ✅ Full
 | ✅ Full
 | ✅ Full
@@ -188,10 +160,8 @@ capabilities across all supported XML adapters.
 | ✅ Full
 | ✅ Full
 | ✅ Full
-| ✅ Full
 
 | DOCTYPE declarations
-| ✅ Full
 | ✅ Full
 | ✅ Full
 | ⚠️ Limited^4^
@@ -200,16 +170,13 @@ capabilities across all supported XML adapters.
 |
 |
 |
-|
 
 | Parse speed
-| Fast
 | Fast
 | Medium
 | Very Fast
 
 | Serialize speed
-| Fast
 | Fast
 | Medium
 | Very Fast
@@ -217,11 +184,9 @@ capabilities across all supported XML adapters.
 | Memory usage
 | Good
 | Medium
-| Medium
 | Excellent
 
 | Thread safety
-| ✅ Yes
 | ✅ Yes
 | ✅ Yes
 | ✅ Yes
@@ -246,7 +211,6 @@ round-trip)
 ----
 LibXML     ███████████████████████████████████ 120 ips
 Nokogiri   █████████████████ 76 ips
-Oga        ███████████ 50 ips
 REXML      ████ 15 ips
 ----
 
@@ -256,7 +220,6 @@ REXML      ████ 15 ips
 ----
 Nokogiri   █████████████████ 13,900 ips
 LibXML     ███████ 5,600 ips
-Oga        ████ 3,200 ips
 REXML      ██ 1,500 ips
 ----
 
@@ -266,7 +229,6 @@ REXML      ██ 1,500 ips
 ----
 Nokogiri   ████████████████████████████████████████████████ 64,958 ips
 LibXML     ███████████████████████████████████████████████ 62,000 ips
-Oga        ███████████████████████ 28,000 ips
 REXML      ███████ 8,500 ips
 ----
 
@@ -287,10 +249,6 @@ complexity.
 | +0.1 MB
 | Very good
 
-| Oga
-| +0.3 MB
-| Good for pure Ruby
-
 | REXML
 | +0.5 MB
 | Medium overhead
@@ -303,7 +261,7 @@ complexity.
 | Capability level | Adapters
 
 | Full XPath 1.0
-| Nokogiri, LibXML, Oga
+| Nokogiri, LibXML
 
 | Basic XPath
 | REXML (no namespaces)
@@ -318,7 +276,6 @@ complexity.
 ----
 Need pure Ruby?
 ├─ Yes
-│  ├─ Need full XPath? → Oga
 │  ├─ No external gems? → REXML
 │  └─ Basic XPath OK? → REXML
 └─ No (C extensions OK)
@@ -342,8 +299,8 @@ Need pure Ruby?
 | Nokogiri
 
 | Pure Ruby requirement
-| Oga
 | REXML
+| N/A
 
 | No external dependencies
 | REXML
@@ -351,7 +308,7 @@ Need pure Ruby?
 
 | Complex XPath queries
 | Nokogiri
-| LibXML, Oga
+| LibXML
 
 | High-throughput simple docs
 | LibXML
@@ -359,7 +316,7 @@ Need pure Ruby?
 
 | Namespace-heavy documents
 | Nokogiri
-| LibXML, Oga
+| LibXML
 
 | Memory-constrained
 | Nokogiri
@@ -398,7 +355,7 @@ To ensure your code works across adapters:
 [source,ruby]
 ----
 # Test with multiple adapters
-[:nokogiri, :libxml, :oga, :rexml].each do |adapter_name|
+[:nokogiri, :libxml, :rexml].each do |adapter_name|
   next unless adapter_available?(adapter_name)
 
   context = Moxml.new

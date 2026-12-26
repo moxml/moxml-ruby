@@ -132,9 +132,9 @@ RSpec.describe Moxml::Config do
     end
 
     it "loads the adapter gem at first use" do
-      config.adapter = :oga
+      config.adapter = :rexml
       config.adapter
-      expect(defined?(Oga)).to be_truthy
+      expect(defined?(REXML)).to be_truthy
     end
 
     it "delays missing-gem errors from assignment to first use" do

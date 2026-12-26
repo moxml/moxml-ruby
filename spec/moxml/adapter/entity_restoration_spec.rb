@@ -3,10 +3,10 @@
 require "spec_helper"
 
 # Adapters that use DocumentBuilder for parse (entity restoration during parsing works)
-DBUILD_ADAPTERS = %i[oga rexml].freeze
+DBUILD_ADAPTERS = %i[rexml].freeze
 
 # All adapters with entity reference support
-ENTITY_ADAPTERS = %i[nokogiri oga rexml].freeze
+ENTITY_ADAPTERS = %i[nokogiri rexml].freeze
 
 RSpec.shared_examples "standard entity preservation" do |adapter_name|
   context "with #{adapter_name}", adapter: adapter_name do

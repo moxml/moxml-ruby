@@ -14,7 +14,7 @@ module Moxml
     # Thread-safe via Monitor (reentrant-safe).
     #
     # Replaces the anti-pattern of using instance_variable_set/get on
-    # foreign library objects (Nokogiri, REXML, Oga, LibXML nodes).
+    # foreign library objects (Nokogiri, REXML, LibXML, Leptris nodes).
     #
     # @example
     #   attachments = NativeAttachment.new

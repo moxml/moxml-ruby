@@ -137,13 +137,13 @@ RSpec.describe "Moxml errors" do
       native_err = LoadError.new("cannot load such file")
       error = described_class.new(
         "Failed to load adapter",
-        adapter: "oga",
+        adapter: "rexml",
         operation: "require",
         native_error: native_err,
       )
       message = error.to_s
       expect(message).to include("Failed to load adapter")
-      expect(message).to include("Adapter: oga")
+      expect(message).to include("Adapter: rexml")
       expect(message).to include("Operation: require")
       expect(message).to include("Native Error: LoadError")
       expect(message).to include("Hint:")

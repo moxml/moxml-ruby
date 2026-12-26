@@ -5,8 +5,8 @@ require "spec_helper"
 RSpec.describe Moxml::Adapter do
   describe ".platform_adapters" do
     it "includes all known adapters under MRI" do
-      expect(described_class.platform_adapters).to include(:nokogiri, :oga,
-                                                           :rexml)
+      expect(described_class.platform_adapters).to include(:nokogiri, :rexml,
+                                                           :libxml, :leptris)
     end
 
     it "uses the AVAILABLE_ADAPTERS constant" do
@@ -15,8 +15,8 @@ RSpec.describe Moxml::Adapter do
   end
 
   describe ".available?" do
-    it "returns true for :oga" do
-      expect(described_class.available?(:oga)).to be true
+    it "returns true for :rexml" do
+      expect(described_class.available?(:rexml)).to be true
     end
 
     it "returns true for :nokogiri" do

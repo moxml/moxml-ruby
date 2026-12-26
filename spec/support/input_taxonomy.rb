@@ -46,23 +46,7 @@ module InputTaxonomy
   # values are register IDs (docs/_pages/divergences.adoc) enforced
   # by the coverage audit.
   EXEMPT = {
-    "mixed content: CRLF text normalizes to LF" => {
-      text: { oga: "D-02" },
-    },
-    "mixed content: bare CR text normalizes to LF" => {
-      text: { oga: "D-02" },
-    },
-    "mixed content: character-ref CR survives" => {
-      text: { oga: "D-02" },
-    },
-    "pi/comment/cdata: pi inside content" => {
-      text: { oga: "D-14" },
-    },
-    "pi/comment/cdata: pi multi-space separator" => {
-      text: { oga: "D-14" },
-    },
     "pi/comment/cdata: pi trailing whitespace" => {
-      text: { oga: "D-14" },
       pi_content: { rexml: "D-20" },
     },
     "huge text with entities" => {
@@ -76,15 +60,11 @@ module InputTaxonomy
   }.freeze
 
   # Engines whose strict lane cannot see a class of malformedness are
-  # registered: oga's strict is lexer-strict, not well-formedness-
-  # strict (D-17). leptris raises through the facade guard (D-18,
+  # registered. leptris raises through the facade guard (D-18,
   # leptris-ruby#514) and is therefore verified, not exempt; entity
   # and prefix classes are engine-variant by design (entity modes,
   # namespace validation).
-  STRICT_EXEMPT = {
-    "malformed: bad nesting" => { oga: "D-17" },
-    "malformed: invalid utf-8 byte" => { oga: "D-18" },
-  }.freeze
+  STRICT_EXEMPT = {}.freeze
 
   def self.inputs
     [
@@ -177,7 +157,7 @@ module InputTaxonomy
                 "<r>a<!-- mid -->b</r>", true, nil),
       Input.new("pi/comment/cdata: pi inside content", "pi/comment/cdata edges",
                 "<r>a<?pi data?>b</r>", true,
-                "PI content must not contribute to text (D-14 on oga)"),
+                "PI content must not contribute to text"),
       Input.new("pi/comment/cdata: pi multi-space separator", "pi/comment/cdata edges",
                 "<r><?pi   data?></r>", true,
                 "separator whitespace is not PI content (uniform)"),

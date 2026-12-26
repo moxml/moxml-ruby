@@ -88,14 +88,6 @@ RSpec.describe "Entity preservation across adapters" do
     it_behaves_like "consistent entity handling"
   end
 
-  context "with oga adapter" do
-    let(:adapter) { Moxml::Adapter::Oga }
-
-    before { require "moxml/adapter/oga" }
-
-    it_behaves_like "consistent entity handling"
-  end
-
   context "with rexml adapter" do
     let(:adapter) { Moxml::Adapter::Rexml }
 

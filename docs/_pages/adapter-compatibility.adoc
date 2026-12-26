@@ -27,23 +27,23 @@ a named error — it never answers a divergent result silently.
 
 These features work identically across all adapters:
 
-[cols="2,1,1,1,1", options="header"]
+[cols="2,1,1,1", options="header"]
 |===
-| Feature | Nokogiri | Oga | REXML | LibXML
+| Feature | Nokogiri | REXML | LibXML
 
-| Parse XML string/file | ✅ | ✅ | ✅ | ✅
-| SAX parsing | ✅ | ✅ | ✅ | ✅
-| Create elements | ✅ | ✅ | ✅ | ✅
-| Get/set attributes | ✅ | ✅ | ✅ | ✅
-| Add/remove children | ✅ | ✅ | ✅ | ✅
-| Text content | ✅ | ✅ | ✅ | ✅
-| CDATA sections | ✅ | ✅ | ✅ | ✅
-| Comments | ✅ | ✅ | ✅ | ✅
-| Processing instructions | ✅ | ✅ | ✅ | ✅
-| Basic namespaces | ✅ | ✅ | ✅ | ✅
-| Document serialization | ✅ | ✅ | ✅ | ✅
-| Node manipulation | ✅ | ✅ | ✅ | ✅
-| Thread safety | ✅ | ✅ | ✅ | ✅
+| Parse XML string/file | ✅ | ✅ | ✅
+| SAX parsing | ✅ | ✅ | ✅
+| Create elements | ✅ | ✅ | ✅
+| Get/set attributes | ✅ | ✅ | ✅
+| Add/remove children | ✅ | ✅ | ✅
+| Text content | ✅ | ✅ | ✅
+| CDATA sections | ✅ | ✅ | ✅
+| Comments | ✅ | ✅ | ✅
+| Processing instructions | ✅ | ✅ | ✅
+| Basic namespaces | ✅ | ✅ | ✅
+| Document serialization | ✅ | ✅ | ✅
+| Node manipulation | ✅ | ✅ | ✅
+| Thread safety | ✅ | ✅ | ✅
 |===
 
 == Validation behavior
@@ -85,7 +85,7 @@ Moxml provides consistent validation at the library level for critical XML spec 
 
 === Full XPath support
 
-**Adapters:** Nokogiri, Oga, REXML, LibXML
+**Adapters:** Nokogiri, REXML, LibXML
 
 All XPath features work:
 
@@ -105,12 +105,11 @@ All XPath features work:
 
 Different adapters have different levels of validation. Moxml ensures consistent validation for critical requirements (see Validation Behavior above), but some edge cases vary:
 
-[cols="2,1,1,1,1,2", options="header"]
+[cols="2,1,1,1,2", options="header"]
 |===
-| Edge Case | Noko-giri | Oga | REXML | Lib-XML | Moxml Action
+| Edge Case | Noko-giri | REXML | Lib-XML | Moxml Action
 
 | Invalid XML version
-| ✅
 | ✅
 | ✅
 | ✅
@@ -120,11 +119,9 @@ Different adapters have different levels of validation. Moxml ensures consistent
 | ✅
 | ✅
 | ✅
-| ✅
 | **Validates**
 
 | Comment with `--`
-| ✅
 | ✅
 | ✅
 | ✅
@@ -134,18 +131,15 @@ Different adapters have different levels of validation. Moxml ensures consistent
 | ✅
 | ✅
 | ✅
-| ✅
 | **Validates**
 
 | Invalid namespace URI
 | ✅
 | ✅
 | ✅
-| ✅
 | **Validates**
 
 | Empty namespace (xmlns="")
-| ✅
 | ✅
 | ✅
 | ⚠️
@@ -162,11 +156,6 @@ Different adapters have different levels of validation. Moxml ensures consistent
 === Nokogiri
 * ✅ **No functional limitations**
 * Industry standard with comprehensive feature support
-
-=== Oga
-* ✅ **No functional limitations**
-* Pure Ruby with excellent XPath support
-* More lenient error handling in SAX parsing
 
 === REXML
 * ✅ **No functional limitations**
@@ -200,7 +189,7 @@ adapter-specific notes below; they are not failures.
 1. **Benchmarks** — optional performance measurements, skipped with `SKIP_BENCHMARKS=1`
 
 2. **SAX adapter limitations**:
-   * Oga: Error handling differences
+   * REXML: error handling differences
 
 3. **Edge case validations**:
    * Empty namespace handling (LibXML)
@@ -219,12 +208,6 @@ adapter-specific notes below; they are not failures.
 * C extension performance acceptable
 * Cross-platform deployment
 * Production stability paramount
-
-=== Choose Oga when
-* Pure Ruby environment required (JRuby, TruffleRuby)
-* No C extensions allowed
-* Full XPath support needed
-* Best test coverage desired
 
 === Choose REXML when
 * Standard library only (no external gems)

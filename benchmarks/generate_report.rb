@@ -7,7 +7,7 @@ require "rbconfig"
 
 # Benchmark Report Generator for Moxml Adapters
 class MoxmlBenchmarkReport
-  ADAPTERS = %i[nokogiri oga rexml libxml].freeze
+  ADAPTERS = %i[nokogiri rexml libxml].freeze
 
   # Test XML documents of varying complexity
   SIMPLE_XML = <<~XML
@@ -450,12 +450,6 @@ class MoxmlBenchmarkReport
     f.puts "- You need the largest community and ecosystem"
     f.puts ""
 
-    f.puts "**Choose Oga when:**"
-    f.puts "- Pure Ruby implementation is required (JRuby, TruffleRuby)"
-    f.puts "- You want good performance without C extensions"
-    f.puts "- Cross-platform compatibility is critical"
-    f.puts ""
-
     f.puts "**Choose REXML when:**"
     f.puts "- No external dependencies are allowed (stdlib only)"
     f.puts "- Maximum portability is needed"
@@ -487,9 +481,6 @@ class MoxmlBenchmarkReport
       when :nokogiri
         require "nokogiri"
         f.puts "- Nokogiri: #{Nokogiri::VERSION}"
-      when :oga
-        require "oga"
-        f.puts "- Oga: #{Oga::VERSION}"
       when :libxml
         require "libxml"
         f.puts "- LibXML-Ruby: #{LibXML::XML::VERSION}"

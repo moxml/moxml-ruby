@@ -19,16 +19,8 @@ here. Contract:
 |===
 | ID | Adapter(s) | Divergence
 
-| D-02
-| oga
-| Raw CR preserved in text content — §2.11 EOL normalization not
-applied at parse. Decided permanent: normalization belongs at the
-engine's parse layer; a facade read arm would only cover the read
-verbs it touches and change content/source-position consistency.
-Pinned in `spec/consistency/eol_normalization_spec.rb`.
-
 | D-09
-| oga, libxml, leptris
+| libxml, leptris
 | Element-level `to_xml(indent:)` is not supported by these engines:
 the facade raises the named `Moxml::AdapterError` instead of
 answering unindented output; `indent: 0` and the no-option path stay
@@ -36,20 +28,6 @@ common. The engine-level `serialize(indent:)` lane (direct
 `Adapter.serialize`) still ignores or partially applies the knob.
 Pinned in `spec/moxml/element_indent_spec.rb` and
 `spec/moxml/adapter/shared_examples/adapter_contract.rb`.
-
-| D-11
-| oga
-| SAX parse is more lenient with malformed input than the model's
-error authority. Decided permanent: the engine owns error reporting,
-and pre-validating with a strict parse would defeat the streaming
-lane. Pinned in `spec/moxml/sax_spec.rb`.
-
-| D-14
-| oga
-| Processing-instruction content leaks into text reads (oga's own
-`text` folds PIs; the model says only text nodes contribute).
-Surfaced by the taxonomy differential. Pinned in
-`spec/consistency/differential_taxonomy_spec.rb`.
 
 | D-15
 | rexml
@@ -65,16 +43,8 @@ the cap itself remains (nokogiri's HUGE lane has no such cap).
 Surfaced by the taxonomy differential. Pinned in
 `spec/consistency/differential_taxonomy_spec.rb`.
 
-| D-17
-| oga
-| The strict parse lane does not validate nesting well-formedness
-(oga's strict is lexer-strict, not well-formedness-strict); bad
-nesting parses where other adapters raise. Surfaced by the taxonomy
-differential. Pinned in
-`spec/consistency/differential_taxonomy_spec.rb`.
-
 | D-18
-| leptris, oga
+| leptris
 | Strict parse accepts invalid UTF-8 byte sequences (no encoding
 validation at parse; the bytes flow through as binary). The
 validating adapters (nokogiri, rexml, libxml) raise the named
@@ -87,7 +57,7 @@ leptris-ruby#514. Surfaced by the taxonomy differential. Pinned in
 | D-19
 | nokogiri, libxml
 | Adjacent text-like leaves (CDATA next to CDATA or text) coalesce
-into a single text node on the libxml2 lane; oga, rexml, and leptris
+into a single text node on the libxml2 lane; rexml and leptris
 keep them as distinct nodes. The `text`
 answer is identical — the node count and kinds differ. The model is
 silent on text-node coalescing (an open decision). Surfaced by the
@@ -154,7 +124,7 @@ composition, schG2 answers VALID through the facade — the #522
 facade-dismissable; no moxml change was required.
 
 | D-25
-| oga, rexml, libxml
+| rexml, libxml
 | A `&#10;` character reference in an attribute value serializes as
 a LITERAL newline instead of the escaped form — round-trip lossy,
 since the next parse normalizes a literal attribute newline to a
@@ -162,30 +132,4 @@ space (XML 1.0 §3.3.3). The committed answer is the escaped form
 (nokogiri, leptris emit it). Pinned in
 `spec/consistency/serialization_family_spec.rb` (the family pins
 the primary adapters).
-
-| D-26
-| oga
-| A default namespace declared at RUNTIME on an ancestor overrides
-the default declarations of the descendants: after
-`root.add_namespace(nil, uri)`, an `<i xmlns="…">` island below the
-root and its children resolve to the runtime URI instead of their own
-(parsed documents resolve correctly; leptris, nokogiri, libxml and
-rexml answer the island's own declaration after the same write).
-Oga's registration path flushes its namespace caches and the
-nearest-declaration precedence is lost. Pinned in
-`spec/consistency/namespace_declarations_spec.rb`. Decided permanent
-with the adapter's deprecation (#552).
-
-| D-27
-| oga
-| An XPath-minted attribute result row (`element.at_xpath("@p:k")`)
-carries no owner element: the row-direct namespace read answers nil
-and the row-direct rebind raises `NoMethodError`, while the same
-attribute through the element's attribute surface
-(`element.attributes`) resolves and rebinds correctly (#679's
-converged path). leptris's rows carry the owner face since binding
-1.9.470.1 (leptris-ruby#712); nokogiri, rexml and libxml rows
-carry it natively. Pinned in
-`spec/consistency/namespace_declarations_spec.rb`. Decided permanent
-with the adapter's deprecation (#491/#552).
 |===

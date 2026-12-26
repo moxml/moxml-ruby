@@ -89,7 +89,7 @@ check.("Context#release keeps live wrappers working",
 stored_before = Moxml::Config.stored_default_adapter
 effective_before = Moxml::Config.default_adapter
 Moxml.with_config do
-  Moxml.configure { |config| config.default_adapter = :oga }
+  Moxml.configure { |config| config.default_adapter = :rexml }
 end
 check.("Moxml.with_config restores the class-level default adapter (#663)",
        Moxml::Config.default_adapter == effective_before &&
@@ -111,9 +111,9 @@ check.("XSLT on rexml is a named NotImplementedError", err.is_a?(Moxml::NotImple
 
 # 0.6.40 — the declaration rule (#653/#654), runtime removal (#657),
 # default-declaration reach (#655).
-ADAPTERS = %i[leptris nokogiri oga rexml libxml].freeze
+ADAPTERS = %i[leptris nokogiri rexml libxml].freeze
 NO_REMOVAL_FACE = %i[nokogiri libxml].freeze
-EMPTY_DEFAULT_UNDECLARES = %i[oga].freeze
+EMPTY_DEFAULT_UNDECLARES = [].freeze
 available = lambda do |name|
   Moxml.new(name)
   true

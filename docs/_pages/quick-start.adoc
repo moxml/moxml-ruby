@@ -197,10 +197,6 @@ context_nokogiri = Moxml.new
 context_libxml = Moxml.new
 context_libxml.config.adapter = :libxml
 
-# Use Oga for pure Ruby
-context_oga = Moxml.new
-context_oga.config.adapter = :oga
-
 # Use REXML for standard library only
 context_rexml = Moxml.new
 context_rexml.config.adapter = :rexml

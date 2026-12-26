@@ -6,8 +6,8 @@ module Moxml
   # W3C XML Signature (xmldsig-core-1.1) processing for any moxml adapter.
   #
   # All XML operations flow through Moxml::Document / Moxml::Element; the
-  # signature module never touches the underlying adapter (Nokogiri, Oga,
-  # REXML, LibXML) directly.
+  # signature module never touches the underlying adapter (Nokogiri, REXML,
+  # LibXML, Leptris) directly.
   module Signature
     DSIG_NS = "http://www.w3.org/2000/09/xmldsig#"
     DSIG11_NS = "http://www.w3.org/2009/xmldsig11#"

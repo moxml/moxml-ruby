@@ -76,7 +76,7 @@ module Moxml
     # Does the expression carry an unprefixed name test? The model's
     # rule (§Names and namespaces) is that such a test matches
     # no-namespace nodes only; engines that match them against
-    # default-namespaced nodes too (REXML, oga) route these
+    # default-namespaced nodes too (REXML) route these
     # expressions to the reference engine.
     def unprefixed_name_test_expression?(expression)
       contains_unprefixed_name_test?(Parser.parse_with_cache(expression))
@@ -96,7 +96,7 @@ module Moxml
     # 2.0+ function (base-uri, document-uri, root, ends-with, ...):
     # engines without it must answer the named unsupported-function
     # error through the reference engine, never a NoMethodError out of
-    # their compiler (oga) or a silent empty set (REXML). Read off the
+    # their compiler or a silent empty set (REXML). Read off the
     # lexer — the parser drops names it does not know, so the AST
     # cannot see them; node-type tests (text(), node()) are their own
     # token kind and never count.

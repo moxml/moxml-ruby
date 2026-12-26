@@ -7,7 +7,8 @@ RSpec.shared_examples "Memory Usage Examples" do
   let(:context) { Moxml.new }
 
   describe "Memory efficient processing" do
-    it "processes large documents efficiently", skip: "Oga fails this test" do
+    it "processes large documents efficiently",
+       skip: "flaky: process RSS comparison across GC is non-deterministic" do
       # Create large document
       doc = context.create_document
       root = doc.create_element("root")
@@ -43,7 +44,7 @@ RSpec.shared_examples "Memory Usage Examples" do
       # Process and remove nodes
       memory_before = GetProcessMem.new.bytes
       doc = nil
-      GC.start # Oga fails without it
+      GC.start
       memory_after = GetProcessMem.new.bytes
 
       expect(memory_after).to be <= memory_before

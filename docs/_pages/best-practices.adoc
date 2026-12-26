@@ -125,7 +125,7 @@ full_context.config.adapter = :nokogiri
 
 # Pure Ruby requirement
 pure_context = Moxml.new
-pure_context.config.adapter = :oga
+pure_context.config.adapter = :rexml
 ----
 
 === Error handling
@@ -426,7 +426,7 @@ end
 [source,ruby]
 ----
 RSpec.describe "XML Processing" do
-  [:nokogiri, :libxml, :oga].each do |adapter_name|
+  [:nokogiri, :libxml, :rexml].each do |adapter_name|
     context "with #{adapter_name}" do
       let(:context) do
         Moxml.new.tap { |c| c.config.adapter = adapter_name }

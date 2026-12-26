@@ -35,13 +35,13 @@ RSpec.describe Moxml do
 
     it "uses configured options from the block" do
       described_class.configure do |config|
-        config.default_adapter = :oga
+        config.default_adapter = :rexml
         config.strict_parsing = false
         config.default_encoding = "US-ASCII"
       end
 
       context = described_class.new
-      expect(context.config.adapter_name).to eq(:oga)
+      expect(context.config.adapter_name).to eq(:rexml)
       expect(context.config.strict_parsing).to be(false)
       expect(context.config.default_encoding).to eq("US-ASCII")
     end
