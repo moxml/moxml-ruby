@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "benchmark"
 require "spec_helper"
 
 # Nokogiri-parity fixes surfaced by the metanorma Moxml port
@@ -216,6 +217,23 @@ RSpec.describe "port parity: attribute cache, children=, namespaces, XPath" do
       allocations = AllocationHelper.count_allocations { context.parse(xml) }
 
       expect(allocations).to be < 2_000
+    end
+
+    # Input with a bare `&` does run the walk; on multibyte text every
+    # character index is O(n) in MRI, which made it quadratic (#806):
+    # 0.5MB took 39s and a 4.9MB ISO document 166 CPU-minutes.
+    it "stays linear on multibyte input that carries a bare ampersand" do
+      record = "<record><name>Café — résumé 日本語</name><note>a &amp; b</note></record>"
+      xml = +"<registry><introduction>A & B</introduction>"
+      xml << record while xml.bytesize < 1_000_000
+      xml << "</registry>"
+
+      doc = nil
+      seconds = Benchmark.realtime { doc = context.parse(xml) }
+
+      expect(doc.root.at("./*").text).to eq("A & B")
+      # ~0.17s measured; the bound leaves ~30x headroom on slow runners.
+      expect(seconds).to be < 5
     end
   end
 end
