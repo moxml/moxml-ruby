@@ -4,9 +4,8 @@ require "spec_helper"
 
 # Pins cross-adapter parity for entity-decoding in attribute values and
 # text content, across SAX, DOM, and build-then-serialize-then-reparse.
-# Previously the four adapters diverged: nokogiri/libxml SAX failed to
-# resolve "&amp;#NN;"; rexml SAX delivered raw escaped strings.
-# and SAX double-decoded.
+# Previously the adapters diverged: nokogiri/libxml SAX failed to
+# resolve "&amp;#NN;", and rexml SAX delivered raw escaped strings.
 
 # Namespace-isolated container for the test data and the SAX capture
 # handler. Wrapping these in a module rather than declaring them as
