@@ -47,7 +47,7 @@ module Moxml
             # FFI Text#content returns a fresh unfrozen BINARY string:
             # retag in place (dup would be a throwaway allocation), but
             # before include? — BINARY.include? with the UTF-8 marker raises
-            if child.is_a?(::Leptris::XML::Text)
+            if child.is_a?(::Leptris::XML::Text) && !child.is_a?(::Leptris::XML::CDATA)
               content = child.content
               content.force_encoding("UTF-8")
             end
