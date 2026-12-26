@@ -161,9 +161,9 @@ Based on benchmarks:
 
 **Avoid Nokogiri when:**
 
-* Pure Ruby is required (use link:oga[Oga])
+* Pure Ruby is required (use link:rexml[REXML])
 * Maximum speed on bulk operations is critical (use link:leptris[Leptris])
-* C extension compilation is problematic (use link:oga[Oga] or
+* C extension compilation is problematic (use
 link:rexml[REXML])
 
 === Example usage

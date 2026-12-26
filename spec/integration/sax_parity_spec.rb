@@ -27,7 +27,7 @@ RSpec.describe "SAX parity across adapters" do
   end
 
   def assert_parity(adapter_name)
-    # REXML and Oga report document-level whitespace (between the
+    # REXML reports document-level whitespace (between the
     # declaration and the root) as characters; parity is over the
     # meaningful event stream.
     events = recorded_events(adapter_name)
@@ -46,7 +46,7 @@ RSpec.describe "SAX parity across adapters" do
     expect(events.last).to eq([:end_document])
   end
 
-  adapters = %i[nokogiri oga rexml libxml]
+  adapters = %i[nokogiri rexml libxml]
   adapters << :leptris if Object.const_defined?(:Leptris) &&
     Leptris::XML::Document.respond_to?(:create)
 

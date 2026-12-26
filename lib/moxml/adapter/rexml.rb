@@ -720,7 +720,7 @@ module Moxml
           # REXML answers unions in expression order (//a | //b on
           # <r><b/><a/></r> answers a,a,b); path results are
           # document-ordered by the model (TODO.sota/02, M3) —
-          # re-order here, the oga lane's pattern.
+          # re-order here.
           return results if results.empty?
 
           # Scalar arm: count()/string()/boolean()/arithmetic answer a

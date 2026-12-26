@@ -240,7 +240,7 @@ end
 [source,ruby]
 ----
 def parse_with_adapter_fallback(xml)
-  adapters = [:nokogiri, :libxml, :oga, :rexml]
+  adapters = [:nokogiri, :libxml, :rexml]
 
   adapters.each do |adapter_name|
     begin

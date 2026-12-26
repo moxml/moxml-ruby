@@ -8,7 +8,7 @@ module Moxml
   #
   # XML libraries split into two camps: those that preserve named
   # entity references natively (nokogiri) and those that expand or
-  # reject them at parse (rexml, oga, libxml, leptris). Moxml
+  # reject them at parse (rexml, libxml, leptris). Moxml
   # bridges the camps with one pipeline, owned here and delegated to
   # by Adapter::Base:
   #
@@ -27,7 +27,7 @@ module Moxml
   #
   # How references are STORED between parse and serialize is
   # adapter-shaped (attachment sequences for rexml/libxml, text
-  # markers for oga/leptris); the
+  # markers for leptris); the
   # marker lifecycle and the Entity::Reference value type are the
   # shared, single-sourced parts.
   module Entity

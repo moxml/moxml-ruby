@@ -11,16 +11,14 @@ module InputGenerator
   # so the differential exempts exactly those cells, never silently —
   # every value is a register ID (docs/_pages/divergences.adoc).
   FEATURE_EXEMPT = {
-    pi_in_content: { text: { oga: "D-14" } },
     pre_root_ws: { nodes: { rexml: "D-15" }, text: { rexml: "D-15" } },
     adjacent_cdata: {
-      nodes: { oga: "D-19", rexml: "D-19", leptris: "D-19" },
+      nodes: { rexml: "D-19", leptris: "D-19" },
     },
   }.freeze
 
   # malform is one of the three guaranteed-breaking structural
-  # mutations; oga's strict lane is lexer-strict (D-17) and is
-  # exempted for all of them in the strict-raise property.
+  # mutations.
   Case = Struct.new(:id, :xml, :well_formed, :features, :voids, :malform)
 
   ELEMENTS = %w[a b sec p].freeze

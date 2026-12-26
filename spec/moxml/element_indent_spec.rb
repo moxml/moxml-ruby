@@ -19,7 +19,7 @@ RSpec.describe "element-level serialization indentation" do
   end
 
   it "raises the named AdapterError on engines that ignore the knob" do
-    %i[oga libxml].each do |name|
+    %i[libxml].each do |name|
       doc = Moxml.new(name).parse("<r><a/></r>")
       expect { doc.root.to_xml(indent: 2) }
         .to raise_error(Moxml::AdapterError, /indentation/),

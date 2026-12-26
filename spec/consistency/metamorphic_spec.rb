@@ -113,7 +113,7 @@ RSpec.describe "metamorphic relations over generated documents" do
   # M5: adapter-adapter equivalence on the structural information set
   # (element sequence + attribute sets). Text-level equivalence over
   # generated docs rides the taxonomy differential's registered
-  # exemptions (D-14 PI family).
+  # exemptions.
   it "M5 structural equivalence across adapters" do
     docs.each do |seed_tag, xml|
       per = adapters.filter_map do |name|

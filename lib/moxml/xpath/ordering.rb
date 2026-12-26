@@ -52,8 +52,7 @@ module Moxml
 
       # native => [rank, position] for every traversed node in
       # document order. compare_by_identity: the natives are the
-      # engine's own objects, and native equality may be structural
-      # (Oga compares subtrees).
+      # engine's own objects, and native equality may be structural.
       def position_index(node)
         doc = node
         doc = doc.parent while doc && !doc.is_a?(Moxml::Document)

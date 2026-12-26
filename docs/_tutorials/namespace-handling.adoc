@@ -269,7 +269,6 @@ puts all_children.length  # => 2
 
 * link:../pages/adapters/nokogiri[Nokogiri] - ✅ All features
 * link:../pages/adapters/libxml[LibXML] - ✅ All features
-* link:../pages/adapters/oga[Oga] - ✅ All features
 
 **Limited namespace support:**
 

@@ -16,15 +16,14 @@ module Moxml
     # Deprecated adapters live in DEPRECATED_ADAPTERS (still fully
     # registered and loadable) until their removal milestone.
     autoload :Base, "moxml/adapter/base"
-    autoload :CustomizedOga, "moxml/adapter/customized_oga"
     autoload :CustomizedRexml, "moxml/adapter/customized_rexml"
     autoload :CustomizedLibxml, "moxml/adapter/customized_libxml"
     autoload :CustomizedLeptris, "moxml/adapter/customized_leptris"
 
-    AVAILABLE_ADAPTERS = %i[nokogiri oga rexml libxml leptris].freeze
+    AVAILABLE_ADAPTERS = %i[nokogiri rexml libxml leptris].freeze
 
     # Engines whose Ruby binding can run in a non-main Ractor. The
-    # C-extension bindings (nokogiri, libxml, oga) raise raw
+    # C-extension bindings (nokogiri, libxml) raise raw
     # Ractor::UnsafeError/IsolationError on first use; Adapter.load
     # names that boundary instead of leaking the gem error.
     RACTOR_CAPABLE_ADAPTERS = %i[leptris rexml].freeze
@@ -36,14 +35,10 @@ module Moxml
 
     # Adapters in their deprecation cycle (#491): warned once per
     # process at configuration, removed after the cycle. The value is
-    # the migration guidance shown in the warning.
+    # the migration guidance shown in the warning. The :oga adapter
+    # (#552) completed its cycle and was removed.
     DEPRECATED_ADAPTERS = {
       libxml: "use :nokogiri — the same libxml2 engine, governed by the consistency suite",
-      # #552 (2026-11-15): nothing in the metanorma stack selects Oga,
-      # and the gem is a source-only C extension with no Ruby 4.0
-      # build path — keeping it selectable invites a broken install
-      # for zero benefit.
-      oga: "use :leptris (primary) or :nokogiri; the oga gem has no precompiled builds and no Ruby 4.0 support path",
     }.freeze
 
     class << self

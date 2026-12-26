@@ -247,14 +247,6 @@ end
 * ⚠️ Slower than C-based parsers
 * **Best for portability**
 
-=== Oga
-
-* ✅ Full SAX support
-* ✅ Pure Ruby
-* ✅ Modern API
-* ⚠️ May be lenient with malformed XML
-* **Good for JRuby/TruffleRuby**
-
 === LibXML
 
 * ✅ Full SAX support
@@ -573,7 +565,7 @@ end
 
 # Usage
 xml = File.read("library.xml")
-context = Moxml.new(:nokogiri)  # or :rexml, :oga
+context = Moxml.new(:nokogiri)  # or :rexml
 
 handler = BookProcessor.new
 context.sax_parse(xml, handler)

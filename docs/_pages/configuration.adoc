@@ -34,7 +34,7 @@ Configure per Moxml instance:
 ----
 # During initialization
 context = Moxml.new do |config|
-  config.adapter = :oga
+  config.adapter = :rexml
   config.strict_parsing = false
   config.default_encoding = 'ISO-8859-1'
 end
@@ -54,14 +54,13 @@ Choose the XML processing library:
 [source,ruby]
 ----
 context = Moxml.new
-context.config.adapter = :nokogiri  # or :libxml, :oga, :rexml, :leptris
+context.config.adapter = :nokogiri  # or :libxml, :rexml, :leptris
 ----
 
 **Available adapters:**
 
 * `:nokogiri` - Default, full features
 * `:libxml` - Native performance
-* `:oga` - Pure Ruby
 * `:rexml` - Standard library
 * `:leptris` - Default on CRuby when available, fastest
 

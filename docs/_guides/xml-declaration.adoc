@@ -175,9 +175,6 @@ All supported adapters support declaration preservation:
 |Nokogiri
 |Uses `SaveOptions::NO_DECLARATION` flag
 
-|Oga
-|Custom serialization logic
-
 |REXML
 |Conditional declaration output
 

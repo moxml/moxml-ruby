@@ -255,7 +255,7 @@ all_text = doc.root.xpath('descendant::text()')
 
 === Adapter-specific considerations
 
-==== Nokogiri, LibXML, Oga
+==== Nokogiri, LibXML
 
 Full XPath 1.0 support - all examples above work perfectly.
 
