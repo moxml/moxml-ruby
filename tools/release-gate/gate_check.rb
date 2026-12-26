@@ -89,7 +89,7 @@ check.("Context#release keeps live wrappers working",
 stored_before = Moxml::Config.stored_default_adapter
 effective_before = Moxml::Config.default_adapter
 Moxml.with_config do
-  Moxml.configure { |config| config.default_adapter = :oga }
+  Moxml.configure { |config| config.default_adapter = :rexml }
 end
 check.("Moxml.with_config restores the class-level default adapter (#663)",
        Moxml::Config.default_adapter == effective_before &&
@@ -111,9 +111,8 @@ check.("XSLT on rexml is a named NotImplementedError", err.is_a?(Moxml::NotImple
 
 # 0.6.40 — the declaration rule (#653/#654), runtime removal (#657),
 # default-declaration reach (#655).
-ADAPTERS = %i[leptris nokogiri oga rexml libxml].freeze
+ADAPTERS = %i[leptris nokogiri rexml libxml].freeze
 NO_REMOVAL_FACE = %i[nokogiri libxml].freeze
-EMPTY_DEFAULT_UNDECLARES = %i[oga].freeze
 available = lambda do |name|
   Moxml.new(name)
   true
@@ -176,13 +175,6 @@ end
   check.("#{name}: the serialized root carries the declaration",
          root.to_xml[/^<r[^>]*>/] == '<r xmlns="http://ud.org/">', root.to_xml)
 end
-(LOADABLE & EMPTY_DEFAULT_UNDECLARES).each do |name|
-  c = Moxml.new(name)
-  d = c.parse('<r xmlns="http://d.org/"><u xmlns=""><d/></u></r>').root
-    .at_xpath("*[local-name()='u']/*[local-name()='d']")
-  check.("#{name}: an empty default declaration leaves no namespace", d.namespace.nil?, d.namespace&.uri)
-end
-
 # 0.6.46 — #669 end to end: a finding-bearing validation reaches the XSD
 # layer's REXML composition walk and reports its findings (no LoadError).
 require "tmpdir"

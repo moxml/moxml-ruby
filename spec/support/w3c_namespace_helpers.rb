@@ -30,8 +30,6 @@ ADAPTER_SKIP_TESTS = {
   # Test 006: ISO-8859-1 encoded IRI — adapters receive binary-read content
   # and may fail on encoding before namespace processing begins.
   "rmt-ns10-006" => :all,
-  # Test 047: DOCTYPE with colon in element name — Oga parser limitation.
-  "ht-ns10-047" => [:oga],
 }.freeze
 
 def skip_for_adapter?(test_id, adapter)

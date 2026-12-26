@@ -69,14 +69,10 @@ RSpec.describe "Namespace declarations across adapters" do
         expect(root.namespace&.uri).to eq("http://ud.org/")
         expect(resolved.call(local.call("a"))).to eq(["http://ud.org/", "http://ud.org/"])
         expect(resolved.call("#{local.call('a')}/#{local.call('b')}")).to eq(["http://ud.org/", "http://ud.org/"])
-        # oga's runtime registration overrides the islands' own
-        # declarations, the empty one included (D-26).
-        unless adapter_name == :oga # D-26
-          island = "#{local.call('i')}/#{local.call('c')}"
-          expect(resolved.call(island)).to eq(["http://other.org/", "http://other.org/"])
-          undeclared = "#{local.call('u')}/#{local.call('d')}"
-          expect(resolved.call(undeclared)).to eq([nil, ""])
-        end
+        island = "#{local.call('i')}/#{local.call('c')}"
+        expect(resolved.call(island)).to eq(["http://other.org/", "http://other.org/"])
+        undeclared = "#{local.call('u')}/#{local.call('d')}"
+        expect(resolved.call(undeclared)).to eq([nil, ""])
         expect(root.to_xml[/^<r[^>]*>/]).to eq('<r xmlns="http://ud.org/">')
       end
 
@@ -101,8 +97,7 @@ RSpec.describe "Namespace declarations across adapters" do
       # adapters rebind the SAME native without a generation bump.
       # The pin asserts the memo's one obligation — it never answers
       # differently from a fresh read of the native — on every lane,
-      # whatever that lane's rebinding face itself answers (on oga the
-      # row-direct faces diverge; D-27).
+      # whatever that lane's rebinding face itself answers.
       it "never lets an attribute's memoized namespace diverge from its native" do
         root = ctx.parse('<r xmlns:p="http://p.org/" xmlns:q="http://q.org/"><a p:k="v"/></r>').root
         attribute = root.at_xpath("*[local-name()='a']/@*[local-name()='k']")
@@ -130,17 +125,15 @@ RSpec.describe "Namespace declarations across adapters" do
       # rebind in the tree — no trip through the element's attribute
       # surface. Converged on nokogiri, rexml, libxml, and leptris
       # (leptris bindings >= 1.9.470.1 wire the result-row owner face,
-      # leptris-ruby#712). oga's rows carry no owner element — D-27.
+      # leptris-ruby#712).
       def row_direct_namespace_lane?(name)
-        return false if name == :oga # D-27
-
         return Moxml::Adapter::Leptris::RESULT_ROW_OWNER_FACE if name == :leptris
 
         true
       end
       it "resolves and rebinds through the detached XPath row itself" do
         unless row_direct_namespace_lane?(adapter_name)
-          skip adapter_name == :oga ? "oga rows carry no owner element (D-27)" : "requires the leptris result-row owner face (leptris >= 1.9.470.1)"
+          skip "requires the leptris result-row owner face (leptris >= 1.9.470.1)"
         end
         root = ctx.parse('<r xmlns:p="http://p.org/" xmlns:q="http://q.org/"><a p:k="v"/></r>').root
         element = root.at_xpath("*[local-name()='a']")

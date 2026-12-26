@@ -247,7 +247,7 @@ module Moxml
     # URI of an attribute's namespace, nil for the no-namespace case.
     #
     # Uses the attribute's own namespace when the native binding
-    # exposes one with a URI (nokogiri/oga/libxml, and rexml for
+    # exposes one with a URI (nokogiri/libxml, and rexml for
     # declared prefixes). Otherwise reconstructs it from the attribute
     # prefix via the element's in-scope declarations — covering
     # adapters that report a prefix without resolving it (rexml for

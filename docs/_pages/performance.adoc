@@ -276,7 +276,7 @@ round trip per create/attach/attribute call:
 
 The fragment must be namespace-self-contained and well-formed as
 the content of one wrapper element. Supported on leptris, nokogiri,
-oga, and rexml.
+and rexml.
 
 === Lazy result sets
 

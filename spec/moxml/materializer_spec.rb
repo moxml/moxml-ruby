@@ -97,7 +97,7 @@ RSpec.describe Moxml::Materializer do
 
   describe "materialize_fields (issue #143)" do
     it "streams the same data as the Hash snapshot form on every adapter" do
-      %i[leptris nokogiri rexml oga].each do |adapter|
+      %i[leptris nokogiri rexml].each do |adapter|
         skip "adapter not installed" unless Moxml::Adapter.available?(adapter)
 
         ctx = Moxml.new(adapter)

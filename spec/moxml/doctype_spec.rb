@@ -48,7 +48,7 @@ RSpec.describe Moxml::Doctype do
   end
 
   describe "parsing" do
-    %i[nokogiri oga rexml libxml].each do |adapter_name|
+    %i[nokogiri rexml libxml].each do |adapter_name|
       context "with #{adapter_name} adapter" do
         let(:ctx) { Moxml.new(adapter_name) }
 

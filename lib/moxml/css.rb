@@ -143,8 +143,8 @@ module Moxml
       when :adjacent
         # The FIRST following sibling, constrained to the test +
         # predicates (the CSS + semantics) — one combined
-        # predicate, which oga's XPath subset parses (chained
-        # [1][self::x] it does not).
+        # predicate, portable across the engines' XPath subsets
+        # (chained [1][self::x] is not).
         name_test = if local_names
                       tag == "*" ? nil : "local-name() = '#{tag}'"
                     else

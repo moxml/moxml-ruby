@@ -91,7 +91,7 @@ RSpec.shared_examples "Moxml::Element" do
       end
 
       it "sets inner XML with mixed top-level nodes" do
-        # Structure, not serialization spelling: rexml/oga expand
+        # Structure, not serialization spelling: rexml expands
         # empty tags.
         element.inner_xml = "a<c1/>b<c2 v='1'/>c"
         kids = element.children

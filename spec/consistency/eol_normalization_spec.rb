@@ -14,13 +14,12 @@ require "spec_helper"
 # Adapter status (verified 2026-09-25):
 #   nokogiri/libxml - conform on all three surfaces
 #   rexml           - text/cdata conform; attrs EOL-only ("x\ny")
-#   oga             - preserves raw CR everywhere (upstream)
 #   leptris         - fixed in engine 1.9.240 (leptris#1355,
 #                     leptris-ruby#326); skipped below until the
 #                     binding release vending that engine rides
 #                     (gate: binding 1.9.240).
 RSpec.describe "XML line-ending normalization" do
-  EOL_NORMALIZATION_ADAPTERS = %i[leptris nokogiri oga rexml libxml].freeze # rubocop:disable Lint/ConstantDefinitionInBlock, RSpec/LeakyConstantDeclaration
+  EOL_NORMALIZATION_ADAPTERS = %i[leptris nokogiri rexml libxml].freeze # rubocop:disable Lint/ConstantDefinitionInBlock, RSpec/LeakyConstantDeclaration
 
   def with_adapter(name)
     ctx = Moxml.new(name)
@@ -40,8 +39,6 @@ RSpec.describe "XML line-ending normalization" do
     EOL_NORMALIZATION_ADAPTERS.each do |name|
       next unless leptris_fixed?(name)
 
-      skip "D-02: oga preserves raw CR (upstream)" if name == :oga
-
       with_adapter(name) do |ctx|
         text = ctx.parse("<r>a\r\nb\rc</r>").root.children.first
         expect(text.content).to eq("a\nb\nc"), "#{name}: #{text.content.inspect}"
@@ -53,8 +50,6 @@ RSpec.describe "XML line-ending normalization" do
     EOL_NORMALIZATION_ADAPTERS.each do |name|
       next unless leptris_fixed?(name)
 
-      skip "D-02: oga preserves raw CR (upstream)" if name == :oga
-
       with_adapter(name) do |ctx|
         cdata = ctx.parse("<r><![CDATA[a\r\nb]]></r>").root.children.first
         expect(cdata.content).to eq("a\nb"), "#{name}: #{cdata.content.inspect}"
@@ -65,8 +60,6 @@ RSpec.describe "XML line-ending normalization" do
   it "preserves CR from character references" do
     EOL_NORMALIZATION_ADAPTERS.each do |name|
       next unless leptris_fixed?(name)
-
-      skip "D-02: oga preserves raw CR (upstream)" if name == :oga
 
       with_adapter(name) do |ctx|
         text = ctx.parse("<r>a&#13;b</r>").root.children.first

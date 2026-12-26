@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 require "openssl"
-require "base64"
 
 module Moxml
   module Signature
@@ -44,7 +43,7 @@ module Moxml
         end
 
         def digest_base64(data)
-          Base64.strict_encode64(digest(data))
+          Signature.encode64(digest(data))
         end
 
         def compute_digest(data)

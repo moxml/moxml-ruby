@@ -98,7 +98,7 @@ RSpec.describe "Moxml CSS selection (#362.1)" do
       }
     end
 
-    %i[nokogiri leptris oga rexml].each do |adapter_name|
+    %i[nokogiri leptris rexml].each do |adapter_name|
       describe "on #{adapter_name}" do
         let(:ctx) { Moxml.new(adapter_name) }
         let(:doc) { ctx.parse(source) }

@@ -143,7 +143,7 @@ RSpec.describe Moxml::Element do
 
   describe "#append_xml" do
     it "appends a fragment's top-level nodes with entities round-tripped" do
-      %w[leptris nokogiri oga rexml].each do |adapter|
+      %w[leptris nokogiri rexml].each do |adapter|
         ctx = Moxml.new(adapter.to_sym)
         doc = ctx.parse(%(<root/>))
         result = doc.root.append_xml(%(<a x="1">t1 &amp; u</a><b/>tail))

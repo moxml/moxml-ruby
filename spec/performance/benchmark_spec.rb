@@ -36,7 +36,6 @@ RSpec.shared_examples "Performance Examples" do
       let(:thresholds) do
         {
           nokogiri: { parser: 8, serializer: 500 },
-          oga: { parser: 5, serializer: 50 },
           rexml: { parser: 0, serializer: 1 },
           libxml: { parser: 200, serializer: 30 },
           leptris: { parser: 1300, serializer: 600 },

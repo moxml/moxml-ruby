@@ -711,7 +711,7 @@ RSpec.describe "Ractor safety" do
     it "keeps optional engines unloaded at require time" do
       out = run_ractor_script(<<~'RUBY')
         require "moxml"
-        %i[Yeptris Leptris Nokogiri LibXML Oga].each do |name|
+        %i[Yeptris Leptris Nokogiri LibXML].each do |name|
           abort "#{name} loaded" if Object.const_defined?(name)
         end
         unless $LOADED_FEATURES.grep(/yeptris/).empty?
@@ -793,7 +793,7 @@ RSpec.describe "Ractor safety" do
         end
         capable = %i[leptris rexml].map { |name| Moxml::Adapter.ractor_capable?(name) }
         r = Ractor.new do
-          %i[nokogiri libxml oga].map do |name|
+          %i[nokogiri libxml].map do |name|
             begin
               Moxml.new(name).parse("<r/>")
               [name, :bad]

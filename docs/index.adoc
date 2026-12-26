@@ -26,7 +26,7 @@ differences are tracked in the link:_pages/divergences[divergence register].
 == Key features
 
 * **Unified interface** - Consistent API across different XML libraries
-* **Multiple adapters** - Support for Nokogiri, LibXML, Oga, REXML, and Leptris
+* **Multiple adapters** - Support for Nokogiri, LibXML, REXML, and Leptris
 * **Full XPath support** - Native XPath querying with namespace handling
 * **SAX parsing** - Memory-efficient event-driven XML processing
 * **Ruby-idiomatic** - Natural, expressive API for XML manipulation
@@ -87,10 +87,6 @@ Learn about supported XML libraries
 | link:pages/adapters/libxml[LibXML]
 | Alternative to Nokogiri, full features
 | Very Fast
-
-| link:pages/adapters/oga[Oga]
-| Pure Ruby, no C extensions
-| Fast
 
 | link:pages/adapters/rexml[REXML]
 | Standard library, maximum portability

@@ -19,7 +19,7 @@
 # Usage:
 #   bundle exec ruby benchmark/scoreboard.rb                  # all rows
 #   SCORE_ROWS=parse,serialize bundle exec ruby benchmark/scoreboard.rb
-#   SCORE_ADAPTER=oga bundle exec ruby benchmark/scoreboard.rb
+#   SCORE_ADAPTER=nokogiri bundle exec ruby benchmark/scoreboard.rb
 #   SCORE_JSON=benchmark/scoreboard.json bundle exec ruby benchmark/scoreboard.rb
 #   SCORE_LOCK=1 bundle exec ruby benchmark/scoreboard.rb     # parity gate
 #

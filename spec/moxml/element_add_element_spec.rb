@@ -9,7 +9,7 @@ require "spec_helper"
 # the contract: a missing base default NoMethodErrors on non-face
 # adapters, a broken fallback loses attributes or the attach.
 RSpec.describe Moxml::Element do
-  ELEMENT_ADD_ELEMENT_ADAPTERS = %i[leptris nokogiri oga rexml libxml].freeze # rubocop:disable Lint/ConstantDefinitionInBlock, RSpec/LeakyConstantDeclaration
+  ELEMENT_ADD_ELEMENT_ADAPTERS = %i[leptris nokogiri rexml libxml].freeze # rubocop:disable Lint/ConstantDefinitionInBlock, RSpec/LeakyConstantDeclaration
 
   def with_adapter(name)
     ctx = Moxml.new(name)

@@ -8,9 +8,18 @@ RSpec.describe Moxml::Entity do
   describe ".preprocess_entities" do
     it "marks non-standard entities and leaves the five standard ones" do
       marked = described_class.preprocess_entities("a &copy; b &amp; c &lt;")
-      expect(marked).to include("#{described_class::MARKER}copy;")
+      expect(marked).to include(described_class.reference_marker("copy"))
       expect(marked).to include("&amp;")
       expect(marked).to include("&lt;")
+    end
+
+    it "keys every marker to its entity name" do
+      marked = described_class.preprocess_entities("a &copy; b &copy; c &nbsp;")
+
+      references = marked.scan(described_class::MARKER_RE)
+      expect(references.map { |tag, name| [name, tag] })
+        .to all(satisfy { |(name, tag)| tag == described_class.tag(name) })
+      expect(references.map(&:last)).to eq(%w[copy copy nbsp])
     end
 
     it "returns the input untouched when it contains no ampersand" do
@@ -37,7 +46,9 @@ RSpec.describe Moxml::Entity do
   end
 
   describe ".preprocess_with_marker_flag" do
-    let(:marker) { described_class::MARKER }
+    def marker(name)
+      described_class.reference_marker(name)
+    end
 
     {
       "a CDATA section" => "<![CDATA[A&trade; B]]>",
@@ -59,7 +70,7 @@ RSpec.describe Moxml::Entity do
         processed, marked = described_class.preprocess_with_marker_flag(
           "<a>&copy;#{construct}",
         )
-        expect(processed).to eq("<a>#{marker}copy;#{construct}")
+        expect(processed).to eq("<a>#{marker('copy')}#{construct}")
         expect(marked).to be(true)
       end
     end
@@ -69,8 +80,8 @@ RSpec.describe Moxml::Entity do
         '<a b="&reg;"><![CDATA[&trade;]]>&copy;<!--&trade;-->&nbsp;&amp;</a>',
       )
       expect(processed).to eq(
-        "<a b=\"#{marker}reg;\"><![CDATA[&trade;]]>#{marker}copy;" \
-        "<!--&trade;-->#{marker}nbsp;&amp;</a>",
+        "<a b=\"#{marker('reg')}\"><![CDATA[&trade;]]>#{marker('copy')}" \
+        "<!--&trade;-->#{marker('nbsp')}&amp;</a>",
       )
       expect(marked).to be(true)
     end
@@ -80,8 +91,8 @@ RSpec.describe Moxml::Entity do
         "<a><![CDATA[<!-- &trade; ]]>&copy;<!-- <![CDATA[ &trade; -->&reg;</a>",
       )
       expect(processed).to eq(
-        "<a><![CDATA[<!-- &trade; ]]>#{marker}copy;" \
-        "<!-- <![CDATA[ &trade; -->#{marker}reg;</a>",
+        "<a><![CDATA[<!-- &trade; ]]>#{marker('copy')}" \
+        "<!-- <![CDATA[ &trade; -->#{marker('reg')}</a>",
       )
     end
 
@@ -90,8 +101,8 @@ RSpec.describe Moxml::Entity do
         %(<!DOCTYPE a [<!ENTITY e "x&trade;"><!-- don't &copy; ]> --><?p &reg;?>]><a/>),
       )
       expect(processed).to eq(
-        %(<!DOCTYPE a [<!ENTITY e "x#{marker}trade;"><!-- don't #{marker}copy; ]> -->) +
-        %(<?p #{marker}reg;?>]><a/>),
+        %(<!DOCTYPE a [<!ENTITY e "x#{marker('trade')}"><!-- don't #{marker('copy')} ]> -->) +
+        %(<?p #{marker('reg')}?>]><a/>),
       )
       expect(marked).to be(true)
     end
@@ -101,7 +112,7 @@ RSpec.describe Moxml::Entity do
         %(<!DOCTYPE a [<!ENTITY o "<!-- ">]><a>&nbsp;<!-- &trade; --></a>),
       )
       expect(processed).to eq(
-        %(<!DOCTYPE a [<!ENTITY o "<!-- ">]><a>#{marker}nbsp;<!-- &trade; --></a>),
+        %(<!DOCTYPE a [<!ENTITY o "<!-- ">]><a>#{marker('nbsp')}<!-- &trade; --></a>),
       )
     end
   end
@@ -125,14 +136,29 @@ RSpec.describe Moxml::Entity do
   describe ".restore_entities" do
     it "maps markers back to named references" do
       restored = described_class.restore_entities(
-        "a#{described_class::MARKER}copy;b",
+        "a#{described_class.reference_marker('copy')}b",
       )
       expect(restored).to eq("a&copy;b")
     end
 
     it "restores markers a native serializer rendered as character references" do
-      expect(described_class.restore_entities("a&#xFFFC;&#xFEFF;copy;b"))
-        .to eq("a&copy;b")
+      serialized = described_class.reference_marker("copy")
+        .sub(described_class::MARKER, "&#xFFFC;&#xFEFF;")
+      expect(described_class.restore_entities("a#{serialized}b")).to eq("a&copy;b")
+    end
+
+    # GHSA-rxc2-66gj-vrmx: a marker in untrusted data carries no valid
+    # tag, so it never turns into a reference the input did not contain.
+    it "leaves an unkeyed marker in data as literal text" do
+      input = "a#{described_class::MARKER}evil;b"
+
+      expect(described_class.restore_entities(input)).to eq(input)
+    end
+
+    it "leaves a marker whose tag does not verify for its name as literal text" do
+      forged = "#{described_class::MARKER}#{described_class.tag('nbsp')}evil;"
+
+      expect(described_class.restore_entities(forged)).to eq(forged)
     end
 
     it "returns marker-free strings without a regex pass" do

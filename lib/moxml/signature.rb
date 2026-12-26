@@ -1,13 +1,12 @@
 # frozen_string_literal: true
 
 require "openssl"
-require "base64"
 
 module Moxml
   # W3C XML Signature (xmldsig-core-1.1) processing for any moxml adapter.
   #
   # All XML operations flow through Moxml::Document / Moxml::Element; the
-  # signature module never touches the underlying adapter (Nokogiri, Oga,
+  # signature module never touches the underlying adapter (Nokogiri,
   # REXML, LibXML) directly.
   module Signature
     DSIG_NS = "http://www.w3.org/2000/09/xmldsig#"
@@ -55,6 +54,18 @@ module Moxml
 
       def verify(context:, document:, key: nil, **options)
         Verifier.new(context: context, document: document, key: key, **options).verify
+      end
+
+      # Strict base64 (RFC 4648) without the base64 gem: base64 is a
+      # bundled gem on Ruby 3.4+ and is not part of every consumer
+      # bundle (#802). Both raise ArgumentError on malformed input, as
+      # Base64.strict_decode64 does.
+      def decode64(string)
+        string.unpack1("m0")
+      end
+
+      def encode64(bytes)
+        [bytes].pack("m0")
       end
 
       private

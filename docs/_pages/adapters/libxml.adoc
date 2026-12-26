@@ -174,7 +174,7 @@ Based on benchmarks:
 
 **Avoid LibXML when:**
 
-* Pure Ruby is required (use link:oga[Oga])
+* Pure Ruby is required (use link:rexml[REXML])
 * DOCTYPE round-trip is essential
 * You need wider community/ecosystem (use link:nokogiri[Nokogiri])
 

@@ -136,7 +136,7 @@ RSpec.describe Moxml::Node do
   end
 
   describe "#path" do
-    %i[nokogiri oga rexml libxml].each do |adapter_name|
+    %i[nokogiri rexml libxml].each do |adapter_name|
       context "with #{adapter_name} adapter" do
         let(:ctx) { Moxml.new(adapter_name) }
         let(:doc) do
@@ -186,7 +186,7 @@ RSpec.describe Moxml::Node do
   end
 
   describe "#line_number" do
-    %i[nokogiri oga rexml libxml].each do |adapter_name|
+    %i[nokogiri rexml libxml].each do |adapter_name|
       tracks_source_lines = adapter_name.eql?(:nokogiri) || adapter_name.eql?(:libxml)
       context "with #{adapter_name} adapter" do
         let(:ctx) { Moxml.new(adapter_name) }

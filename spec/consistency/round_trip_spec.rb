@@ -245,7 +245,7 @@ def universal_attributes(element)
 
   # Handle different attribute formats across adapters
   result_attrs = if attrs.respond_to?(:map)
-                   # Nokogiri, Oga: array of Moxml::Attribute objects
+                   # Nokogiri: array of Moxml::Attribute objects
                    attrs.to_h { |attr| [attr.name, normalize_type_attribute(attr.name, attr.value)] }
                  elsif attrs.respond_to?(:to_h)
                    # Hash-like objects
@@ -325,8 +325,8 @@ KNOWN_ELEMENT_ORDERING_ISSUES = Set.new([])
 RSpec.describe "Round-trip XML Testing", :round_trip do
   # Explicit adapter names for clarity and maintainability.
   # Can be limited via MOXML_ROUNDTRIP_ADAPTERS env var (comma-separated).
-  # Default: all adapters. Use "nokogiri,oga" for fast CI checks.
-  ALL_ADAPTERS = %i[nokogiri oga rexml].freeze
+  # Default: all adapters. Use "nokogiri" for fast CI checks.
+  ALL_ADAPTERS = %i[nokogiri rexml].freeze
 
   def self.adapter_names
     @adapter_names ||= if ENV["MOXML_ROUNDTRIP_ADAPTERS"]

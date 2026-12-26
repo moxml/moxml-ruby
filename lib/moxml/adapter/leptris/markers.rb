@@ -31,8 +31,16 @@ module Moxml
           end
         end
 
+        # One pass over marker-bearing text: a verified marker, a bare
+        # marker (data), a run of other characters, or a single marker
+        # character — every character of the content is consumed.
+        SPLIT_RE = /\u{FFFC}\u{FEFF}(#{Entity::TAG_PATTERN})(#{Entity::NAME_PATTERN});|\u{FFFC}\u{FEFF}|[^\u{FFFC}\u{FEFF}]+|[\u{FFFC}\u{FEFF}]/
+
         # Expand marker-bearing text nodes into the child sequence the
-        # moxml contract exposes: text, EntityReference, text, ...
+        # moxml contract exposes: text, EntityReference, text, ... A
+        # marker this process did not mint (its tag does not verify)
+        # is data and stays in the text flow, marker included
+        # (GHSA-rxc2-66gj-vrmx).
         def split_entity_markers(natives, parent)
           result = []
           natives.each do |child|
@@ -44,12 +52,19 @@ module Moxml
               content.force_encoding("UTF-8")
             end
             if content&.include?(Entity::MARKER)
-              content.scan(Moxml::RactorLocal.regexp(/([^#{Entity::MARKER}]*)(?:#{Entity::MARKER}([\w.:-]+);)?/o)) do
-                text_part = Regexp.last_match(1)
+              buffer = +""
+              content.scan(Moxml::RactorLocal.regexp(SPLIT_RE)) do
+                tag = Regexp.last_match(1)
                 name = Regexp.last_match(2)
-                result << CustomizedLeptris::TextSegment.new(text_part, parent) unless text_part.empty?
-                result << CustomizedLeptris::EntityReference.new(name) if name
+                if name && tag == Entity.tag(name)
+                  result << CustomizedLeptris::TextSegment.new(buffer, parent) unless buffer.empty?
+                  buffer = +""
+                  result << CustomizedLeptris::EntityReference.new(name)
+                else
+                  buffer << Regexp.last_match(0)
+                end
               end
+              result << CustomizedLeptris::TextSegment.new(buffer, parent) unless buffer.empty?
             else
               result << child
             end

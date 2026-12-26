@@ -41,6 +41,7 @@ TODO*
 .DS_Store
 /.kilocode
 /*.md
+!SECURITY.md
 
 .rubocop-https*
 
