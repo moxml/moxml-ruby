@@ -67,4 +67,15 @@ RSpec.shared_examples "Moxml::Cdata" do
       expect(element.text).to eq("replacement")
     end
   end
+
+  describe "marked content" do
+    it "stays one node beside an entity reference" do
+      parsed = context.parse("<a>&copy;</a>")
+      marked = Moxml.preprocess_entities("A&trade; B")
+      parsed.root.add_child(parsed.create_cdata(marked))
+
+      expect(parsed.root.children.grep(Moxml::Cdata).size).to eq(1)
+      expect(parsed.root.to_xml).to include("&copy;<![CDATA[A&trade; B]]>")
+    end
+  end
 end

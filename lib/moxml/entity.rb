@@ -13,7 +13,8 @@ module Moxml
   #    entity references to a two-character marker (see MARKER) so
   #    the reference survives native parsing verbatim. The five
   #    standard entities (&amp; &lt; &gt; &quot; &apos;) are NOT
-  #    converted.
+  #    converted. In markup, `&` is literal inside CDATA sections,
+  #    comments and processing instructions, so those stay verbatim.
   # 2. Read time — marker-bearing text is split into text and
   #    Entity::Reference nodes (adapters whose natives cannot hold
   #    references), or decoded in place (.decode_entities covers the
@@ -48,6 +49,23 @@ module Moxml
     # predefined entities (the overwhelmingly common case) skip the
     # marker gsub's full-buffer copy entirely.
     NON_STANDARD_ENTITY_RE = /&(?!amp;|lt;|gt;|quot;|apos;)(#{NAME_PATTERN});/
+
+    # What follows the `<` of a construct where `&` is literal. Each
+    # also ends at \z: an unterminated one runs to the end of input,
+    # so no opener is ever rescanned (linear time).
+    LITERAL_CONSTRUCT_PATTERN =
+      "!\\[CDATA\\[.*?(?:\\]\\]>|\\z)|!--.*?(?:-->|\\z)|\\?.*?(?:\\?>|\\z)"
+    QUOTED_PATTERN = "\"[^\"]*(?:\"|\\z)|'[^']*(?:'|\\z)"
+    # A DOCTYPE is one token because a quoted value in its internal
+    # subset may hold `<!--` without opening a comment.
+    DOCTYPE_PATTERN =
+      "!DOCTYPE(?:[^\\[>\"']|#{QUOTED_PATTERN})*+" \
+      "(?:\\[(?:[^\\]<\"']|#{QUOTED_PATTERN}|<(?:#{LITERAL_CONSTRUCT_PATTERN})?)*+[^>]*)?" \
+      "(?:>|\\z)".freeze
+    MARKUP_ENTITY_RE =
+      /#{NON_STANDARD_ENTITY_RE}|<(?=[!?])(?:#{LITERAL_CONSTRUCT_PATTERN}|#{DOCTYPE_PATTERN})/m
+    private_constant :LITERAL_CONSTRUCT_PATTERN, :QUOTED_PATTERN,
+                     :DOCTYPE_PATTERN, :MARKUP_ENTITY_RE
 
     C_ENTITY_PROBE_KEY = :__moxml_entity_c_entity_probe__
 
@@ -111,7 +129,10 @@ module Moxml
     # path serves text emitters whose payloads legitimately BEGIN
     # with an XML declaration (verbatim data), and rewriting them
     # is a content mutation.
-    def preprocess_with_marker_flag(xml, rewrite_encoding: false)
+    #
+    # markup: false treats the input as character data, where a
+    # `<!--` or `<![CDATA[` is text and hides no entity.
+    def preprocess_with_marker_flag(xml, rewrite_encoding: false, markup: true)
       return ["", false] if xml.nil?
 
       str = if xml.encoding == Encoding::BINARY
@@ -141,17 +162,26 @@ module Moxml
       # binding loads lazily, so the probe is resolved on first use.
       return [str, false] unless nonstandard_entity?(str)
 
-      marked = false
-      processed = str.gsub(Moxml::RactorLocal.regexp(NAME_RE)) do |match|
-        name = ::Regexp.last_match(1)
-        if STANDARD_ENTITIES.include?(name)
-          match
+      processed = markup ? mark_markup_entities(str) : mark_entities(str)
+      processed == str ? [str, false] : [processed, true]
+    end
+
+    def mark_entities(str)
+      str.gsub(Moxml::RactorLocal.regexp(NON_STANDARD_ENTITY_RE)) do
+        "#{MARKER}#{::Regexp.last_match(1)};"
+      end
+    end
+
+    def mark_markup_entities(str)
+      str.gsub(Moxml::RactorLocal.regexp(MARKUP_ENTITY_RE)) do |token|
+        if token.start_with?("&")
+          "#{MARKER}#{token.byteslice(1..)}"
+        elsif token.start_with?("<!DOCTYPE")
+          mark_entities(token)
         else
-          marked = true
-          "#{MARKER}#{name};"
+          token
         end
       end
-      [processed, marked]
     end
 
     # The general path (#604): entity marking + UTF-8 normalization
@@ -159,7 +189,7 @@ module Moxml
     # with an XML declaration are verbatim data here (text emitters),
     # not parse payloads.
     def preprocess_entities(xml)
-      preprocess_with_marker_flag(xml)[0]
+      preprocess_with_marker_flag(xml, markup: false)[0]
     end
 
     # The document-parse-entry path: everything preprocess_entities

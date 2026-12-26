@@ -27,6 +27,83 @@ RSpec.describe Moxml::Entity do
     it "returns an empty string for nil" do
       expect(described_class.preprocess_entities(nil)).to eq("")
     end
+
+    it "marks entities in character data that resembles markup" do
+      text = "<!--&copy;--> <![CDATA[&trade;]]> <?p &reg;?>"
+      marked = described_class.preprocess_entities(text)
+      expect(marked.scan(described_class::MARKER).size).to eq(3)
+      expect(described_class.restore_entities(marked)).to eq(text)
+    end
+  end
+
+  describe ".preprocess_with_marker_flag" do
+    let(:marker) { described_class::MARKER }
+
+    {
+      "a CDATA section" => "<![CDATA[A&trade; B]]>",
+      "a multi-line CDATA section" => "<![CDATA[A\n&trade;\n]] > B]]>",
+      "a comment" => "<!-- A&trade; B -->",
+      "a processing instruction" => "<?p A&trade; B?>",
+      "an unterminated CDATA section" => "<![CDATA[A&trade; B",
+      "an unterminated comment" => "<!-- A&trade; B",
+      "an unterminated processing instruction" => "<?p A&trade; B",
+    }.each do |description, construct|
+      it "returns the input unmarked when the only entity is in #{description}" do
+        input = "<a>#{construct}"
+        processed, marked = described_class.preprocess_with_marker_flag(input)
+        expect(processed).to equal(input)
+        expect(marked).to be(false)
+      end
+
+      it "marks an entity before #{description}, not inside it" do
+        processed, marked = described_class.preprocess_with_marker_flag(
+          "<a>&copy;#{construct}",
+        )
+        expect(processed).to eq("<a>#{marker}copy;#{construct}")
+        expect(marked).to be(true)
+      end
+    end
+
+    it "marks entities between and after literal constructs" do
+      processed, marked = described_class.preprocess_with_marker_flag(
+        '<a b="&reg;"><![CDATA[&trade;]]>&copy;<!--&trade;-->&nbsp;&amp;</a>',
+      )
+      expect(processed).to eq(
+        "<a b=\"#{marker}reg;\"><![CDATA[&trade;]]>#{marker}copy;" \
+        "<!--&trade;-->#{marker}nbsp;&amp;</a>",
+      )
+      expect(marked).to be(true)
+    end
+
+    it "ends a literal construct at its own terminator only" do
+      processed, = described_class.preprocess_with_marker_flag(
+        "<a><![CDATA[<!-- &trade; ]]>&copy;<!-- <![CDATA[ &trade; -->&reg;</a>",
+      )
+      expect(processed).to eq(
+        "<a><![CDATA[<!-- &trade; ]]>#{marker}copy;" \
+        "<!-- <![CDATA[ &trade; -->#{marker}reg;</a>",
+      )
+    end
+
+    it "marks every entity in a DOCTYPE internal subset" do
+      processed, marked = described_class.preprocess_with_marker_flag(
+        %(<!DOCTYPE a [<!ENTITY e "x&trade;"><!-- don't &copy; ]> --><?p &reg;?>]><a/>),
+      )
+      expect(processed).to eq(
+        %(<!DOCTYPE a [<!ENTITY e "x#{marker}trade;"><!-- don't #{marker}copy; ]> -->) +
+        %(<?p #{marker}reg;?>]><a/>),
+      )
+      expect(marked).to be(true)
+    end
+
+    it "does not open a comment from a quoted value in a DOCTYPE" do
+      processed, = described_class.preprocess_with_marker_flag(
+        %(<!DOCTYPE a [<!ENTITY o "<!-- ">]><a>&nbsp;<!-- &trade; --></a>),
+      )
+      expect(processed).to eq(
+        %(<!DOCTYPE a [<!ENTITY o "<!-- ">]><a>#{marker}nbsp;<!-- &trade; --></a>),
+      )
+    end
   end
 
   describe ".decode_entities" do
