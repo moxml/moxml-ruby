@@ -12,18 +12,29 @@ module Moxml
     # registries strong). Ruby 3.4 rewrote WeakMap and is safe.
     # MRI < 3.4 takes the strong identity-Hash fallback (with the
     # 65,536 valve in register_wrapper).
-    # Ruby >= 4.0 joins the strong fallback (ruby#489 / #487 class):
-    # 4.0's GC rework drops the weak wrapper entries mid-hydration —
-    # orphaned Leptris documents, freed pools, segfaults in
-    # leptris_element_get_document and 'Memory allocation failed' on
-    # the adoption walk. The gate reads as a version ALLOWLIST of
-    # WeakMap semantics we have validated, not a floor.
+    # The 4.0 line rode the same fallback from 5f52d1ab (ruby#489 /
+    # #487 class: "4.0's GC rework drops the weak wrapper entries
+    # mid-hydration"). That commit also recorded that the fallback did
+    # NOT stop the crash it was aimed at: the orphaning was in the
+    # adapter's document-hold chain, which has since been closed —
+    # leptris >= 1.9.163.5 exposes the owning document on the native
+    # itself (NATIVE_MUTATIONS_COHERENT / NN_DOCUMENT), so a native in
+    # use keeps its C document alive and no wrapper registry is
+    # load-bearing for it. What the fallback DID do is pin every
+    # document a reused context ever parsed (#822: ~30 KB per 1.2 KB
+    # document, unbounded below the valve), so 4.0.x is back on the
+    # weak registry.
+    # Validated on 4.0.7: WeakMap keeps its 3.4 identity semantics and
+    # API (delete/size/each/key?), entries die with the native, and
+    # 10,000 pairs cycled through GC, GC.stress and GC.compact neither
+    # crash nor drop a live entry. >= 4.1 stays on the fallback: that
+    # lane is unvalidated here and carries its own GC retention
+    # anomaly (#801).
     RUBY_VERSION_SEGMENTS = RUBY_VERSION.split(".").map(&:to_i).freeze
     WEAK_WRAPPERS = !defined?(ObjectSpace::WeakMap).nil? &&
       !(RUBY_ENGINE == "ruby" &&
         ((RUBY_VERSION_SEGMENTS <=> [3, 4]).negative? ||
-         (RUBY_VERSION_SEGMENTS <=> [4, 0]).positive? ||
-         RUBY_VERSION_SEGMENTS == [4, 0]))
+         (RUBY_VERSION_SEGMENTS <=> [4, 1]) >= 0))
     attr_reader :config
 
     def initialize(adapter = nil, parent: nil)
