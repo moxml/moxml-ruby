@@ -83,6 +83,23 @@ RSpec.describe Moxml::Context do
     end
   end
 
+  # #822: the registry flavor is a version ALLOWLIST of validated
+  # WeakMap semantics, and the 4.0 line was taken off it by 5f52d1ab —
+  # whose own note records that the strong fallback did not stop the
+  # crash it was aimed at, while it did make a reused context pin every
+  # document it parsed. Pinned here so re-adding that exclusion is a
+  # spec failure and not a memory report from the field.
+  describe "wrapper registry flavor" do
+    it "takes the weak registry on the Ruby 4.0 line" do
+      # A version gate, not a divergence: which registry flavor a
+      # runtime gets is decided by WEAK_WRAPPERS, so only the 4.0 line
+      # can answer this one.
+      skip "requires the Ruby 4.0 line" unless RUBY_VERSION.start_with?("4.0.")
+
+      expect(Moxml::Context::WEAK_WRAPPERS).to be(true)
+    end
+  end
+
   describe "#release" do
     it "forgets the registry's wrappers while they keep answering" do
       doc = context.parse("<root><a/></root>")
@@ -120,7 +137,7 @@ RSpec.describe Moxml::Context do
     end
   end
 
-  # #648: on the strong-registry engines (CRuby < 3.4 and >= 4.0) a
+  # #648: on the strong-registry engines (CRuby < 3.4 and >= 4.1) a
   # registered wrapper pins its native, and the native its whole
   # document, for the context's lifetime until the context releases.
   # A scope that dies with its document lets go on either lane.
@@ -175,6 +192,26 @@ RSpec.describe Moxml::Context do
       expect(live_payloads).to eq(0)
     end
 
+    # #822: the registry is the one thing a REUSED context cannot shed
+    # — a caller that parses all process long hands one context around
+    # and never calls #release. On the weak lane the entries die with
+    # the wrappers the caller dropped, so nothing accumulates; on the
+    # strong lane that is exactly the documented #648 trade (the
+    # context pins until it releases), which is why the lane is the
+    # assertion, not the count.
+    it "sheds a dropped batch on a reused context without #release" do
+      # The lane is the assertion: which flavor a runtime gets is a
+      # version allowlist (a deployment fact, not a divergence), and
+      # the strong lane's pinning is the documented #648 trade — the
+      # sibling example above pins that lane's half.
+      skip "requires a weak-registry engine (#648)" unless Moxml::Context::WEAK_WRAPPERS
+
+      register_batch(context, 300)
+      collect_until_gone
+
+      expect(live_payloads).to eq(0)
+    end
+
     private
 
     # Built in its own frame so no stale stack slot keeps the pair
@@ -184,6 +221,13 @@ RSpec.describe Moxml::Context do
       wrapper = payload_class.new
       wrapper.native = native
       target.register_wrapper(native, wrapper)
+      nil
+    end
+
+    # 300 pairs over ONE context: the parse-and-drop shape of #822,
+    # where the strong registry grew a wrapper per native.
+    def register_batch(target, count)
+      count.times { register_pair(target) }
       nil
     end
 

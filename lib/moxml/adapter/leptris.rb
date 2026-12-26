@@ -879,8 +879,8 @@ module Moxml
           # The registry memo is a fast path: the binding's own
           # per-document wrap cache already answers the same bridge for
           # the same pointer, which is what makes the bridge
-          # identity-stable. On the strong engines (workers, and
-          # Ruby >= 4.0 where Context::WEAK_WRAPPERS is false) a
+          # identity-stable. On the strong engines (workers, and every
+          # runtime where Context::WEAK_WRAPPERS is false) a
           # class-level memo pins every bridged native — and, through
           # it, its document — for the process (lutaml#1352), so the
           # memo is used only where the registry is weak.
@@ -1376,7 +1376,7 @@ module Moxml
           # climbs to the root and reads it). Where the native layer
           # exposes the owning document (NATIVE_MUTATIONS_COHERENT),
           # doc_for never reads it, and on the strong engines
-          # (Ruby >= 4.0, Context::WEAK_WRAPPERS false) every recorded
+          # (Context::WEAK_WRAPPERS false) every recorded
           # binding document pinned its whole native tree for the
           # process, up to the wholesale cap — a parse-and-drop
           # workload retained every document it parsed (lutaml#1352).
