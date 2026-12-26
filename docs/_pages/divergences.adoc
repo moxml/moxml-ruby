@@ -132,4 +132,4 @@ space (XML 1.0 §3.3.3). The committed answer is the escaped form
 (nokogiri, leptris emit it). Pinned in
 `spec/consistency/serialization_family_spec.rb` (the family pins
 the primary adapters).
-
+|===
