@@ -132,4 +132,19 @@ space (XML 1.0 §3.3.3). The committed answer is the escaped form
 (nokogiri, leptris emit it). Pinned in
 `spec/consistency/serialization_family_spec.rb` (the family pins
 the primary adapters).
+
+| D-26
+| leptris
+| A named entity reference in parsed content (`&copy;`) is an
+`EntityReference` node on leptris — the adapter splits the entity
+marker out of the text node into a reference node — while nokogiri,
+rexml and libxml keep the reference inline in the text node (the
+marker stays inside the text and is restored on read and
+serialization). The `text` answer and the serialized form are
+identical; the node count and kinds differ. The model pins the
+restored text and serialization, not the node kinds of a parsed
+reference (an open decision). Surfaced by the generated metamorphic
+differential (M5). Pinned in
+`spec/consistency/metamorphic_properties_spec.rb` through
+`InputGenerator::FEATURE_EXEMPT`.
 |===
