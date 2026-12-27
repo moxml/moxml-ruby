@@ -35,7 +35,7 @@ jobs:
         run: bundle exec rake spec:fast
 
       - name: Run rubocop
-        run: bundle exec rubocop
+        run: bundle exec rake rubocop
 
       - name: Run performance gates (YJIT)
         env:
@@ -70,7 +70,7 @@ jobs:
         run: bundle exec rake spec:fast
 
       - name: Run rubocop
-        run: bundle exec rubocop
+        run: bundle exec rake rubocop
 
   # Order-flake tripwire (TODO.model/06 checker integrity): the same
   # example order every run - a red here reproduces locally with
