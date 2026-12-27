@@ -50,7 +50,7 @@ module Moxml
     def simple_type_names(selector)
       names = selector.to_s.split(",").map(&:strip)
       return nil if names.empty?
-      return nil unless names.all? { |name| TYPE_NAME.match?(name) }
+      return nil unless names.all? { |name| Moxml::RactorLocal.regexp(TYPE_NAME).match?(name) }
 
       names
     end
