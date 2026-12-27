@@ -5502,12 +5502,15 @@ module Moxml
                              namespaces["xmlns"].to_s.length.positive? &&
                              xmlns_native?) ||
             native_expression?(expression)
-          # The leptris engine mishandles namespace-prefixed node
-          # tests: "m:*" matches elements in ANY namespace and
-          # "m:name" matches none, regardless of the binding. Route
-          # namespace-bound queries to the Ruby engine until the
-          # engine grows correct prefix resolution.
-          return nil if namespaces && !namespaces.empty?
+          # Namespace-bound queries ride the native engine too: the
+          # engine resolves prefixed name tests through the binding
+          # hash passed to the eval seam (XPath 1.0 §2.3), matching
+          # the Ruby engine's results for name, wildcard, and
+          # predicate tests. The October 2026 blanket reroute
+          # (348b3f54: "m:*" matched every namespace) guarded an
+          # engine that has since grown correct prefix resolution —
+          # and cost metanorma's per-formula ".//m:mn" queries (the
+          # MathML binding is on every one) the native engine.
           # Reverse axes answer reverse-ordered from the native
           # engine; route them to the Ruby engine (document order).
           # The parent step is the exception on fixed bindings
@@ -5852,7 +5855,7 @@ module Moxml
             node = Moxml::Node.wrap(node, context || Context.new(:leptris))
           end
 
-          ast = XPath::Parser.parse(expression)
+          ast = XPath::Parser.parse_with_cache(expression)
           proc = XPath::Compiler.compile_with_cache(ast, namespaces: namespaces)
           result = proc.call(node)
 
