@@ -5492,6 +5492,7 @@ module Moxml
           # later queries stale. The Ruby engine walks the subtree.
           return nil if node.is_a?(::Leptris::XML::Element) && node.parent.nil? &&
             !(node.document && node.document.root.equal?(node))
+
           # The reserved xmlns prefix (Nokogiri compat: xmlns:name
           # addresses the default namespace) is resolved by the native
           # engine from the binding hash, so a query that carries it
