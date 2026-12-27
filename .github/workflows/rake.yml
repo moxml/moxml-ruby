@@ -50,8 +50,9 @@ jobs:
 
   # The newest Ruby line: frozen Regexp instances and Symbol#to_s, and
   # Ractor.make_shareable wrapping #freeze errors in Ractor::Error. The
-  # fast suite and rubocop run here; the performance gates stay on the
-  # 3.3 baseline above.
+  # fast suite, rubocop and the performance gates (allocation budgets,
+  # parity locks) run here too, so a 4.1-only allocation or ordering
+  # fault fails the leg that covers it (#837).
   ruby-41:
     runs-on: ubuntu-latest
     steps:
@@ -68,6 +69,12 @@ jobs:
 
       - name: Run fast tests (unit + adapter + integration)
         run: bundle exec rake spec:fast
+
+      - name: Run performance gates (YJIT)
+        env:
+          RUN_PERFORMANCE: "1"
+          RUBY_YJIT_ENABLE: "1"
+        run: bundle exec rake spec:performance
 
       - name: Run rubocop
         run: bundle exec rake rubocop

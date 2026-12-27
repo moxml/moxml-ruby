@@ -18,13 +18,21 @@ permissions:
 jobs:
   fuzz:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.4 carries the historical property baseline; 4.1 sweeps the
+        # same suites on the newest runtime (frozen Regexp instances,
+        # Ractor::Error wrapping, the 4.1 GC) so a 4.1-only ordering or
+        # allocation fault surfaces here instead of downstream (#837).
+        ruby: [ "3.4", "4.1" ]
     steps:
       - uses: actions/checkout@v6
 
       - name: Set up Ruby
         uses: ruby/setup-ruby@v1
         with:
-          ruby-version: "3.4"
+          ruby-version: ${{ matrix.ruby }}
           bundler-cache: false
 
       - name: Install dependencies
@@ -48,7 +56,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           {
-            echo "The nightly fuzz leg found findings at seeds \`$SOTA_FUZZ_SEEDS\` (\`SOTA_FUZZ_CASES=$SOTA_FUZZ_CASES\`)."
+            echo "The nightly fuzz leg found findings on Ruby ${{ matrix.ruby }} at seeds \`$SOTA_FUZZ_SEEDS\` (\`SOTA_FUZZ_CASES=$SOTA_FUZZ_CASES\`)."
             echo
             echo "Reproduce:"
             echo
@@ -62,5 +70,5 @@ jobs:
             echo '```'
           } > fuzz-issue.md
           gh issue create \
-            --title "nightly fuzz findings (seeds $SOTA_FUZZ_SEEDS)" \
+            --title "nightly fuzz findings (Ruby ${{ matrix.ruby }}, seeds $SOTA_FUZZ_SEEDS)" \
             --body-file fuzz-issue.md
