@@ -179,78 +179,82 @@ module Moxml
 
       # Each built-in maps to a shareable checker spec — [kind, *args] —
       # instead of a lambda: a Proc is never shareable, so a worker Ractor
-      # could not read the table (#836). `check` is the single dispatch.
-      CHECKERS = RactorLocal.shareable({
-                                         "xs:anySimpleType" => [:always_true],
-                                         "xs:anyAtomicType" => [:always_true],
-                                         "xs:anyType" => [:always_true],
-                                         "xs:string" => [:always_true],
-                                         "xs:normalizedString" => [:always_true],
-                                         "xs:token" => [:always_true],
-                                         "xs:language" => [:match_collapsed, LANGUAGE_LEXICAL],
-                                         "xs:Name" => [:match_collapsed, NAME],
-                                         "xs:NCName" => [:ncname_collapsed],
-                                         "xs:ID" => [:ncname_collapsed],
-                                         "xs:IDREF" => [:ncname_collapsed],
-                                         "xs:ENTITY" => [:ncname_collapsed],
-                                         "xs:NMTOKEN" => [:match_collapsed, NMTOKEN],
-                                         "xs:IDREFS" => [:list_ncname],
-                                         "xs:ENTITIES" => [:list_ncname],
-                                         "xs:NMTOKENS" => [:list_match, NMTOKEN],
-                                         "xs:boolean" => [:match, BOOLEAN_LEXICAL],
-                                         "xs:decimal" => [:match, DECIMAL_LEXICAL],
-                                         "xs:precisionDecimal" => [:match, FLOAT_LEXICAL],
-                                         "xs:float" => [:match, FLOAT_LEXICAL],
-                                         "xs:double" => [:match, FLOAT_LEXICAL],
-                                         "xs:integer" => [:integer],
-                                         "xs:nonPositiveInteger" => [:bounded_integer, nil, 0],
-                                         "xs:negativeInteger" => [:bounded_integer, nil, -1],
-                                         "xs:long" => [:bounded_integer, -(2**63), (2**63) - 1],
-                                         "xs:int" => [:bounded_integer, -(2**31), (2**31) - 1],
-                                         "xs:short" => [:bounded_integer, -32_768, 32_767],
-                                         "xs:byte" => [:bounded_integer, -128, 127],
-                                         "xs:nonNegativeInteger" => [:bounded_integer, 0, nil],
-                                         "xs:positiveInteger" => [:bounded_integer, 1, nil],
-                                         "xs:unsignedLong" => [:bounded_integer, 0, (2**64) - 1],
-                                         "xs:unsignedInt" => [:bounded_integer, 0, (2**32) - 1],
-                                         "xs:unsignedShort" => [:bounded_integer, 0, 65_535],
-                                         "xs:unsignedByte" => [:bounded_integer, 0, 255],
-                                         "xs:duration" => [:duration],
-                                         "xs:dayTimeDuration" => [:day_time_duration],
-                                         "xs:yearMonthDuration" => [:year_month_duration],
-                                         "xs:dateTime" => [:date_time],
-                                         "xs:dateTimeStamp" => [:date_time_stamp],
-                                         "xs:time" => [:match, TIME_LEXICAL],
-                                         "xs:date" => [:date],
-                                         "xs:gYear" => [:match, G_YEAR_LEXICAL],
-                                         "xs:gYearMonth" => [:g_year_month],
-                                         "xs:gMonth" => [:match, G_MONTH_LEXICAL],
-                                         "xs:gDay" => [:match, G_DAY_LEXICAL],
-                                         "xs:gMonthDay" => [:g_month_day],
-                                         "xs:hexBinary" => [:match, HEX_LEXICAL],
-                                         "xs:base64Binary" => [:base64],
-                                         "xs:anyURI" => [:always_true],
-                                         "xs:QName" => [:qname_collapsed],
-                                         "xs:NOTATION" => [:qname_collapsed],
-                                       })
+      # could not read the table (#836). Pattern arguments are the regexp
+      # constant NAMES: the library Regexp audit (ractor_local_spec)
+      # requires every shared Regexp read to be routed through
+      # RactorLocal.regexp, so `check` resolves the name and routes it
+      # there. `check` is the single dispatch.
+      CHECKERS = RactorLocal.shareable([
+        ["xs:anySimpleType", [:always_true]],
+        ["xs:anyAtomicType", [:always_true]],
+        ["xs:anyType", [:always_true]],
+        ["xs:string", [:always_true]],
+        ["xs:normalizedString", [:always_true]],
+        ["xs:token", [:always_true]],
+        ["xs:language", %i[match_collapsed LANGUAGE_LEXICAL]],
+        ["xs:Name", %i[match_collapsed NAME]],
+        ["xs:NCName", [:ncname_collapsed]],
+        ["xs:ID", [:ncname_collapsed]],
+        ["xs:IDREF", [:ncname_collapsed]],
+        ["xs:ENTITY", [:ncname_collapsed]],
+        ["xs:NMTOKEN", %i[match_collapsed NMTOKEN]],
+        ["xs:IDREFS", [:list_ncname]],
+        ["xs:ENTITIES", [:list_ncname]],
+        ["xs:NMTOKENS", %i[list_match NMTOKEN]],
+        ["xs:boolean", %i[match BOOLEAN_LEXICAL]],
+        ["xs:decimal", %i[match DECIMAL_LEXICAL]],
+        ["xs:precisionDecimal", %i[match FLOAT_LEXICAL]],
+        ["xs:float", %i[match FLOAT_LEXICAL]],
+        ["xs:double", %i[match FLOAT_LEXICAL]],
+        ["xs:integer", [:integer]],
+        ["xs:nonPositiveInteger", [:bounded_integer, nil, 0]],
+        ["xs:negativeInteger", [:bounded_integer, nil, -1]],
+        ["xs:long", [:bounded_integer, -(2**63), (2**63) - 1]],
+        ["xs:int", [:bounded_integer, -(2**31), (2**31) - 1]],
+        ["xs:short", [:bounded_integer, -32_768, 32_767]],
+        ["xs:byte", [:bounded_integer, -128, 127]],
+        ["xs:nonNegativeInteger", [:bounded_integer, 0, nil]],
+        ["xs:positiveInteger", [:bounded_integer, 1, nil]],
+        ["xs:unsignedLong", [:bounded_integer, 0, (2**64) - 1]],
+        ["xs:unsignedInt", [:bounded_integer, 0, (2**32) - 1]],
+        ["xs:unsignedShort", [:bounded_integer, 0, 65_535]],
+        ["xs:unsignedByte", [:bounded_integer, 0, 255]],
+        ["xs:duration", [:duration]],
+        ["xs:dayTimeDuration", [:day_time_duration]],
+        ["xs:yearMonthDuration", [:year_month_duration]],
+        ["xs:dateTime", [:date_time]],
+        ["xs:dateTimeStamp", [:date_time_stamp]],
+        ["xs:time", %i[match TIME_LEXICAL]],
+        ["xs:date", [:date]],
+        ["xs:gYear", %i[match G_YEAR_LEXICAL]],
+        ["xs:gYearMonth", [:g_year_month]],
+        ["xs:gMonth", %i[match G_MONTH_LEXICAL]],
+        ["xs:gDay", %i[match G_DAY_LEXICAL]],
+        ["xs:gMonthDay", [:g_month_day]],
+        ["xs:hexBinary", %i[match HEX_LEXICAL]],
+        ["xs:base64Binary", [:base64]],
+        ["xs:anyURI", [:always_true]],
+        ["xs:QName", [:qname_collapsed]],
+        ["xs:NOTATION", [:qname_collapsed]],
+      ].to_h)
 
       def check(spec, lexical)
         case spec[0]
         when :always_true then true
-        when :match then Moxml::RactorLocal.regexp(spec[1]).match?(lexical)
-        when :match_collapsed then Moxml::RactorLocal.regexp(spec[1]).match?(collapsed(lexical))
+        when :match then regexp_for(spec[1]).match?(lexical)
+        when :match_collapsed then regexp_for(spec[1]).match?(collapsed(lexical))
         when :ncname_collapsed then ncname?(collapsed(lexical))
         when :qname_collapsed then qname?(collapsed(lexical))
         when :list_ncname then list?(lexical) { |item| ncname?(item) }
-        when :list_match then list?(lexical) { |item| Moxml::RactorLocal.regexp(spec[1]).match?(item) }
+        when :list_match then list?(lexical) { |item| regexp_for(spec[1]).match?(item) }
         when :integer then integer?(lexical)
         when :bounded_integer then integer?(lexical) && bounded?(Integer(lexical), spec[1], spec[2])
         when :duration then duration?(lexical)
         when :day_time_duration then day_time_duration?(lexical)
         when :year_month_duration then year_month_duration?(lexical)
-        when :date then date?(lexical, DATE_LEXICAL)
-        when :date_time then date?(lexical, DATE_TIME_LEXICAL)
-        when :date_time_stamp then date?(lexical, DATE_TIME_STAMP_LEXICAL)
+        when :date then date?(lexical, :DATE_LEXICAL)
+        when :date_time then date?(lexical, :DATE_TIME_LEXICAL)
+        when :date_time_stamp then date?(lexical, :DATE_TIME_STAMP_LEXICAL)
         when :g_year_month then g_year_month?(lexical)
         when :g_month_day then g_month_day?(lexical)
         when :base64 then Moxml::RactorLocal.regexp(BASE64_LEXICAL).match?(lexical.delete(" \t\r\n"))
@@ -258,9 +262,15 @@ module Moxml
         end
       end
 
-      def date?(lexical, pattern)
+      def regexp_for(name)
+        Moxml::RactorLocal.regexp(const_get(name))
+      end
+
+      private_class_method :regexp_for
+
+      def date?(lexical, pattern_name)
         with_date_fields(lexical) do |y, m, d|
-          Moxml::RactorLocal.regexp(pattern).match?(lexical) && calendar_date?(y, m, d)
+          regexp_for(pattern_name).match?(lexical) && calendar_date?(y, m, d)
         end
       end
 
