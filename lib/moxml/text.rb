@@ -11,7 +11,7 @@ module Moxml
       # large-document metanorma compiles. Cleared by content=.
       @content ||= begin
         text = raw_content
-        entity_bearing? ? adapter.restore_entities(text) : text
+        entity_bearing? ? adapter.restore_entities(text, entity_marker_key) : text
       end
     end
 

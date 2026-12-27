@@ -133,15 +133,43 @@ module Moxml
 
     module_function
 
-    # The keyed tag over an entity name (see MARKER_RE).
-    def tag(name)
-      Digest::SHA256.hexdigest("#{TAG_KEY}#{name}")[0, TAG_LENGTH]
+    # A per-document marker key (GHSA-rxc2-66gj-vrmx follow-up, #835):
+    # each parse mints one and attaches it to its native document, so a
+    # marker minted for one document does not verify in another (the
+    # process-wide TAG_KEY stays the fallback for documents without a
+    # key — built documents, module-level calls).
+    def mint_key
+      SecureRandom.hex(32).freeze
+    end
+
+    # The keyed tag over an entity name (see MARKER_RE), under the given
+    # document key (nil: the process key).
+    def tag(name, key = nil)
+      Digest::SHA256.hexdigest("#{key || TAG_KEY}#{name}")[0, TAG_LENGTH]
     end
 
     # The in-band form of a named entity reference between parse and
     # serialize: the marker, its verification tag, the name.
-    def reference_marker(name)
-      "#{MARKER}#{tag(name)}#{name};"
+    def reference_marker(name, key = nil)
+      "#{MARKER}#{tag(name, key)}#{name};"
+    end
+
+    # True when +candidate+ is the tag of +name+ under +key+: a single
+    # document key, nil (the process key), or an Array of accepted keys
+    # (a document that adopted content moved in from other documents,
+    # #835). The process-key tag is always accepted: markers minted
+    # without a document context (Moxml.preprocess_entities, builder
+    # faces) carry it, and TAG_KEY is a per-process secret.
+    def tag_match?(name, candidate, key = nil)
+      return true if candidate == tag(name)
+
+      if key.is_a?(Array)
+        key.any? { |one| candidate == tag(name, one) }
+      elsif key
+        candidate == tag(name, key)
+      else
+        false
+      end
     end
 
     # Replace non-standard entity references with markers before
@@ -157,8 +185,9 @@ module Moxml
     # is a content mutation.
     #
     # markup: false treats the input as character data, where a
-    # `<!--` or `<![CDATA[` is text and hides no entity.
-    def preprocess_with_marker_flag(xml, rewrite_encoding: false, markup: true)
+    # `<!--` or `<![CDATA[` is text and hides no entity. key: the
+    # document's marker key (#835); nil is the process key.
+    def preprocess_with_marker_flag(xml, rewrite_encoding: false, markup: true, key: nil)
       return ["", false] if xml.nil?
 
       str = if xml.encoding == Encoding::BINARY
@@ -188,22 +217,22 @@ module Moxml
       # binding loads lazily, so the probe is resolved on first use.
       return [str, false] unless nonstandard_entity?(str)
 
-      processed = markup ? mark_markup_entities(str) : mark_entities(str)
+      processed = markup ? mark_markup_entities(str, key) : mark_entities(str, key)
       processed == str ? [str, false] : [processed, true]
     end
 
-    def mark_entities(str)
+    def mark_entities(str, key = nil)
       str.gsub(Moxml::RactorLocal.regexp(NON_STANDARD_ENTITY_RE)) do
-        reference_marker(::Regexp.last_match(1))
+        reference_marker(::Regexp.last_match(1), key)
       end
     end
 
-    def mark_markup_entities(str)
+    def mark_markup_entities(str, key = nil)
       str.gsub(Moxml::RactorLocal.regexp(MARKUP_ENTITY_RE)) do |token|
         if token.start_with?("&")
-          reference_marker(token[1...-1])
+          reference_marker(token[1...-1], key)
         elsif token.start_with?("<!DOCTYPE")
-          mark_entities(token)
+          mark_entities(token, key)
         else
           token
         end
@@ -214,8 +243,8 @@ module Moxml
     # WITHOUT the declared-encoding rewrite - payloads that begin
     # with an XML declaration are verbatim data here (text emitters),
     # not parse payloads.
-    def preprocess_entities(xml)
-      preprocess_with_marker_flag(xml, markup: false)[0]
+    def preprocess_entities(xml, key = nil)
+      preprocess_with_marker_flag(xml, markup: false, key: key)[0]
     end
 
     # The document-parse-entry path: everything preprocess_entities
@@ -223,8 +252,8 @@ module Moxml
     # UTF-8 bytes, so a declaration naming another encoding must be
     # rewritten or the bytes decode twice into mojibake. Only the
     # adapter parse entries call this.
-    def preprocess_for_parse(xml)
-      preprocess_with_marker_flag(xml, rewrite_encoding: true)[0]
+    def preprocess_for_parse(xml, key = nil)
+      preprocess_with_marker_flag(xml, rewrite_encoding: true, key: key)[0]
     end
 
     # Engines honor the DECLARED encoding and re-decode the bytes they
@@ -269,9 +298,10 @@ module Moxml
     end
 
     # Restore entity markers back to named entity references. A marker
-    # whose tag does not verify for its name was never minted here — it
-    # is data carrying the marker bytes, and stays literal text.
-    def restore_entities(text)
+    # whose tag does not verify for its name — or that was minted for
+    # another document (#835) — was never minted here: it is data
+    # carrying the marker bytes, and stays literal text.
+    def restore_entities(text, key = nil)
       return text unless text.is_a?(String)
 
       # Force UTF-8 encoding since markers are UTF-8 characters
@@ -282,17 +312,17 @@ module Moxml
         str.include?("&#xFFFC;")
 
       result = str.gsub(Moxml::RactorLocal.regexp(MARKER_RE)) do
-        verified_reference(::Regexp.last_match)
+        verified_reference(::Regexp.last_match, key)
       end
       result.gsub(Moxml::RactorLocal.regexp(SERIALIZED_MARKER_RE)) do
-        verified_reference(::Regexp.last_match)
+        verified_reference(::Regexp.last_match, key)
       end
     end
 
-    def verified_reference(match)
+    def verified_reference(match, key = nil)
       tag = match[1]
       name = match[2]
-      tag == tag(name) ? "&#{name};" : match[0]
+      tag_match?(name, tag, key) ? "&#{name};" : match[0]
     end
     private_class_method :verified_reference
   end

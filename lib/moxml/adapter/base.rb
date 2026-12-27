@@ -40,22 +40,59 @@ module Moxml
         # preservation contract).
         def mark_entity_markers(_native_document); end
 
-        def preprocess_entities(xml)
-          Entity.preprocess_entities(xml)
+        def preprocess_entities(xml, key = nil)
+          Entity.preprocess_entities(xml, key)
         end
 
         # The document-parse-entry variant (#604): adds the
         # declared-encoding rewrite on top of the general path.
-        def preprocess_for_parse(xml)
-          Entity.preprocess_for_parse(xml)
+        def preprocess_for_parse(xml, key = nil)
+          Entity.preprocess_for_parse(xml, key)
         end
 
         def decode_entities(text)
           Entity.decode_entities(text)
         end
 
-        def restore_entities(text)
-          Entity.restore_entities(text)
+        def restore_entities(text, key = nil)
+          Entity.restore_entities(text, key)
+        end
+
+        # The accepted entity-marker keys of a document (#835): the key
+        # attached at parse, plus any key adopted after content moved in
+        # from another document. nil when the document carries none
+        # (built documents, or markers never minted there) — Entity falls
+        # back to the process key. An Array of keys when the document
+        # adopted keys (Entity.tag_match? accepts either).
+        def entity_marker_key(native_document)
+          return nil unless native_document
+
+          key = attachments.get(native_document, :entity_marker_key)
+          adopted = attachments.get(native_document, :entity_marker_keys)
+          return key unless adopted && !adopted.empty?
+
+          ([key] + adopted).compact
+        end
+
+        # Content moved into +native_document+ from another document
+        # carries that document's markers: accept +keys+ (a key, an
+        # Array, or nil) for this document's restore verification.
+        def adopt_marker_keys(native_document, keys)
+          return if native_document.nil? || keys.nil?
+
+          key_list = keys.is_a?(Array) ? keys : [keys]
+          own = attachments.get(native_document, :entity_marker_key)
+          if own.nil? && !key_list.empty?
+            attachments.set(native_document, :entity_marker_key, key_list.first)
+            key_list = key_list.drop(1)
+            own = attachments.get(native_document, :entity_marker_key)
+          end
+          rest = key_list.reject { |one| one == own }
+          return if rest.empty?
+
+          adopted = attachments.get(native_document, :entity_marker_keys) || []
+          attachments.set(native_document, :entity_marker_keys,
+                          (adopted + rest).uniq.freeze)
         end
 
         def set_root(_doc, _element)

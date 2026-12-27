@@ -336,6 +336,7 @@ module Moxml
         oc.bump_children_generation
         context.mark_namespaces_active! if oc.namespace_scopes_active?
       end
+      adopt_moved_marker_keys(node)
       a = adapter
       inserted = a.add_child(@native, node.native)
       if a.add_child_returns_native? && inserted &&
@@ -536,7 +537,7 @@ module Moxml
 
       # Restore entity markers to named entity references; skipped
       # when the adapter knows the document carries no markers.
-      result = adapter.restore_entities(result) if entity_bearing?
+      result = adapter.restore_entities(result, entity_marker_key) if entity_bearing?
       apply_serialization_encoding(result, serialize_options[:encoding])
     end
 
@@ -1126,6 +1127,43 @@ module Moxml
       @adapter ||= context.config.adapter
     end
 
+    # The key this node's document signs its entity markers with (#835):
+    # the per-document secret attached to the native document at parse
+    # (plus keys adopted from documents whose content moved here). A
+    # document without one answers nil — Entity falls back to the
+    # process key.
+    def entity_marker_key
+      return @entity_marker_key if defined?(@entity_marker_key)
+
+      native_doc = begin
+        document.native
+      rescue StandardError
+        nil
+      end
+      @entity_marker_key = adapter.entity_marker_key(native_doc)
+    end
+
+    # A node arriving from another document carries the entity markers
+    # of its source document (#835): adopt the source document's marker
+    # keys here, so the moved text still restores in this document.
+    # Documents are compared by native identity — one context can hold
+    # several documents (parses and created documents alike).
+    def adopt_moved_marker_keys(node)
+      dest_doc = begin
+        adapter.document(@native)
+      rescue StandardError
+        nil
+      end
+      src_doc = begin
+        node.adapter.document(node.native)
+      rescue StandardError
+        nil
+      end
+      return if dest_doc.nil? || dest_doc.equal?(src_doc)
+
+      adapter.adopt_marker_keys(dest_doc, node.entity_marker_key)
+    end
+
     protected
 
     def invalidate_children_cache!
@@ -1186,7 +1224,11 @@ module Moxml
     def prepare_node(node)
       case node
       when String then Moxml::Node.wrap(adapter.create_text(node), context)
-      when Node then node
+      when Node
+        # A node from another document carries its entity markers
+        # (#835): this document adopts the source's marker keys.
+        adopt_moved_marker_keys(node)
+        node
       else
         raise Moxml::DocumentStructureError.new(
           "Invalid node type: #{node.class}. Expected String or Moxml::Node",

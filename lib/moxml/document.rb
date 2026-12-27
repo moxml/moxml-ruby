@@ -130,7 +130,7 @@ module Moxml
     # content-preservation checks.
     def text
       val = adapter.text_content(@native)
-      entity_bearing? ? adapter.restore_entities(val) : val
+      entity_bearing? ? adapter.restore_entities(val, entity_marker_key) : val
     end
 
     # Materialize the root subtree — see Moxml::Materializer.

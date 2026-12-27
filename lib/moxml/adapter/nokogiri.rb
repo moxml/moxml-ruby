@@ -133,7 +133,9 @@ module Moxml
         end
 
         def parse(xml, options = {}, _context = nil)
-          processed_xml, entity_markers = Entity.preprocess_with_marker_flag(xml)
+          marker_key = Entity.mint_key
+          processed_xml, entity_markers =
+            Entity.preprocess_with_marker_flag(xml, key: marker_key)
 
           # preprocess_entities always returns UTF-8, so tell Nokogiri to
           # parse as UTF-8 regardless of any original encoding option.
@@ -168,6 +170,9 @@ module Moxml
           # Use provided context if available, otherwise create new one
           ctx = _context || Context.new(:nokogiri)
           attachments.set(native_doc, :entity_markers, entity_markers)
+          # Per-document marker key (#835): the markers this parse minted
+          # verify only against it.
+          attachments.set(native_doc, :entity_marker_key, marker_key) if entity_markers
           Wrappers::Document.new(native_doc, ctx)
         end
 

@@ -74,7 +74,7 @@ module Moxml
         # the document and the attachment store on every read, which
         # dominated the fast path.
         value = adapter.bare_attr_value(@native, key)
-        return adapter.restore_entities(value) if value.is_a?(String) && entity_bearing?
+        return adapter.restore_entities(value, entity_marker_key) if value.is_a?(String) && entity_bearing?
 
         return value
       end
@@ -440,7 +440,7 @@ module Moxml
         # Entity-free documents (the common case) skip the marker
         # restore scans entirely — the per-wrapper entity_bearing?
         # memo rides the adapter's serialize generation.
-        entity_bearing? ? adapter.restore_entities(val) : val
+        entity_bearing? ? adapter.restore_entities(val, entity_marker_key) : val
       end
     end
 
@@ -467,7 +467,7 @@ module Moxml
       @inner_text_gen = context.children_generation
       @inner_text ||= begin
         text = raw_inner_text
-        entity_bearing? ? adapter.restore_entities(text) : text
+        entity_bearing? ? adapter.restore_entities(text, entity_marker_key) : text
       end
     end
 

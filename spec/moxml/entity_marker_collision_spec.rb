@@ -2,6 +2,9 @@
 
 require "spec_helper"
 
+# Processing model §Parsing (normative) — entity markers are keyed; a
+# marker that fails verification is data.
+#
 # GHSA-rxc2-66gj-vrmx: the in-band entity marker is two ordinary
 # characters, so untrusted text can carry it — raw or as numeric
 # character references — and a pattern-only restore turned that data

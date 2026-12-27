@@ -191,7 +191,7 @@ declares, and the removal takes the declaration away and answers nil
 
 === Parsing
 
-Pins:: `spec/consistency/base_uri_spec.rb`, `spec/consistency/eol_normalization_spec.rb`, `spec/moxml/document_parse_diagnostics_spec.rb`, `spec/moxml/entity_spec.rb`
+Pins:: `spec/consistency/base_uri_spec.rb`, `spec/consistency/eol_normalization_spec.rb`, `spec/moxml/document_parse_diagnostics_spec.rb`, `spec/moxml/entity_marker_collision_spec.rb`, `spec/moxml/entity_marker_key_spec.rb`, `spec/moxml/entity_spec.rb`
 
 * Modes: strict (errors raise) and recover (errors surface via
   `parse_diagnostics` / `parse_errors`, both `[{kind:, message:}]`).
@@ -203,6 +203,13 @@ Pins:: `spec/consistency/base_uri_spec.rb`, `spec/consistency/eol_normalization_
   `:keep` (reference nodes preserved with marker machinery),
   `:disabled`, `:custom` (provider). Restoration of marker-bearing
   values is marker-driven and generation-stamped.
+* Entity markers are keyed per document (GHSA-rxc2-66gj-vrmx
+  follow-up): every parse mints a document key; markers minted for a
+  document verify only against that key (a marker from another
+  document stays literal text), and a marker that fails verification
+  is data, never a reference. Content moved from one document to
+  another carries its markers: the destination adopts the source
+  document's key(s), so moved text still restores.
 * Document base URI: `parse(xml, base_uri: uri)` records the URI the
   document was parsed with — a `File` input defaults to its path —
   and `Document#base_uri` (Nokogiri's `#url`) answers it, `nil` when
