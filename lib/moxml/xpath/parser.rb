@@ -26,8 +26,12 @@ module Moxml
     #   ast = Parser.parse("//book[@id='123']")
     #   ast = Parser.parse_with_cache("//book[@id='123']")
     class Parser
-      # Parse cache for compiled expressions
-      CACHE = Cache.shared(:xpath_parser, 100)
+      # Parse cache for expressions. Sized with the compiler cache
+      # (Compiler::CACHE): the compile cache keys on the AST, so a
+      # parse eviction re-parses — and re-compiles — an expression the
+      # compiler still holds (a metanorma document runs ~600 distinct
+      # expressions; at 100 entries 1118 of 1729 parses were repeats).
+      CACHE = Cache.shared(:xpath_parser, 1000)
 
       # Parse an XPath expression
       #

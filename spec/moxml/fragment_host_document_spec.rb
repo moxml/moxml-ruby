@@ -10,8 +10,11 @@ RSpec.describe "fragment parsing in the host document" do
   let(:ctx) { Moxml.new(:leptris) }
   let(:doc) { ctx.parse('<root xmlns="urn:x"/>') }
 
+  # GC.start is asynchronous about finalizers: one cycle can leave a
+  # collected wrapper's document until the next sweep. Run a couple of
+  # cycles so the count reflects what is actually still reachable.
   def live_leptris_documents
-    GC.start
+    2.times { GC.start }
     ObjectSpace.each_object(Leptris::XML::Document).count
   end
 
@@ -32,7 +35,10 @@ RSpec.describe "fragment parsing in the host document" do
     10.times { |i| insert.call(i) }
     after_ten = live_leptris_documents
     200.times { |i| insert.call(i) }
-    expect(live_leptris_documents).to eq(after_ten)
+    # No growth: a fragment parse that created its own document would
+    # add 200 here. The count may drop as earlier collected wrappers
+    # settle, so the check is one-sided.
+    expect(live_leptris_documents).to be <= after_ten
   end
 
   it "attaches append_xml nodes in the same document" do

@@ -52,4 +52,18 @@ RSpec.describe "leptris native namespace-bound xpath" do
     3.times { doc.xpath(expr) }
     expect(Moxml::XPath::Compiler::CACHE.size).to eq(size)
   end
+
+  describe "the reserved xmlns prefix" do
+    it "binds xmlns to the root default namespace and rides native" do
+      expect(doc.adapter.native_xpath(doc.native, "//xmlns:a", {})).not_to be_nil
+      expect(doc.xpath("//xmlns:a").map(&:name)).to eq(["a"])
+      expect(doc.xpath("//xmlns:*").map(&:name)).to eq(%w[r a b])
+    end
+
+    it "keeps a document without a default namespace on the Ruby engine" do
+      plain = ctx.parse("<r><a/></r>")
+      expect(plain.adapter.native_xpath(plain.native, "//xmlns:a", {})).to be_nil
+      expect(plain.xpath("//xmlns:a")).to be_empty
+    end
+  end
 end
