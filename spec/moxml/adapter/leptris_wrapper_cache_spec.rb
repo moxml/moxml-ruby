@@ -38,7 +38,7 @@ RSpec.describe "Leptris wrapper cache invalidation" do
     pnode.inner_xml = "<c/>"
 
     expect(Leptris::XML::Node.wrap(fresh.c_ptr, bdoc).name).to eq("b")
-    return unless defined?(Leptris::XML::NativeNode)
+    next unless defined?(Leptris::XML::NativeNode)
 
     expect(Leptris::XML::NativeNode.from(bdoc, fresh.c_ptr).name).to eq("b")
   end
@@ -53,7 +53,7 @@ RSpec.describe "Leptris wrapper cache invalidation" do
     pnode.content = "x"
 
     expect(Leptris::XML::Node.wrap(fresh.c_ptr, bdoc).name).to eq("d")
-    return unless defined?(Leptris::XML::NativeNode)
+    next unless defined?(Leptris::XML::NativeNode)
 
     expect(Leptris::XML::NativeNode.from(bdoc, fresh.c_ptr).name).to eq("d")
   end

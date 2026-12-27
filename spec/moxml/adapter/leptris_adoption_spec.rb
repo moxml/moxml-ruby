@@ -52,6 +52,9 @@ RSpec.describe "leptris cross-document adoption" do
     end
 
     it "keeps the pre-311 adoption behavior for non-element kinds" do
+      skip "requires the leptris native layer (foreign PI adoption, #845)" unless
+        Moxml::Adapter::Leptris::NATIVE_READ_LAYER
+
       # Absorb is scoped to element moves: the binding's splice paths
       # drop absorbed-source nodes upstream (their absorbed_into?
       # check is not transitive), so binding-family children keep
@@ -109,6 +112,11 @@ RSpec.describe "leptris cross-document adoption" do
   # is specced directly: the engine failure is CI-only, so forcing
   # the -1 locally is not reproducible.
   context "when the add_child -1 rebuild fallback fires" do
+    before do
+      skip "requires the leptris native layer (the -1 rebuild fallback)" unless
+        Moxml::Adapter::Leptris::NATIVE_READ_LAYER
+    end
+
     it "rebuilds comments in the parent's document" do
       doc = ctx.parse("<r/>")
       other = ctx.parse("<other><!-- note --></other>")
@@ -153,6 +161,11 @@ RSpec.describe "leptris cross-document adoption" do
   # add_child (SystemStackError). Foreign content kinds rebuild in
   # the parent's pool; foreign elements absorb/move.
   context "when adding foreign children (moxml#347)" do
+    before do
+      skip "requires the leptris native layer (foreign child rebuild, #845)" unless
+        Moxml::Adapter::Leptris::NATIVE_READ_LAYER
+    end
+
     let(:fragment_xml) do
       "<__root__>hello<b attr=\"1\"/>world<!-- note --><?tgt data?><![CDATA[x < y]]></__root__>"
     end

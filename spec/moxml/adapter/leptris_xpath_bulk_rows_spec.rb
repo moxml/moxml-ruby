@@ -29,6 +29,9 @@ RSpec.describe "leptris xpath bulk rows routing" do
   end
 
   it "arms the gate on the current binding" do
+    skip "requires the leptris native layer (the bulk XPath lane)" unless
+      Moxml::Adapter::Leptris::NATIVE_READ_LAYER
+
     expect(Leptris::XML::Native.respond_to?(:xpath_result_rows_bulk)).to be(true)
     expect(Leptris::XML::Document.method_defined?(:xpath_result_rows_bulk)).to be(true)
     expect(Moxml::Adapter::Leptris::BULK_XPATH_ROWS).to be(true)
@@ -82,6 +85,9 @@ RSpec.describe "leptris xpath bulk rows routing" do
     end
 
     it "answers size without minting rows, minting on first iteration" do
+      skip "requires the leptris native layer (the bulk XPath lane)" unless
+        Moxml::Adapter::Leptris::NATIVE_READ_LAYER
+
       set = nil
       expect(bulk_calls { set = doc.xpath("//item") }).to eq(0)
       expect(bulk_calls { set.size }).to eq(0)
