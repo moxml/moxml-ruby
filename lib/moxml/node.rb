@@ -854,6 +854,13 @@ module Moxml
       return all if all.empty?
 
       selector = selector.to_s
+      if (names = Moxml::Css.simple_type_names(selector))
+        # A type-name list on the hot path (a formula's ancestors checked
+        # once per <mn>): filter the chain in Ruby instead of evaluating a
+        # translated selector over the whole document.
+        return all.select { |a| names.include?(a.name) }
+      end
+
       matched = if Moxml::RactorLocal.regexp(/\A(\.\/|\/|\.\.|\.\z)/).match?(selector)
                   all.last.xpath(selector)
                 else

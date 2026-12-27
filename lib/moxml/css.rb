@@ -39,6 +39,22 @@ module Moxml
       end.uniq.join(" | ")
     end
 
+    TYPE_NAME = /\A[A-Za-z][\w-]*\z/
+
+    # The element names of a selector that is only type names ("formula",
+    # "table, figure"), nil for anything else (combinators, #id, .class,
+    # attribute or pseudo selectors). A caller matching a small known node
+    # list — Node#ancestors checks the parent chain — can then filter in
+    # Ruby instead of compiling the selector and evaluating it over the
+    # whole document.
+    def simple_type_names(selector)
+      names = selector.to_s.split(",").map(&:strip)
+      return nil if names.empty?
+      return nil unless names.all? { |name| TYPE_NAME.match?(name) }
+
+      names
+    end
+
     # Bracket- and quote-aware tokenization: combinator characters
     # only split OUTSIDE [...] (a ~= inside an attribute selector
     # is not the sibling combinator).
