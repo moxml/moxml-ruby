@@ -80,6 +80,9 @@ RSpec.describe "Moxml::XSLT" do
 
     if Gem::Version.new(Leptris::VERSION) >= Gem::Version.new("1.9.290.0")
       it "threads top-level params (leptris#1478)" do
+        skip "requires the leptris native layer (params threading, #843)" unless
+          Moxml::Adapter::Leptris::NATIVE_XSLT_PARAMS
+
         sheet = ctx.xslt(<<~XSL)
           <xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
             <xsl:param name="n" select="'0'"/>

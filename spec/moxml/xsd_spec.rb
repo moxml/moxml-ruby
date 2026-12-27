@@ -161,6 +161,9 @@ RSpec.describe Moxml::XSD do
     end
 
     it "answers for identity wrappers minted at create (1.9.374+)" do
+      skip "requires the leptris native layer (identity-minted wrappers)" unless
+        Moxml::Adapter::Leptris::NATIVE_READ_LAYER
+
       schema = ctx.xsd(schema_text)
       doc = ctx.create_document
       root = doc.create_element("person")

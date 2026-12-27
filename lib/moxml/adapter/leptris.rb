@@ -605,19 +605,19 @@ module Moxml
                 ::Leptris::XML::FFI.respond_to?(:leptris_version)),
             native_read_layer: !NATIVE_READ_LAYER.nil?,
             native_xpath_seams: !NATIVE_XPATH_SEAMS.nil?,
-            bulk_xpath_rows: BULK_XPATH_ROWS,
-            add_element_full: ADD_ELEMENT_FULL,
+            bulk_xpath_rows: !!BULK_XPATH_ROWS,
+            add_element_full: !!ADD_ELEMENT_FULL,
             native_strings_utf8: !NATIVE_STRINGS_UTF8.nil?,
             native_mutations_coherent: !NATIVE_MUTATIONS_COHERENT.nil?,
             native_entity_refs:
               !NATIVE_ENTITY_REFS.nil? && engine_serves?(:entity_ref_nodes),
             native_bulk_fixed: !NATIVE_BULK_FIXED.nil?,
-            native_plan_structs: NATIVE_PLAN_STRUCTS,
-            native_plan_typed: NATIVE_PLAN_TYPED,
-            digest: engine_serves?(:digest),
-            xsd: XSD_SUPPORTED && engine_serves?(:xsd),
-            relaxng: RELAXNG_SUPPORTED && engine_serves?(:relaxng),
-            xslt: XSLT_SUPPORTED && engine_serves?(:xslt),
+            native_plan_structs: !!NATIVE_PLAN_STRUCTS,
+            native_plan_typed: !!NATIVE_PLAN_TYPED,
+            digest: !!engine_serves?(:digest),
+            xsd: !!XSD_SUPPORTED && engine_serves?(:xsd),
+            relaxng: !!RELAXNG_SUPPORTED && engine_serves?(:relaxng),
+            xslt: !!XSLT_SUPPORTED && engine_serves?(:xslt),
           }.freeze
         end
 
@@ -2505,7 +2505,16 @@ module Moxml
             attachments.set(host_doc, :entity_marker_key, marker_key)
             mark_entity_markers(host_doc)
           end
-          children(AddressNode.new(host_doc, frag.c_address, 0))
+          if NATIVE_READ_LAYER
+            children(AddressNode.new(host_doc, frag.c_address, 0))
+          else
+            # The address read is native-layer only; the FFI-only lane
+            # answers the binding's fragment children (the context
+            # wraps them) — the address path dropped every fragment
+            # node silently there (a Ruby 4.1 install without a native
+            # bundle, #843).
+            frag.children.to_a
+          end
         end
 
         # nil when the engine recovered nothing from the markup; a strict
