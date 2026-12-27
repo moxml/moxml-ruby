@@ -71,4 +71,16 @@ RSpec.describe "fragment parsing in the host document" do
     expect(el.children.map(&:name)).to eq(%w[i])
     expect(doc.root.xpath("//xmlns:b", "xmlns" => "urn:x")).to be_empty
   end
+
+  it "reuses the document's entity marker key across fragment parses" do
+    # The parse attaches its per-document key even without entity
+    # markers; host_fragment_children reuses it. Minting a fresh key
+    # (an OS urandom read) per fragment parse cost seconds on a
+    # formula-heavy standard.
+    parsed = ctx.parse("<r><a>x</a></r>")
+    key = parsed.entity_marker_key
+    expect(key).not_to be_nil
+    3.times { |i| parsed.root.elements.first.children = "<b>#{i}</b>" }
+    expect(parsed.entity_marker_key).to eq(key)
+  end
 end
