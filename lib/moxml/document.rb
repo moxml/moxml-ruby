@@ -342,12 +342,13 @@ module Moxml
       # Handle different result types:
       # - Scalar values (from functions): return directly
       # - NodeSet: already wrapped, return directly
-      # - Array / LazyNodeSet: wrap in NodeSet
+      # - Array / LazyNodeSet: wrap in NodeSet (adapter results are
+      #   document-ordered)
       case result
       when NodeSet, Numeric, String, TrueClass, FalseClass, NilClass
         result
       when Array, LazyNodeSet
-        NodeSet.new(result, context)
+        NodeSet.new(result, context, ordered: true)
       else
         # For other types, try to wrap in NodeSet
         NodeSet.new(result, context)

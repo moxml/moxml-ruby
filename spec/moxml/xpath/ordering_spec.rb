@@ -16,6 +16,18 @@ RSpec.describe "XPath result ordering" do
     expect(doc.xpath("//mi").map { |n| n["id"] }).to eq((1..40).map { |i| "m#{i}" })
   end
 
+  it "treats an xpath result as already document-ordered" do
+    # The adapter's xpath results are document-ordered; a consumer that
+    # normalises defensively (relaton prepends document_order to every
+    # Node#xpath result) must not pay a whole-document index rebuild
+    # after every tree mutation.
+    result = doc.xpath("//mi")
+    expect(result.document_order).to equal(result)
+    doc.at("//s[@id = 's1']").prepend_child(doc.create_element("mi"))
+    fresh = doc.xpath("//mi")
+    expect(fresh.document_order).to equal(fresh)
+  end
+
   it "reuses the document position index between mutations" do
     doc.xpath("//mi")
     index = doc.context.document_position_index(doc)

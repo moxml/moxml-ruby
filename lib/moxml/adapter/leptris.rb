@@ -2405,8 +2405,11 @@ module Moxml
           record_source_declaration(native_doc, processed)
           attachments.set(native_doc, :entity_markers, entity_markers)
           # Per-document marker key (#835): the markers this parse minted
-          # verify only against it.
-          attachments.set(native_doc, :entity_marker_key, marker_key) if entity_markers && marker_key
+          # verify only against it. Attached even when the parse saw no
+          # entity markers: host_fragment_children reuses the document's
+          # key, and minting a fresh one per fragment parse (an OS
+          # urandom read each) cost seconds on a formula-heavy standard.
+          attachments.set(native_doc, :entity_marker_key, marker_key) if marker_key
           attachments.set(native_doc, :keep_entity_refs, entity_mode_keep)
           bump_serialize_generation
           attachments.set(native_doc, :parse_errors, recover_errors) if recover_errors
@@ -2502,9 +2505,12 @@ module Moxml
           if entity_markers
             # The fragment's markers are the host document's markers
             # (#835): they verify against the host key.
-            attachments.set(host_doc, :entity_marker_key, marker_key)
             mark_entity_markers(host_doc)
           end
+          # A host document created without a parse (builder, imported
+          # tree) minted its key here: keep it so the next fragment
+          # parse reuses it instead of reading the OS entropy pool.
+          attachments.set(host_doc, :entity_marker_key, marker_key) if marker_key
           if NATIVE_READ_LAYER
             children(AddressNode.new(host_doc, frag.c_address, 0))
           else

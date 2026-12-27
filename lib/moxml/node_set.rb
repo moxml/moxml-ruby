@@ -44,13 +44,22 @@ module Moxml
     # contract-carrying wrappers (the leptris C-mint children face),
     # so the walk path skips the wrapped-buffer allocation and the
     # per-child wrap dispatch.
-    def initialize(nodes, context, parent_node = nil, prewrapped: false)
+    # ordered: the producer vouches the entries are already in document
+    # order (the adapter's xpath results: the native engine answers in
+    # document order and the reference compiler orders every path
+    # result). document_order on such a set is the identity — a
+    # consumer that normalises defensively (relaton prepends
+    # document_order to every Node#xpath result) otherwise pays a
+    # whole-document position index rebuild after every tree mutation.
+    def initialize(nodes, context, parent_node = nil, prewrapped: false,
+                   ordered: false)
       @nodes = nodes.is_a?(Array) ? nodes : nil
       @lazy = @nodes ? nil : nodes
       @context = context
       @wrapped = nil
       @parent_node = parent_node
       @prewrapped = prewrapped
+      @document_ordered = ordered
       # Generation at which every element of @nodes was observed as an
       # in-place adopted Moxml::Node (no shell wrappers, full pass
       # completed without mutation). When equal to
@@ -237,7 +246,7 @@ module Moxml
     # rather than re-wrapped: a fresh wrap of the natives would drop
     # the wrapper-side owner link of attribute and namespace nodes.
     def document_order
-      return self if native_nodes.size < 2
+      return self if @document_ordered || native_nodes.size < 2
 
       ordered = Moxml::XPath::Ordering.document_order(to_a)
       self.class.new([], @context, @parent_node).tap do |set|
@@ -297,6 +306,7 @@ module Moxml
       native_nodes << native_node
       @prewrapped = false
       @adopted_gen = nil
+      @document_ordered = false
       self
     end
     alias push <<
