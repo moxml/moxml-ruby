@@ -15,6 +15,7 @@ module InputGenerator
     adjacent_cdata: {
       nodes: { rexml: "D-19", leptris: "D-19" },
     },
+    entity_reference: { nodes: { leptris: "D-26" } },
   }.freeze
 
   # malform is one of the three guaranteed-breaking structural
@@ -125,7 +126,11 @@ module InputGenerator
   def leaf(rng, features, voids)
     case rng.rand(6)
     when 0, 1
-      TEXTS[rng.rand(TEXTS.length)]
+      text = TEXTS[rng.rand(TEXTS.length)]
+      # D-26: a named reference is a reference node on leptris and
+      # inline marker text on the libxml2/rexml lanes.
+      features << :entity_reference if text.include?("&copy;")
+      text
     when 2
       "<!--comment #{rng.rand(9)}-->"
     when 3
