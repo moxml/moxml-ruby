@@ -323,7 +323,9 @@ module Moxml
       # types raise.
       node = case node
              when Node then node
-             when String then Moxml::Node.wrap(adapter.create_text(node), context)
+             when String
+               Moxml::Node.wrap(adapter.create_text(node, owner_doc: text_owner_document),
+                                context)
              else
                raise Moxml::DocumentStructureError.new(
                  "Invalid node type: #{node.class}. Expected String or Moxml::Node",
@@ -771,6 +773,14 @@ module Moxml
       return [] unless element?
 
       adapter.namespace_definitions(@native).map { |ns| owned_namespace(ns) }
+    end
+
+    # Nokogiri parity: every node answers #attributes — an empty
+    # NodeSet for non-elements (Element#attributes overrides). The
+    # native lane's Text nodes already answer one; the FFI-only lane's
+    # Moxml::Wrappers::Text did not (#843).
+    def attributes
+      NodeSet.new([], context, self)
     end
 
     # Nokogiri parity (#717): strip every namespace declaration and
@@ -1223,7 +1233,8 @@ module Moxml
 
     def prepare_node(node)
       case node
-      when String then Moxml::Node.wrap(adapter.create_text(node), context)
+      when String
+        Moxml::Node.wrap(adapter.create_text(node, owner_doc: text_owner_document), context)
       when Node
         # A node from another document carries its entity markers
         # (#835): this document adopts the source's marker keys.
@@ -1237,6 +1248,17 @@ module Moxml
         )
       end
     end
+
+    # The native document a literal String operand's text node is born
+    # in: this node's own document. An owner-less mint allocates a
+    # scratch document per text and hands the attach a cross-document
+    # move. Nil for a detached node.
+    def text_owner_document
+      adapter.document(@native)
+    rescue StandardError
+      nil
+    end
+    protected :text_owner_document
 
     def should_include_declaration?(options)
       return options[:declaration] if options.key?(:declaration)

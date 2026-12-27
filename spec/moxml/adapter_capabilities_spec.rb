@@ -60,6 +60,10 @@ RSpec.describe "engine capability report" do
   it "answers the support faces from the engine descriptor bitset" do
     skip "requires the binding's descriptor bridge (leptris 1.9.396+)" unless
       defined?(Leptris::XML.capabilities)
+    # The bridge itself names Leptris::XML::Native on the FFI-only lane
+    # (NameError in the binding, #843).
+    skip "requires the leptris native layer (the descriptor bridge)" unless
+      Moxml::Adapter::Leptris::NATIVE_READ_LAYER
 
     caps = Moxml::Adapter::Leptris.capabilities
     descriptor = Leptris::XML.capabilities

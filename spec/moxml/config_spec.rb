@@ -178,7 +178,7 @@ RSpec.describe Moxml::Config do
       RUBY
       out = IO.popen(
         [RbConfig.ruby, "-e", script],
-        err: ["/dev/null", "w"],
+        err: [File::NULL, "w"],
         "RUBYOPT" => "-rbundler/setup",
         &:read
       )

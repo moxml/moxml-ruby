@@ -233,7 +233,10 @@ RSpec.describe "port parity: attribute cache, children=, namespaces, XPath" do
 
       expect(doc.root.at("./*").text).to eq("A & B")
       # ~0.17s measured; the bound leaves ~30x headroom on slow runners.
-      expect(seconds).to be < 5
+      # The FFI-only lane parses without the native bundle: a wider bound
+      # (the quadratic bug this pins measured 39s for 0.5MB).
+      bound = Moxml::Adapter::Leptris::NATIVE_READ_LAYER ? 5 : 20
+      expect(seconds).to be < bound
     end
   end
 end
