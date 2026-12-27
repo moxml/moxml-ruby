@@ -31,3 +31,5 @@ gem "tempfile"
 
 # Needed by get_process_mem on Windows
 gem "sys-proctable" if Gem.win_platform?
+# sys-proctable requires win32ole, a bundled gem since Ruby 4.0
+gem "win32ole" if Gem.win_platform?
