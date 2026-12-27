@@ -45,6 +45,43 @@ RSpec.describe "entity marker keys" do
     end
   end
 
+  describe "raw content copied into a built document" do
+    # lutaml rebuilds a document from Text#raw_content: the raw copy
+    # carries its markers under the process key, the one a built
+    # document (no key of its own) accepts.
+    %i[nokogiri rexml].each do |adapter_name|
+      it "keeps its references on #{adapter_name}" do
+        context = Moxml.new(adapter_name)
+        source = context.parse("<r>&copy; 2025</r>")
+        built = context.create_document
+        built.add_element("r").add_child(built.create_text(source.root.children.first.raw_content))
+
+        expect(built.to_xml).to include("&copy;")
+        expect(built.to_xml).not_to include(Moxml::Entity::MARKER)
+      end
+    end
+
+    it "restores a portable marker in a built leptris document" do
+      context = Moxml.new(:leptris)
+      built = context.create_document
+      marker = Moxml::Entity.reference_marker("copy")
+      built.add_element("r").add_child(built.create_text("#{marker} 2025"))
+
+      expect(built.to_xml).to include("&copy;")
+      expect(built.to_xml).not_to include(Moxml::Entity::MARKER)
+    end
+
+    it "keeps a forged marker as data" do
+      context = Moxml.new(:nokogiri)
+      built = context.create_document
+      forged = "#{Moxml::Entity::MARKER}#{'0' * Moxml::Entity::TAG_LENGTH}copy;"
+      built.add_element("r").add_child(built.create_text(forged))
+
+      expect(built.to_xml).to include(forged)
+      expect(built.to_xml).not_to include("&copy;")
+    end
+  end
+
   describe "leptris entity reference nodes" do
     let(:context) { Moxml.new(:leptris) }
 

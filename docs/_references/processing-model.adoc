@@ -173,7 +173,11 @@ entity-marker restoration; memoized against mutation. A processing
 instruction's content is its data **without** the separating
 whitespace after the target (uniform across adapters).
 
-`raw_content`:: The backing text **without** entity restoration.
+`raw_content`:: The backing text **without** entity restoration; a
+document's verified markers are re-keyed to the process key, so raw
+text placed in another document through the builder faces (a built
+document carries no key) still restores, while a marker that fails
+verification stays data.
 
 `[]` / `attributes` / `attribute_pairs`:: `[]` reads an attribute by
 bare name (no-namespace) or prefixed name (resolved by URI);
