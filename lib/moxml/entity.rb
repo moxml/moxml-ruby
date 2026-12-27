@@ -325,5 +325,23 @@ module Moxml
       tag_match?(name, tag, key) ? "&#{name};" : match[0]
     end
     private_class_method :verified_reference
+
+    # Re-key the markers of a raw text copy to the process key
+    # (Text#raw_content): a document's markers verify only in it
+    # (#835), and a consumer placing the raw text in another document
+    # through the builder faces has no document key to adopt — a built
+    # document accepts the process key. A marker that does not verify
+    # under +key+ is data and stays as it is.
+    def rekey_entities(text, key = nil)
+      return text unless text.is_a?(String)
+
+      str = text.encoding == Encoding::UTF_8 ? text : text.dup.force_encoding("UTF-8")
+      return str unless str.include?(MARKER)
+
+      str.gsub(Moxml::RactorLocal.regexp(MARKER_RE)) do
+        match = ::Regexp.last_match
+        tag_match?(match[2], match[1], key) ? reference_marker(match[2]) : match[0]
+      end
+    end
   end
 end

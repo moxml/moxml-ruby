@@ -994,13 +994,11 @@ module Moxml
               include ::Moxml::Node
               include ::Moxml::Text
 
-              # Text#content's memo + entity restore are the
-              # contract; the backing read drops the adapter
-              # round-trip (dispatch + is_a? + bind_call) for the
-              # C face.
-              def raw_content
-                native_content
-              end
+              # Text#content's memo + entity restore and raw_content's
+              # re-key are the contract; the backing read drops the
+              # adapter round-trip (dispatch + is_a? + bind_call) for
+              # the C face.
+              alias_method :backing_content, :native_content
             end
             CDATA = Class.new(::Leptris::XML::NativeNode) do
               alias_method :native_content, :content
