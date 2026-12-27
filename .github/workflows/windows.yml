@@ -62,20 +62,35 @@ jobs:
       - name: Install dependencies
         run: bundle install --jobs 4
 
-      # Ruby's loader resolves an extension's dependent DLLs from the
-      # extension's own directory, not PATH: with ucrt64/bin on PATH
-      # alone the libxml2 built into libxml_ruby.so was "not found"
-      # (LoadError 126) on both legs.
-      - name: Put the libxml2 DLLs beside the compiled libxml_ruby
+      # Ruby loads an extension with plain LoadLibraryW, and the import
+      # closure of a libxml-ruby built against MSYS2 libxml2 did not
+      # resolve on the runner (LoadLibrary 126 on both legs) with
+      # ucrt64/bin on PATH. Walk the import table with objdump, log it,
+      # and copy the closure next to ruby.exe (always in the search order).
+      - name: Put the libxml2 DLL closure beside ruby.exe
         shell: pwsh
         run: |
-          $lib = Join-Path (bundle exec ruby -e 'print Gem::Specification.find_by_name(%q(libxml-ruby)).gem_dir') "lib"
-          $dlls = "libxml2-16.dll", "libiconv-2.dll", "libcharset-1.dll", "zlib1.dll",
-                  "liblzma-5.dll", "libzstd.dll", "libwinpthread-1.dll", "libgcc_s_seh-1.dll"
-          foreach ($dll in $dlls) {
-            $src = "C:\msys64\ucrt64\bin\$dll"
-            if (Test-Path $src) { Copy-Item $src $lib }
+          $bin = Split-Path (Get-Command ruby).Source
+          $ucrt = "C:\msys64\ucrt64\bin"
+          $gem = bundle exec ruby -e 'print Gem::Specification.find_by_name(%q(libxml-ruby)).gem_dir'
+          $queue = @((Join-Path $gem "lib\libxml_ruby.so"))
+          $seen = @{}
+          while ($queue.Count -gt 0) {
+            $file = $queue[0]
+            $queue = @($queue | Select-Object -Skip 1)
+            if ($seen.ContainsKey($file)) { continue }
+            $seen[$file] = $true
+            & "$ucrt\objdump.exe" -p $file 2>$null | Select-String "DLL Name:" | ForEach-Object {
+              $name = ($_.Line -replace "DLL Name:\s*", "").Trim()
+              Write-Host "$([IO.Path]::GetFileName($file)) -> $name"
+              $candidate = "$ucrt\$name"
+              if ((Test-Path $candidate) -and -not $seen.ContainsKey($candidate)) {
+                Copy-Item $candidate $bin -Force
+                $queue += $candidate
+              }
+            }
           }
+          Get-ChildItem $bin -Filter *.dll | Where-Object { $_.CreationTime -gt (Get-Date).AddMinutes(-10) } | ForEach-Object { Write-Host "installed $($_.Name)" }
           bundle exec ruby -e 'require %q(libxml-ruby); puts %q(libxml-ruby loaded)'
 
       - name: Run unit specs
