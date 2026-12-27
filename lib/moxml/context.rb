@@ -178,6 +178,17 @@ module Moxml
       @position_index
     end
 
+    # The position index only while it is current for this tree state:
+    # a small result sorts through it when it is already there, and
+    # takes the ancestry walk rather than a whole-document traverse
+    # when it is not (Ordering#document_order).
+    def fresh_position_index
+      return nil unless @position_index &&
+        @position_index_generation == children_generation
+
+      @position_index
+    end
+
     def namespace_scope_generation
       @namespace_scope_generation
     end
