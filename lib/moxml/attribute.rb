@@ -70,9 +70,17 @@ module Moxml
     end
     alias content value
 
-    # Returns raw native value without entity marker restoration.
+    # Raw native value without entity marker restoration. The document's
+    # markers are keyed to it (#835); like Text#raw_content, the raw copy
+    # is re-keyed to the process key so a value placed in another
+    # document through the builder faces — a built document carries no
+    # key and accepts the process key — still restores there.
     def raw_value
-      @native.value
+      value = @native.value
+      parent = @parent_node
+      return value unless parent&.entity_bearing?
+
+      Moxml::Entity.rekey_entities(value, parent.entity_marker_key)
     end
 
     def value=(new_value)

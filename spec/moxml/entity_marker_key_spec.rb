@@ -59,6 +59,20 @@ RSpec.describe "entity marker keys" do
         expect(built.to_xml).to include("&copy;")
         expect(built.to_xml).not_to include(Moxml::Entity::MARKER)
       end
+
+      # lutaml rebuilds attributes from Attribute#raw_value: the raw
+      # copy is re-keyed the same way.
+      it "keeps its attribute references on #{adapter_name}" do
+        context = Moxml.new(adapter_name)
+        source = context.parse('<r attr="&copy; 2025"/>')
+        raw = source.root.attribute("attr").raw_value
+        expect(raw).to include(Moxml::Entity::MARKER)
+        built = context.create_document
+        built.add_element("r")["attr"] = raw
+
+        expect(built.to_xml).to include('attr="&copy; 2025"')
+        expect(built.to_xml).not_to include("&#xFFFC;")
+      end
     end
 
     it "restores a portable marker in a built leptris document" do
