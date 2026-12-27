@@ -34,8 +34,10 @@ module Moxml
       ATTRIBUTE_SLOT = 2
       UNPLACEABLE = 2_000_000
 
-      # Below this result size the ancestry walk is cheaper than one
-      # document traverse (the index only pays off on wide results).
+      # Below this result size a whole-document traverse to index the
+      # document is not worth one sort: the result takes the document's
+      # index only when it is already current for this tree state, and
+      # the ancestry walk otherwise.
       INDEX_THRESHOLD = 16
 
       # Sorts wrappers into document order. Nodes neither lane can
@@ -43,11 +45,22 @@ module Moxml
       def document_order(nodes)
         return nodes if nodes.size < 2
 
-        positions = nodes.size < INDEX_THRESHOLD ? nil : position_index(nodes.first)
+        positions = if nodes.size < INDEX_THRESHOLD
+                      document_of(nodes.first)&.context&.fresh_position_index
+                    else
+                      position_index(nodes.first)
+                    end
         keyed = nodes.each_with_index.map do |node, i|
           [key_for(node, positions), i, node]
         end
         keyed.sort_by { |key, i, _| [key, i] }.map(&:last)
+      end
+
+      # The document a node belongs to, or nil for a detached subtree.
+      def document_of(node)
+        doc = node
+        doc = doc.parent while doc && !doc.is_a?(Moxml::Document)
+        doc.is_a?(Moxml::Document) ? doc : nil
       end
 
       # native => [rank, position] for every traversed node in
@@ -56,8 +69,7 @@ module Moxml
       # The document's context memoizes it per tree state; a detached
       # subtree has no document to index and takes the walk.
       def position_index(node)
-        doc = node
-        doc = doc.parent while doc && !doc.is_a?(Moxml::Document)
+        doc = document_of(node)
         return {}.compare_by_identity unless doc
 
         doc.context.document_position_index(doc)
@@ -96,9 +108,12 @@ module Moxml
       end
 
       # Child indices from the document down to the node (its owner
-      # for axis nodes). A node without a placeable chain — an axis
-      # node with no owner, or a child its parent does not list —
-      # stays unplaceable.
+      # for axis nodes). An axis node with no owner stays unplaceable.
+      # Each slot is counted on the engine's previous-sibling chain:
+      # materializing the parent's child list instead made every level
+      # cost a wrapper per sibling — a paragraph holding hundreds of
+      # formulas, walked once per node of a small result, was where the
+      # presentation stage's last gigabytes went.
       def ancestry_path(node)
         axis_node = node.is_a?(Moxml::Attribute) || node.is_a?(Moxml::Namespace)
         return [UNPLACEABLE] if axis_node && node.parent.nil?
@@ -109,15 +124,23 @@ module Moxml
           parent = current.parent
           break unless parent
 
-          siblings = parent.children.to_a
-          idx = siblings.index { |s| s.equal?(current) } ||
-            siblings.index(current)
-          return [UNPLACEABLE] if idx.nil?
-
-          path.unshift(idx)
+          path.unshift(sibling_index(current))
           current = parent
         end
         path
+      end
+
+      # The slot +node+ occupies among its siblings: the length of its
+      # previous-sibling chain in the engine.
+      def sibling_index(node)
+        adapter = node.context.config.adapter
+        native = node.native
+        index = 0
+        while (previous = adapter.previous_sibling(native))
+          index += 1
+          native = previous
+        end
+        index
       end
     end
   end

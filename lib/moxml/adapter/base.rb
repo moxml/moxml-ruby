@@ -85,8 +85,8 @@ module Moxml
           )
         end
 
-        def parse_fragment(xml, _context = nil)
-          doc = parse("<m>#{xml}</m>")
+        def parse_fragment(xml, _context = nil, host: nil, **options) # rubocop:disable Lint/UnusedMethodArgument
+          doc = parse("<m>#{xml}</m>", **options)
           # doc.root is a wrapper (adapter root overrides answer
           # patched/unpatched natives indifferently); children() and
           # every adapter below expect natives.

@@ -197,6 +197,16 @@ RSpec.describe "Nokogiri-compatible node sugar" do
       expect(p_node.ancestors("r, table").map(&:name)).to eq(%w[table r])
       expect(p_node.ancestors("r").map(&:name)).to eq(%w[r])
     end
+
+    it "filters a type-name list against the chain itself, in any namespace" do
+      doc = Moxml.parse(
+        '<r xmlns="urn:x"><Formula><mrow><mn>1</mn></mrow></Formula></r>',
+      )
+      mn = doc.at("//*[local-name() = 'mn']")
+      expect(mn.ancestors("formula").map(&:name)).to eq([])
+      expect(mn.ancestors("Formula, mrow").map(&:name)).to eq(%w[mrow Formula])
+      expect(mn.ancestors("a > b").map(&:name)).to eq([])
+    end
   end
 
   describe "Node#next_element/previous_element" do

@@ -281,11 +281,17 @@ module Moxml
     # prefixed elements resolve against the in-scope declarations.
     def parse_markup_fragment(markup)
       declarations = in_scope_namespace_declarations
-      return context.parse_fragment(markup).to_a if declarations.empty?
+      # Parsed into this node's own document where there is one: the
+      # fragment is born in the host's pool, so attaching it is a
+      # same-document move instead of a cross-document adoption that
+      # retains the source document for the host's life.
+      host = adapter.document(@native)
+      return context.parse_fragment(markup, host: host).to_a if declarations.empty?
 
       wrapper = context.parse_fragment(
         "<__moxml_fragment_context__ #{declarations}>#{markup}" \
         "</__moxml_fragment_context__>",
+        host: host,
       ).first
       return [] unless wrapper
 
@@ -848,6 +854,13 @@ module Moxml
       return all if all.empty?
 
       selector = selector.to_s
+      if (names = Moxml::Css.simple_type_names(selector))
+        # A type-name list on the hot path (a formula's ancestors checked
+        # once per <mn>): filter the chain in Ruby instead of evaluating a
+        # translated selector over the whole document.
+        return all.select { |a| names.include?(a.name) }
+      end
+
       matched = if Moxml::RactorLocal.regexp(/\A(\.\/|\/|\.\.|\.\z)/).match?(selector)
                   all.last.xpath(selector)
                 else

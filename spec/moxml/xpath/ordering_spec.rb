@@ -43,6 +43,18 @@ RSpec.describe "XPath result ordering" do
       .to eq((1..40).map { |i| "m#{i}" }.reject { |id| id == "m2" })
   end
 
+  it "orders small results by the sibling chain (text and elements interleaved)" do
+    d = ctx.parse("<r>a<b id=\"b1\"/>c<i id=\"i1\"/>d</r>")
+    mixed = d.root.xpath("./b | ./i | ./text()")
+    expect(mixed.map { |n| n.element? ? n["id"] : n.text }).to eq(["a", "b1", "c", "i1", "d"])
+  end
+
+  it "orders a small result inside a wide sibling list" do
+    wide = ctx.parse("<r>#{(1..300).map { |i| "<s id=\"s#{i}\"/>" }.join}</r>")
+    picked = wide.root.xpath("./s[@id = 's299'] | ./s[@id = 's5'] | ./s[@id = 's150']")
+    expect(picked.map { |n| n["id"] }).to eq(%w[s5 s150 s299])
+  end
+
   it "still orders a detached subtree without a document index" do
     root = doc.root
     root.remove

@@ -2413,7 +2413,23 @@ module Moxml
         # fragment's top-level nodes (the append_xml / inner_xml=
         # trick). Children come through the normal children path so
         # entity-marker splitting applies.
-        def parse_fragment(xml, _context = nil)
+        def parse_fragment(xml, context = nil, host: nil, **options)
+          # A fragment for an existing document is parsed INTO that
+          # document's pool (leptris DocumentFragment): the nodes are
+          # born in the host, attaching them is a same-document move,
+          # and nothing outside the host is created. The path below — a
+          # fragment parsed into a document of its own — is adopted
+          # through absorb: the source pool joins the host's and stays
+          # for the host's life (one whole document per fragment, the
+          # multi-GB presentation stages), and the per-fragment parse
+          # opens a context of its own whose wrapper registry then pins
+          # every wrapper it mints.
+          host_doc = host_document(host)
+          if host_doc
+            return host_fragment_children(xml, host_doc, context,
+                                          strict: options[:strict] == true)
+          end
+
           doc = parse("<m>#{xml}</m>")
           # Lifetime seam (#245): the fragment's natives live in the
           # parse document's C tree, and the binding Document is the
@@ -2434,6 +2450,111 @@ module Moxml
             wrapped.parent_node = root_wrapper
             wrapped
           end
+        end
+
+        # The host document a fragment parse can use: the document
+        # binding the caller's node belongs to, or nil when there is
+        # none to parse into (a detached node).
+        def host_document(host)
+          return nil unless host
+
+          doc = to_binding(host.respond_to?(:native) ? host.native : host)
+          doc.is_a?(::Leptris::XML::Document) ? doc : nil
+        end
+
+        def host_fragment_children(xml, host_doc, context, strict: false)
+          xml_string =
+            xml.is_a?(IO) || xml.is_a?(StringIO) ? xml.read : xml.to_s
+          keep_entity_refs =
+            NATIVE_ENTITY_REFS &&
+            (context&.config&.entity_mode == :keep)
+          processed, entity_markers =
+            if keep_entity_refs
+              [xml_string, false]
+            else
+              Entity.preprocess_with_marker_flag(xml_string)
+            end
+          processed = escape_bare_ampersands(processed)
+          if strict && (err = strict_fragment_error(processed))
+            raise Moxml::ParseError.new(err, source: xml_string[0, 100])
+          end
+
+          frag = host_fragment(processed, host_doc, strict)
+          return [] unless frag
+
+          mark_entity_markers(host_doc) if entity_markers
+          children(AddressNode.new(host_doc, frag.c_address, 0))
+        end
+
+        # nil when the engine recovered nothing from the markup; a strict
+        # caller hears the engine's error instead.
+        def host_fragment(processed, host_doc, strict)
+          ::Leptris::XML::DocumentFragment.parse(processed, host_doc)
+        rescue ::Leptris::XML::ParseError
+          raise if strict
+
+          nil
+        end
+
+        # The engine's fragment parse recovers mismatched tags silently
+        # (status 0: <a><b></a> comes back as <a><b/></a>), where the
+        # strict document parse the fragment path replaces raised. A
+        # strict caller (append_xml) gets the nesting checked here; the
+        # engine still does the actual parse.
+        def strict_fragment_error(xml)
+          stack = []
+          i = 0
+          while (lt = xml.index("<", i))
+            if xml[lt, 4] == "<!--"
+              close = xml.index("-->", lt)
+              return "unterminated comment" unless close
+
+              i = close + 3
+              next
+            end
+            if xml[lt, 9] == "<![CDATA["
+              close = xml.index("]]>", lt)
+              return "unterminated CDATA section" unless close
+
+              i = close + 3
+              next
+            end
+            gt = tag_end(xml, lt)
+            return "unterminated tag" unless gt
+
+            tag = xml[lt..gt]
+            if tag.start_with?("<!", "<?")
+              if tag.match?(Moxml::RactorLocal.regexp(/\A<!(?i:doctype)/))
+                return "doctype in fragment"
+              end
+            elsif tag.start_with?("</")
+              name = tag[2...-1].strip
+              return "unexpected closing tag </#{name}>" unless stack.pop == name
+            else
+              stack << tag[1...-1].split(Moxml::RactorLocal.regexp(/\s/), 2).first unless tag.end_with?("/>")
+            end
+            i = gt + 1
+          end
+          stack.empty? ? nil : "unclosed tag <#{stack.last}>"
+        end
+
+        # The ">" ending the tag at +from+, skipping quoted attribute values.
+        def tag_end(xml, from)
+          quote = nil
+          quotes = ['"', "'"].freeze
+          i = from
+          while i < xml.length
+            char = xml[i]
+            if quote
+              quote = nil if char == quote
+            elsif quotes.include?(char)
+              quote = char
+            elsif char == ">"
+              return i
+            end
+            i += 1
+          end
+          nil
         end
 
         def iterparse(xml, mode = :top_level, _context = nil, &block)
@@ -5305,7 +5426,7 @@ module Moxml
                                 context: context)
           return native unless native.nil?
 
-          engine_xpath(node, expression, namespaces)
+          engine_xpath(node, expression, namespaces, context)
         end
 
         # Canonical node identity (moxml#311): the native layer and
@@ -5337,7 +5458,7 @@ module Moxml
                                 first_only: true, context: context)
           return native unless native.nil?
 
-          result = engine_xpath(node, expression, namespaces)
+          result = engine_xpath(node, expression, namespaces, context)
           result.is_a?(Array) ? result.first : result
         end
 
@@ -5722,9 +5843,13 @@ module Moxml
           end
         end
 
-        def engine_xpath(node, expression, namespaces = {})
+        def engine_xpath(node, expression, namespaces = {}, context = nil)
           unless node.is_a?(Moxml::Node)
-            node = Moxml::Node.wrap(node, Context.new(:leptris))
+            # The caller's context when there is one: a fresh Context per
+            # fallback query was paid on every xmlns-prefixed xpath the
+            # native engine cannot run (thousands per compile), and the
+            # wrappers it minted lived in a context nobody else can see.
+            node = Moxml::Node.wrap(node, context || Context.new(:leptris))
           end
 
           ast = XPath::Parser.parse(expression)
