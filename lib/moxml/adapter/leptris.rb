@@ -5426,7 +5426,7 @@ module Moxml
                                 context: context)
           return native unless native.nil?
 
-          engine_xpath(node, expression, namespaces)
+          engine_xpath(node, expression, namespaces, context)
         end
 
         # Canonical node identity (moxml#311): the native layer and
@@ -5458,7 +5458,7 @@ module Moxml
                                 first_only: true, context: context)
           return native unless native.nil?
 
-          result = engine_xpath(node, expression, namespaces)
+          result = engine_xpath(node, expression, namespaces, context)
           result.is_a?(Array) ? result.first : result
         end
 
@@ -5843,9 +5843,13 @@ module Moxml
           end
         end
 
-        def engine_xpath(node, expression, namespaces = {})
+        def engine_xpath(node, expression, namespaces = {}, context = nil)
           unless node.is_a?(Moxml::Node)
-            node = Moxml::Node.wrap(node, Context.new(:leptris))
+            # The caller's context when there is one: a fresh Context per
+            # fallback query was paid on every xmlns-prefixed xpath the
+            # native engine cannot run (thousands per compile), and the
+            # wrappers it minted lived in a context nobody else can see.
+            node = Moxml::Node.wrap(node, context || Context.new(:leptris))
           end
 
           ast = XPath::Parser.parse(expression)
