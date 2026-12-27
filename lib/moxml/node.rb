@@ -45,6 +45,15 @@ module Moxml
     # no per-wrapper document state carry nothing.
     def inherit_document_state(_parent); end
 
+    # The stamp a prewrapped child copies from its parent during
+    # adoption. Adapters that cache the verdict on their own nodes
+    # answer from that cache; a plain wrapper can also be a parent
+    # (elements/children pass self as the set's parent) and derives
+    # the same stamp from the adapter generation and verdict.
+    def doc_entity_stamp
+      (adapter.serialize_generation << 1) | (entity_bearing? ? 1 : 0)
+    end
+
     def refresh_native!(new_native)
       unless new_native.equal?(@native)
         # Cache-stable binding nodes carry the wrapper in an ivar

@@ -82,6 +82,18 @@ RSpec.describe Moxml::NodeSet do
       set << extra
       expect(set.map(&:name)).to eq(%w[a b c d])
     end
+
+    it "adopts a C-mint child under a plain wrapper parent" do
+      # elements/children pass the calling wrapper as the set's parent;
+      # when that wrapper is a plain Wrappers::Element (an xpath row),
+      # the C-mint child still inherits the document state from it.
+      doc = leptris_ctx.parse("<r><a><b>x</b></a></r>")
+      child = doc.root.elements[0].elements[0]
+      plain = Moxml::Wrappers::Element.new(child.native, leptris_ctx)
+      set = described_class.new([child], leptris_ctx, plain, prewrapped: true)
+      expect(set[0].name).to eq("b")
+      expect(set[0].parent_node).to equal(plain)
+    end
   end
 
   describe "Nokogiri query helpers (#713)" do
