@@ -5492,12 +5492,21 @@ module Moxml
           # later queries stale. The Ruby engine walks the subtree.
           return nil if node.is_a?(::Leptris::XML::Element) && node.parent.nil? &&
             !(node.document && node.document.root.equal?(node))
-          # Hash-bound xmlns rides native on probing bindings
-          # (leptris resolves the reserved prefix from the hash);
-          # empty mappings (xmlns="") select no-namespace elements
-          # and stay on the Ruby engine — the C pairs-set rejects
-          # empty URIs. Everything else keeps the expression-keyed
-          # gate.
+          # The reserved xmlns prefix (Nokogiri compat: xmlns:name
+          # addresses the default namespace) is resolved by the native
+          # engine from the binding hash, so a query that carries it
+          # and no binding is bound here to the root's default
+          # namespace URI. metanorma issues every document-wide query
+          # in that spelling without a hash; on the Ruby engine each
+          # such query re-sorted its result through the whole-document
+          # position index, rebuilt after every mutation of the
+          # presentation stage (762 rebuilds on a 2000-formula
+          # standard, 52% of its presentation CPU). Empty mappings
+          # (xmlns="") select no-namespace elements and stay on the
+          # Ruby engine — the C pairs-set rejects empty URIs. A
+          # document without a default namespace keeps the expression-
+          # keyed gate. Other shapes keep that gate as well.
+          namespaces = bind_default_xmlns(node, expression, namespaces)
           return nil unless (namespaces.is_a?(Hash) &&
                              namespaces["xmlns"].to_s.length.positive? &&
                              xmlns_native?) ||
@@ -5780,9 +5789,10 @@ module Moxml
         # One-time capability probe: does the binding's native engine
         # resolve the reserved xmlns prefix from the namespace hash?
         # Memoized class-level — the answer never changes for an
-        # install. Only hash-bound xmlns queries may ride native
-        # (the gate below is expression-keyed and cannot see the
-        # call's namespaces); unbound xmlns stays on the Ruby engine,
+        # install. Queries that use the reserved prefix are bound to
+        # the root's default namespace URI before the gate
+        # (bind_default_xmlns) and ride native on a probing binding;
+        # a document with no default namespace keeps the Ruby engine,
         # whose reserved-prefix branch matches default-namespace
         # elements.
         def xmlns_native?
@@ -5804,6 +5814,41 @@ module Moxml
           list.size == 1 && list.first.text.to_s == "1"
         rescue StandardError
           false
+        end
+
+        # Bind the reserved xmlns prefix to the root's default
+        # namespace URI when the expression uses it and the caller
+        # supplied no binding. The merged hash is only built for
+        # xmlns-carrying expressions — a substring test keeps every
+        # other query free of the walk.
+        def bind_default_xmlns(node, expression, namespaces)
+          return namespaces unless expression.include?("xmlns:")
+          return namespaces if namespaces.is_a?(Hash) &&
+            namespaces["xmlns"].to_s.length.positive?
+          return namespaces unless xmlns_native?
+
+          uri = default_namespace_uri(node)
+          return namespaces if uri.nil? || uri.empty?
+
+          (namespaces.is_a?(Hash) ? namespaces : {}).merge("xmlns" => uri)
+        end
+
+        # The default namespace URI of the context document's root
+        # element, or nil when the root carries no default namespace
+        # (a prefixed or namespaced root does not answer the reserved
+        # xmlns prefix).
+        def default_namespace_uri(node)
+          doc = node.is_a?(::Leptris::XML::Document) ? node : node.document
+          root = doc&.root
+          return nil unless root
+
+          ns = root.namespace
+          return nil unless ns
+
+          prefix = namespace_prefix(ns)
+          return nil if prefix && !prefix.empty?
+
+          namespace_uri(ns)
         end
 
         def uses_xmlns_prefix?(ast)
