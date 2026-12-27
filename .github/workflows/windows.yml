@@ -69,14 +69,14 @@ jobs:
       - name: Put the libxml2 DLLs beside the compiled libxml_ruby
         shell: pwsh
         run: |
-          $lib = Join-Path (bundle exec ruby -e 'print Gem::Specification.find_by_name("libxml-ruby").gem_dir') "lib"
+          $lib = Join-Path (bundle exec ruby -e 'print Gem::Specification.find_by_name(%q(libxml-ruby)).gem_dir') "lib"
           $dlls = "libxml2-16.dll", "libiconv-2.dll", "libcharset-1.dll", "zlib1.dll",
                   "liblzma-5.dll", "libzstd.dll", "libwinpthread-1.dll", "libgcc_s_seh-1.dll"
           foreach ($dll in $dlls) {
             $src = "C:\msys64\ucrt64\bin\$dll"
             if (Test-Path $src) { Copy-Item $src $lib }
           }
-          bundle exec ruby -e 'require "libxml-ruby"; puts "libxml-ruby loaded"'
+          bundle exec ruby -e 'require %q(libxml-ruby); puts %q(libxml-ruby loaded)'
 
       - name: Run unit specs
         run: bundle exec rake spec:unit
