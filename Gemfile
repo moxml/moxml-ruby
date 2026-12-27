@@ -13,7 +13,9 @@ gem "benchmark"
 gem "benchmark-ips"
 gem "get_process_mem"
 gem "leptris", "~> 1.10.11"
-gem "libxml-ruby", ">= 5.0"
+# The Windows platform gem ships only a Ruby 4.0 native build (no 3.3/4.1),
+# so the Windows CI legs compile it against MSYS2 UCRT64 libxml2 instead.
+gem "libxml-ruby", ">= 5.0", force_ruby_platform: true
 gem "nokogiri", "~> 1.18"
 gem "openssl", "~> 3.0"
 gem "rake"
