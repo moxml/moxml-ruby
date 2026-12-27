@@ -58,6 +58,14 @@ module ModelCoverage
       section: "Parsing",
       pin: "spec/moxml/entity_spec.rb",
     },
+    "entity marker collision (GHSA-rxc2-66gj-vrmx)" => {
+      section: "Parsing",
+      pin: "spec/moxml/entity_marker_collision_spec.rb",
+    },
+    "entity marker keys (per document)" => {
+      section: "Parsing",
+      pin: "spec/moxml/entity_marker_key_spec.rb",
+    },
     "document base URI" => {
       section: "Parsing",
       pin: "spec/consistency/base_uri_spec.rb",

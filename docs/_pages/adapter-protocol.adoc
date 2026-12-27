@@ -86,7 +86,10 @@ Serialization::
 leptris >= 1.9.45; its element unit path
 drops comments — leptris-ruby#115).
 Entity-marker restoration is owned by the wrapper layer
-(`Node#to_xml`), guarded by `entity_bearing?`.
+(`Node#to_xml`), guarded by `entity_bearing?`. A parse mints a
+per-document marker key (`Entity.mint_key`) and attaches it to the
+native document (`:entity_marker_key`); `entity_marker_key(native_document)`
+answers it (nil falls back to the process key).
 
 XPath::
 `xpath(expression, namespaces)`. Engines without a native engine use

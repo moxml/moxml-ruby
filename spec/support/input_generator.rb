@@ -28,7 +28,15 @@ module InputGenerator
   ].freeze
   TEXTS = [
     "plain text", "  spaced  ", "a &amp; b &lt; c", "&#65;&#x42;",
-    "café &#160; NBSP", "word"
+    "café &#160; NBSP", "word",
+    # #835: entity-marker payloads — attacker text carrying the marker
+    # bytes, raw or as numeric references, must stay data; a real
+    # reference in the same document must still round-trip.
+    "#{Moxml::Entity::MARKER}evil;",
+    "&#xFFFC;&#xFEFF;evil;",
+    "#{Moxml::Entity::MARKER}000000000000evil;",
+    "é #{Moxml::Entity::MARKER}evil; ü",
+    "&copy;"
   ].freeze
   NAMESPACES = [
     'xmlns="urn:t"', 'xmlns:ns="urn:n"', 'xmlns="urn:r"'
@@ -124,7 +132,9 @@ module InputGenerator
       features << :pi_in_content
       "<?inst data-#{rng.rand(9)}?>"
     when 4
-      "<![CDATA[x < #{rng.rand(9)} & more]]>"
+      # #817/#835: a reference or marker inside CDATA is literal text.
+      literal = rng.rand(2).zero? ? " &copy; #{Moxml::Entity::MARKER}evil;" : ""
+      "<![CDATA[x < #{rng.rand(9)} & more#{literal}]]>"
     else
       v = VOIDS[rng.rand(VOIDS.length)]
       voids << v

@@ -1110,7 +1110,9 @@ module Moxml
                   )
                   return value unless value.is_a?(String) && doc_entity_bearing?
 
-                  return ::Moxml::Adapter::Leptris.restore_entities(value)
+                  return ::Moxml::Adapter::Leptris.restore_entities(
+                    value, ::Moxml::Adapter::Leptris.native_entity_marker_key(self)
+                  )
                 end
 
                 ELEMENT_CONTRACT_READ.bind_call(self, key)
@@ -1118,7 +1120,11 @@ module Moxml
 
               def text
                 value = text_read
-                value.is_a?(String) && doc_entity_bearing? ? ::Moxml::Adapter::Leptris.restore_entities(value) : value
+                return value unless value.is_a?(String) && doc_entity_bearing?
+
+                ::Moxml::Adapter::Leptris.restore_entities(
+                  value, ::Moxml::Adapter::Leptris.native_entity_marker_key(self)
+                )
               end
             end
             ELEMENT.include(Reads)
@@ -1154,9 +1160,15 @@ module Moxml
                   value = text_read
                   stamp = @doc_entity_stamp
                   if stamp && (stamp >> 1) == ::Moxml::Adapter::Leptris.serialize_generation
-                    value = ::Moxml::Adapter::Leptris.restore_entities(value) if stamp.allbits?(1)
+                    if stamp.allbits?(1)
+                      value = ::Moxml::Adapter::Leptris.restore_entities(
+                        value, ::Moxml::Adapter::Leptris.native_entity_marker_key(self)
+                      )
+                    end
                   elsif doc_entity_bearing?
-                    value = ::Moxml::Adapter::Leptris.restore_entities(value)
+                    value = ::Moxml::Adapter::Leptris.restore_entities(
+                      value, ::Moxml::Adapter::Leptris.native_entity_marker_key(self)
+                    )
                   end
                   @content = value
                 end
@@ -2302,11 +2314,13 @@ module Moxml
           entity_mode_keep =
             NATIVE_ENTITY_REFS &&
             (_context&.config&.entity_mode == :keep || options[:keep_entity_refs] == true)
+          marker_key = nil
           processed, entity_markers =
             if entity_mode_keep
               [xml_string, false]
             else
-              Entity.preprocess_with_marker_flag(xml_string)
+              marker_key = Entity.mint_key
+              Entity.preprocess_with_marker_flag(xml_string, key: marker_key)
             end
           processed = escape_bare_ampersands(processed)
 
@@ -2392,6 +2406,9 @@ module Moxml
 
           record_source_declaration(native_doc, processed)
           attachments.set(native_doc, :entity_markers, entity_markers)
+          # Per-document marker key (#835): the markers this parse minted
+          # verify only against it.
+          attachments.set(native_doc, :entity_marker_key, marker_key) if entity_markers && marker_key
           attachments.set(native_doc, :keep_entity_refs, entity_mode_keep)
           bump_serialize_generation
           attachments.set(native_doc, :parse_errors, recover_errors) if recover_errors
@@ -2468,11 +2485,13 @@ module Moxml
           keep_entity_refs =
             NATIVE_ENTITY_REFS &&
             (context&.config&.entity_mode == :keep)
+          marker_key = attachments.get(host_doc, :entity_marker_key)
           processed, entity_markers =
             if keep_entity_refs
               [xml_string, false]
             else
-              Entity.preprocess_with_marker_flag(xml_string)
+              marker_key ||= Entity.mint_key
+              Entity.preprocess_with_marker_flag(xml_string, key: marker_key)
             end
           processed = escape_bare_ampersands(processed)
           if strict && (err = strict_fragment_error(processed))
@@ -2482,7 +2501,12 @@ module Moxml
           frag = host_fragment(processed, host_doc, strict)
           return [] unless frag
 
-          mark_entity_markers(host_doc) if entity_markers
+          if entity_markers
+            # The fragment's markers are the host document's markers
+            # (#835): they verify against the host key.
+            attachments.set(host_doc, :entity_marker_key, marker_key)
+            mark_entity_markers(host_doc)
+          end
           children(AddressNode.new(host_doc, frag.c_address, 0))
         end
 
@@ -4628,6 +4652,10 @@ module Moxml
             attachments.set(parent_doc, :keep_entity_refs, true)
             changed = true
           end
+          # The moved markers are signed under the source document's
+          # key(s) (#835): the destination adopts them, so the moved
+          # text still restores here.
+          adopt_marker_keys(parent_doc, entity_marker_key(child_doc))
           bump_serialize_generation if changed
         end
 
@@ -4776,9 +4804,16 @@ module Moxml
           when ::Leptris::XML::Document then add_document_child(parent, child)
           else
             if child.is_a?(CustomizedLeptris::EntityReference)
-              marker = parent.document.create_text_node("#{Entity::MARKER}#{child.name};")
+              # The marker is minted under the parent document's key
+              # (#835): the keyed restore verifies its tag against it.
+              doc = parent.document
+              marker = doc.create_text_node(
+                Entity.reference_marker(
+                  child.name, attachments.get(doc, :entity_marker_key)
+                ),
+              )
               parent.add_child(marker)
-              attachments.set(parent.document, :entity_markers, true)
+              attachments.set(doc, :entity_markers, true)
               bump_serialize_generation
               return child
             end
@@ -5031,7 +5066,7 @@ module Moxml
               end
             end
           when CustomizedLeptris::EntityReference
-            marker_text_for(node.parent, node.name)&.unlink
+            remove_entity_marker(node.parent, node.name)
           else
             begin
               node.unlink

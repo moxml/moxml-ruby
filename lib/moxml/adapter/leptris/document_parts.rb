@@ -419,12 +419,36 @@ module Moxml
           )
         end
 
-        def marker_text_for(parent, name)
-          return nil unless parent.is_a?(::Leptris::XML::Element)
+        # Remove the keyed marker text a split entity reference came
+        # from (#835): the add_child path stores a marker-only text node
+        # (unlinked whole); a parsed marker sits inside a longer text
+        # node (the marker substring is cut out, the rest stays). The
+        # document may accept several keys (adopted from moved content).
+        def remove_entity_marker(parent, name)
+          return unless parent.is_a?(::Leptris::XML::Element)
 
-          marker = "#{Entity::MARKER}#{name};"
-          parent.children.to_a.find do |child|
-            child.is_a?(::Leptris::XML::Text) && child.content == marker
+          doc = parent.document
+          keys = entity_marker_key(doc)
+          keys = [keys] unless keys.is_a?(Array)
+          keys = [nil] if keys.empty?
+          marker = nil
+          text = nil
+          keys.each do |key|
+            candidate = Entity.reference_marker(name, key)
+            text = parent.children.to_a.find do |child|
+              child.is_a?(::Leptris::XML::Text) && child.content.include?(candidate)
+            end
+            if text
+              marker = candidate
+              break
+            end
+          end
+          return unless text
+
+          if text.content == marker
+            text.unlink
+          else
+            set_text_content(text, text.content.sub(marker, ""))
           end
         end
       end

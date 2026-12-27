@@ -62,7 +62,7 @@ module Moxml
         val = @native.value.to_s
         parent = @parent_node
         if parent.nil? || parent.entity_bearing?
-          adapter.restore_entities(val)
+          adapter.restore_entities(val, parent&.entity_marker_key)
         else
           val
         end

@@ -38,10 +38,11 @@ module Moxml
 
         # Expand marker-bearing text nodes into the child sequence the
         # moxml contract exposes: text, EntityReference, text, ... A
-        # marker this process did not mint (its tag does not verify)
-        # is data and stays in the text flow, marker included
-        # (GHSA-rxc2-66gj-vrmx).
+        # marker this process did not mint (its tag does not verify for
+        # the document's key) is data and stays in the text flow, marker
+        # included (GHSA-rxc2-66gj-vrmx).
         def split_entity_markers(natives, parent)
+          key = native_entity_marker_key(parent)
           result = []
           natives.each do |child|
             # FFI Text#content returns a fresh unfrozen BINARY string:
@@ -56,10 +57,14 @@ module Moxml
               content.scan(Moxml::RactorLocal.regexp(SPLIT_RE)) do
                 tag = Regexp.last_match(1)
                 name = Regexp.last_match(2)
-                if name && tag == Entity.tag(name)
+                if name && Entity.tag_match?(name, tag, key)
                   result << CustomizedLeptris::TextSegment.new(buffer, parent) unless buffer.empty?
                   buffer = +""
-                  result << CustomizedLeptris::EntityReference.new(name)
+                  # The parent link lets remove() find the marker text
+                  # the reference was split from (#835).
+                  reference = CustomizedLeptris::EntityReference.new(name)
+                  reference.parent = parent
+                  result << reference
                 else
                   buffer << Regexp.last_match(0)
                 end
@@ -70,6 +75,20 @@ module Moxml
             end
           end
           result
+        end
+
+        # The marker keys accepted by the document of +node+ (#835): a
+        # native node climbs to its binding document, a binding node
+        # answers its own. nil when the document carries none — Entity
+        # falls back to the process key.
+        def native_entity_marker_key(node)
+          doc = if node.is_a?(AddressNode) ||
+              (NATIVE_READ_LAYER && node.is_a?(::Leptris::XML::NativeNode))
+                  doc_for(node)
+                elsif node.is_a?(::Leptris::XML::Node)
+                  node.document
+                end
+          doc && entity_marker_key(doc)
         end
       end
     end

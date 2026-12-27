@@ -200,8 +200,10 @@ module Moxml
 
           # Preprocess entities before parsing.
           # This converts the string to UTF-8; LibXML will use the encoding
-          # parameter or XML declaration for byte interpretation.
-          xml_string = preprocess_for_parse(xml_string)
+          # parameter or XML declaration for byte interpretation. The
+          # markers are keyed to this document (#835).
+          marker_key = Entity.mint_key
+          xml_string = preprocess_for_parse(xml_string, marker_key)
 
           # Extract DOCTYPE before parsing. Locate the literal first:
           # a plain memscan keeps doctype-less documents (the common
@@ -253,6 +255,7 @@ module Moxml
           end
 
           ctx = _context || Context.new(:libxml)
+          attachments.set(native_doc, :entity_marker_key, marker_key)
           # Single parse path: wrap libxml's already-complete C-parsed tree
           # directly (same pattern as the other adapters).
           # Doctype/declaration/PI attachments set above remain on

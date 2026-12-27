@@ -37,8 +37,10 @@ module Moxml
           # corrupting it (invalid UTF-8 tag) for every later parse.
           processed_xml = xml.encode("UTF-8")
 
-          # Preprocess entities to avoid double-escaping on output
-          processed_xml = preprocess_for_parse(processed_xml)
+          # Preprocess entities to avoid double-escaping on output; the
+          # markers are keyed to this document (#835).
+          marker_key = Entity.mint_key
+          processed_xml = preprocess_for_parse(processed_xml, marker_key)
 
           native_doc = begin
             ::REXML::Document.new(processed_xml)
@@ -77,6 +79,7 @@ module Moxml
           end
 
           ctx = _context || Context.new(:rexml)
+          attachments.set(native_doc, :entity_marker_key, marker_key)
           doc = Wrappers::Document.new(native_doc, ctx)
           Entity::Restorer.new(doc).run if ctx.config.restore_entities
           doc
