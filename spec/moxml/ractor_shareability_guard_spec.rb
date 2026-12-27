@@ -34,28 +34,26 @@ RSpec.describe "Ractor shareability of library constants" do
     found = []
     private_names = private_constant_names
     visit = lambda do |mod|
-      next if seen[mod]
-
-      seen[mod] = true
-      mod_private = private_names.select do |name|
-        mod.const_defined?(name, false) && !mod.constants(false).include?(name)
-      end
-      (mod.constants(false) + mod_private).uniq.each do |name|
-        value = begin
-          mod.const_get(name, false)
-        rescue StandardError, LoadError
-          next
+      unless seen[mod]
+        seen[mod] = true
+        mod_private = private_names.select do |name|
+          mod.const_defined?(name, false) && !mod.constants(false).include?(name)
         end
-        if value.is_a?(Module)
-          visit.call(value) if value.name&.start_with?("Moxml")
-          next
+        (mod.constants(false) + mod_private).uniq.each do |name|
+          value = begin
+            mod.const_get(name, false)
+          rescue StandardError, LoadError
+            nil
+          end
+          if value.is_a?(Module)
+            visit.call(value) if value.name&.start_with?("Moxml")
+          elsif !value.is_a?(Proc) && !value.is_a?(Method)
+            key = "#{mod.name}::#{name}"
+            if !allowed.key?(key) && !Ractor.shareable?(value)
+              found << "#{key} (#{value.class})"
+            end
+          end
         end
-        next if value.is_a?(Proc) || value.is_a?(Method)
-
-        key = "#{mod.name}::#{name}"
-        next if allowed.key?(key)
-
-        found << "#{key} (#{value.class})" unless Ractor.shareable?(value)
       end
     end
     visit.call(root)
