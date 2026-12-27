@@ -14,11 +14,11 @@ module Moxml
       # Answers for the "xs:NAME" reference spelling. Unknown names
       # raise ArgumentError — the facade never guesses.
       def valid?(builtin, lexical)
-        checker = CHECKERS.fetch(builtin) do
+        spec = CHECKERS.fetch(builtin) do
           raise ArgumentError, "unknown built-in type #{builtin.inspect}"
         end
 
-        checker.call(lexical.to_s)
+        check(spec, lexical.to_s)
       end
 
       # XML 1.0 5th ed. name productions. NCName excludes ":";
@@ -163,101 +163,126 @@ module Moxml
         CHECKERS.keys
       end
 
-      def integer?(lexical, range: nil)
-        return false unless Moxml::RactorLocal.regexp(INTEGER_LEXICAL).match?(lexical)
-
-        range.nil? || range.cover?(Integer(lexical))
+      def integer?(lexical)
+        Moxml::RactorLocal.regexp(INTEGER_LEXICAL).match?(lexical)
       end
 
-      def signed(range)
-        ->(lexical) { integer?(lexical, range: range) }
+      def bounded?(value, min, max)
+        (min.nil? || value >= min) && (max.nil? || value <= max)
       end
 
       private_class_method :collapsed, :ncname?, :qname?, :list?,
                            :duration?, :day_time_duration?,
                            :year_month_duration?, :leap_year?,
                            :calendar_date?, :date_fields,
-                           :with_date_fields, :integer?, :signed
+                           :with_date_fields, :integer?, :bounded?
 
-      CHECKERS = {
-        "xs:anySimpleType" => ->(_lexical) { true },
-        "xs:anyAtomicType" => ->(_lexical) { true },
-        "xs:anyType" => ->(_lexical) { true },
-        "xs:string" => ->(_lexical) { true },
-        "xs:normalizedString" => ->(_lexical) { true },
-        "xs:token" => ->(_lexical) { true },
-        "xs:language" => ->(lexical) { Moxml::RactorLocal.regexp(LANGUAGE_LEXICAL).match?(collapsed(lexical)) },
-        "xs:Name" => ->(lexical) { Moxml::RactorLocal.regexp(NAME).match?(collapsed(lexical)) },
-        "xs:NCName" => ->(lexical) { ncname?(collapsed(lexical)) },
-        "xs:ID" => ->(lexical) { ncname?(collapsed(lexical)) },
-        "xs:IDREF" => ->(lexical) { ncname?(collapsed(lexical)) },
-        "xs:ENTITY" => ->(lexical) { ncname?(collapsed(lexical)) },
-        "xs:NMTOKEN" => ->(lexical) { Moxml::RactorLocal.regexp(NMTOKEN).match?(collapsed(lexical)) },
-        "xs:IDREFS" => ->(lexical) { list?(lexical) { |item| ncname?(item) } },
-        "xs:ENTITIES" => ->(lexical) { list?(lexical) { |item| ncname?(item) } },
-        "xs:NMTOKENS" => ->(lexical) { list?(lexical) { |item| Moxml::RactorLocal.regexp(NMTOKEN).match?(item) } },
-        "xs:boolean" => ->(lexical) { Moxml::RactorLocal.regexp(BOOLEAN_LEXICAL).match?(lexical) },
-        "xs:decimal" => ->(lexical) { Moxml::RactorLocal.regexp(DECIMAL_LEXICAL).match?(lexical) },
-        "xs:precisionDecimal" => ->(lexical) { Moxml::RactorLocal.regexp(FLOAT_LEXICAL).match?(lexical) },
-        "xs:float" => ->(lexical) { Moxml::RactorLocal.regexp(FLOAT_LEXICAL).match?(lexical) },
-        "xs:double" => ->(lexical) { Moxml::RactorLocal.regexp(FLOAT_LEXICAL).match?(lexical) },
-        "xs:integer" => ->(lexical) { integer?(lexical) },
-        "xs:nonPositiveInteger" => signed(-Float::INFINITY..0),
-        "xs:negativeInteger" => signed(-Float::INFINITY...0),
-        "xs:long" => signed(-(2**63)..((2**63) - 1)),
-        "xs:int" => signed(-(2**31)..((2**31) - 1)),
-        "xs:short" => signed(-32_768..32_767),
-        "xs:byte" => signed(-128..127),
-        "xs:nonNegativeInteger" => signed(0..Float::INFINITY),
-        "xs:positiveInteger" => signed(1..Float::INFINITY),
-        "xs:unsignedLong" => signed(0..((2**64) - 1)),
-        "xs:unsignedInt" => signed(0..((2**32) - 1)),
-        "xs:unsignedShort" => signed(0..65_535),
-        "xs:unsignedByte" => signed(0..255),
-        "xs:duration" => ->(lexical) { duration?(lexical) },
-        "xs:dayTimeDuration" => ->(lexical) { day_time_duration?(lexical) },
-        "xs:yearMonthDuration" => ->(lexical) { year_month_duration?(lexical) },
-        "xs:dateTime" => ->(lexical) do
-          with_date_fields(lexical) do |y, m, d|
-            Moxml::RactorLocal.regexp(DATE_TIME_LEXICAL).match?(lexical) && calendar_date?(y, m, d)
-          end
-        end,
-        "xs:dateTimeStamp" => ->(lexical) do
-          with_date_fields(lexical) do |y, m, d|
-            Moxml::RactorLocal.regexp(DATE_TIME_STAMP_LEXICAL).match?(lexical) && calendar_date?(y, m, d)
-          end
-        end,
-        "xs:time" => ->(lexical) { Moxml::RactorLocal.regexp(TIME_LEXICAL).match?(lexical) },
-        "xs:date" => ->(lexical) do
-          with_date_fields(lexical) do |y, m, d|
-            Moxml::RactorLocal.regexp(DATE_LEXICAL).match?(lexical) && calendar_date?(y, m, d)
-          end
-        end,
-        "xs:gYear" => ->(lexical) { Moxml::RactorLocal.regexp(G_YEAR_LEXICAL).match?(lexical) },
-        "xs:gYearMonth" => ->(lexical) do
-          Moxml::RactorLocal.regexp(G_YEAR_MONTH_LEXICAL).match?(lexical) &&
-            with_date_fields("#{lexical.sub(Moxml::RactorLocal.regexp(/(?:Z|[+-][0-9]{2}:[0-9]{2})\z/), '')}-01") do |y, m, d|
-              calendar_date?(y, m, d)
-            end
-        end,
-        "xs:gMonth" => ->(lexical) { Moxml::RactorLocal.regexp(G_MONTH_LEXICAL).match?(lexical) },
-        "xs:gDay" => ->(lexical) { Moxml::RactorLocal.regexp(G_DAY_LEXICAL).match?(lexical) },
-        "xs:gMonthDay" => ->(lexical) do
-          match = Moxml::RactorLocal.regexp(/\A--([0-9]{2})-([0-9]{2})/).match(lexical)
-          next false unless match
+      # Each built-in maps to a shareable checker spec — [kind, *args] —
+      # instead of a lambda: a Proc is never shareable, so a worker Ractor
+      # could not read the table (#836). `check` is the single dispatch.
+      CHECKERS = RactorLocal.shareable({
+                                         "xs:anySimpleType" => [:always_true],
+                                         "xs:anyAtomicType" => [:always_true],
+                                         "xs:anyType" => [:always_true],
+                                         "xs:string" => [:always_true],
+                                         "xs:normalizedString" => [:always_true],
+                                         "xs:token" => [:always_true],
+                                         "xs:language" => [:match_collapsed, LANGUAGE_LEXICAL],
+                                         "xs:Name" => [:match_collapsed, NAME],
+                                         "xs:NCName" => [:ncname_collapsed],
+                                         "xs:ID" => [:ncname_collapsed],
+                                         "xs:IDREF" => [:ncname_collapsed],
+                                         "xs:ENTITY" => [:ncname_collapsed],
+                                         "xs:NMTOKEN" => [:match_collapsed, NMTOKEN],
+                                         "xs:IDREFS" => [:list_ncname],
+                                         "xs:ENTITIES" => [:list_ncname],
+                                         "xs:NMTOKENS" => [:list_match, NMTOKEN],
+                                         "xs:boolean" => [:match, BOOLEAN_LEXICAL],
+                                         "xs:decimal" => [:match, DECIMAL_LEXICAL],
+                                         "xs:precisionDecimal" => [:match, FLOAT_LEXICAL],
+                                         "xs:float" => [:match, FLOAT_LEXICAL],
+                                         "xs:double" => [:match, FLOAT_LEXICAL],
+                                         "xs:integer" => [:integer],
+                                         "xs:nonPositiveInteger" => [:bounded_integer, nil, 0],
+                                         "xs:negativeInteger" => [:bounded_integer, nil, -1],
+                                         "xs:long" => [:bounded_integer, -(2**63), (2**63) - 1],
+                                         "xs:int" => [:bounded_integer, -(2**31), (2**31) - 1],
+                                         "xs:short" => [:bounded_integer, -32_768, 32_767],
+                                         "xs:byte" => [:bounded_integer, -128, 127],
+                                         "xs:nonNegativeInteger" => [:bounded_integer, 0, nil],
+                                         "xs:positiveInteger" => [:bounded_integer, 1, nil],
+                                         "xs:unsignedLong" => [:bounded_integer, 0, (2**64) - 1],
+                                         "xs:unsignedInt" => [:bounded_integer, 0, (2**32) - 1],
+                                         "xs:unsignedShort" => [:bounded_integer, 0, 65_535],
+                                         "xs:unsignedByte" => [:bounded_integer, 0, 255],
+                                         "xs:duration" => [:duration],
+                                         "xs:dayTimeDuration" => [:day_time_duration],
+                                         "xs:yearMonthDuration" => [:year_month_duration],
+                                         "xs:dateTime" => [:date_time],
+                                         "xs:dateTimeStamp" => [:date_time_stamp],
+                                         "xs:time" => [:match, TIME_LEXICAL],
+                                         "xs:date" => [:date],
+                                         "xs:gYear" => [:match, G_YEAR_LEXICAL],
+                                         "xs:gYearMonth" => [:g_year_month],
+                                         "xs:gMonth" => [:match, G_MONTH_LEXICAL],
+                                         "xs:gDay" => [:match, G_DAY_LEXICAL],
+                                         "xs:gMonthDay" => [:g_month_day],
+                                         "xs:hexBinary" => [:match, HEX_LEXICAL],
+                                         "xs:base64Binary" => [:base64],
+                                         "xs:anyURI" => [:always_true],
+                                         "xs:QName" => [:qname_collapsed],
+                                         "xs:NOTATION" => [:qname_collapsed],
+                                       })
 
-          month = Integer(match[1])
-          limit = MONTH_DAYS[month - 1]
-          limit += 1 if month == 2
-          Moxml::RactorLocal.regexp(G_MONTH_DAY_LEXICAL).match?(lexical) &&
-            Integer(match[2]).between?(1, limit)
-        end,
-        "xs:hexBinary" => ->(lexical) { Moxml::RactorLocal.regexp(HEX_LEXICAL).match?(lexical) },
-        "xs:base64Binary" => ->(lexical) { Moxml::RactorLocal.regexp(BASE64_LEXICAL).match?(lexical.delete(" \t\r\n")) },
-        "xs:anyURI" => ->(_lexical) { true },
-        "xs:QName" => ->(lexical) { qname?(collapsed(lexical)) },
-        "xs:NOTATION" => ->(lexical) { qname?(collapsed(lexical)) },
-      }.freeze
+      def check(spec, lexical)
+        case spec[0]
+        when :always_true then true
+        when :match then Moxml::RactorLocal.regexp(spec[1]).match?(lexical)
+        when :match_collapsed then Moxml::RactorLocal.regexp(spec[1]).match?(collapsed(lexical))
+        when :ncname_collapsed then ncname?(collapsed(lexical))
+        when :qname_collapsed then qname?(collapsed(lexical))
+        when :list_ncname then list?(lexical) { |item| ncname?(item) }
+        when :list_match then list?(lexical) { |item| Moxml::RactorLocal.regexp(spec[1]).match?(item) }
+        when :integer then integer?(lexical)
+        when :bounded_integer then integer?(lexical) && bounded?(Integer(lexical), spec[1], spec[2])
+        when :duration then duration?(lexical)
+        when :day_time_duration then day_time_duration?(lexical)
+        when :year_month_duration then year_month_duration?(lexical)
+        when :date then date?(lexical, DATE_LEXICAL)
+        when :date_time then date?(lexical, DATE_TIME_LEXICAL)
+        when :date_time_stamp then date?(lexical, DATE_TIME_STAMP_LEXICAL)
+        when :g_year_month then g_year_month?(lexical)
+        when :g_month_day then g_month_day?(lexical)
+        when :base64 then Moxml::RactorLocal.regexp(BASE64_LEXICAL).match?(lexical.delete(" \t\r\n"))
+        else raise ArgumentError, "unknown checker #{spec[0].inspect}"
+        end
+      end
+
+      def date?(lexical, pattern)
+        with_date_fields(lexical) do |y, m, d|
+          Moxml::RactorLocal.regexp(pattern).match?(lexical) && calendar_date?(y, m, d)
+        end
+      end
+
+      def g_year_month?(lexical)
+        Moxml::RactorLocal.regexp(G_YEAR_MONTH_LEXICAL).match?(lexical) &&
+          with_date_fields("#{lexical.sub(Moxml::RactorLocal.regexp(/(?:Z|[+-][0-9]{2}:[0-9]{2})\z/), '')}-01") do |y, m, d|
+            calendar_date?(y, m, d)
+          end
+      end
+
+      def g_month_day?(lexical)
+        match = Moxml::RactorLocal.regexp(/\A--([0-9]{2})-([0-9]{2})/).match(lexical)
+        return false unless match
+
+        month = Integer(match[1])
+        limit = MONTH_DAYS[month - 1]
+        limit += 1 if month == 2
+        Moxml::RactorLocal.regexp(G_MONTH_DAY_LEXICAL).match?(lexical) &&
+          Integer(match[2]).between?(1, limit)
+      end
+
+      private_class_method :check, :date?, :g_year_month?, :g_month_day?
 
       # The cross-language conformance dataset (#496): the model's
       # builtin-lexical answers as data, pinned BY the Ruby suite

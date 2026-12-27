@@ -129,4 +129,4 @@ jobs:
         run: bundle install
 
       - name: Run Ractor safety suite
-        run: bundle exec rspec spec/moxml/ractor_safety_spec.rb
+        run: bundle exec rspec spec/moxml/ractor_safety_spec.rb spec/moxml/ractor_shareability_guard_spec.rb
