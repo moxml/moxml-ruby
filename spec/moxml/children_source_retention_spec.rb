@@ -4,21 +4,21 @@ require "spec_helper"
 
 # #355: children= attaches nodes whose engine storage may be
 # pool-owned by a SOURCE document (leptris absorbs/moves across
-# documents by reference). The String branch's wrapper document is
-# otherwise unreferenced — collected, its free can dangle the
-# attached subtree (windows GC timing, standoc#1272). The element
-# retains every distinct foreign source document for its lifetime.
+# documents by reference); a source document collected under the
+# attached subtree can dangle it (windows GC timing, standoc#1272).
+# The element retains every distinct foreign source document for its
+# lifetime. The String branch has no source document any more: its
+# markup is parsed into the element's own document.
 RSpec.describe "children= source retention (#355)" do
   %i[leptris nokogiri].each do |adapter_name|
     describe "on #{adapter_name}" do
       let(:ctx) { Moxml.new(adapter_name) }
 
-      it "retains the String branch's wrapper document" do
+      it "does not retain a source document for the String branch (parsed in the host)" do
         el = ctx.parse("<bibitem><t>old</t></bibitem>").at("//bibitem")
         el.children = "<contributor><role>author</role></contributor>"
         sources = ctx.config.adapter.attachments.get(el.native, :children_source_docs)
-        expect(sources).not_to be_nil
-        expect(sources.size).to eq(1)
+        expect(sources).to be_nil
         GC.start
         expect(el.to_xml).to include("author")
       end

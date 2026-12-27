@@ -35,7 +35,7 @@ module Moxml
 
         # Nokogiri has a real fragment node type — its children ARE
         # the fragment's top-level nodes.
-        def parse_fragment(xml, _context = nil)
+        def parse_fragment(xml, _context = nil, host: nil, **options) # rubocop:disable Lint/UnusedMethodArgument
           processed = Entity.preprocess_for_parse(xml)
           ::Nokogiri::XML::DocumentFragment.parse(processed) do |config|
             config.strict.nonet

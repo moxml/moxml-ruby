@@ -202,7 +202,6 @@ module Moxml
 
     # Nokogiri-compatible: children= replaces the entire child list
     def children=(node_or_nodes)
-      source_docs = nil
       natives = case node_or_nodes
                 when String
                   wrapper = "_moxml_children_#{Process.pid}_#{object_id}"
@@ -213,18 +212,10 @@ module Moxml
                   # unbalanced fragments (the ToC builder relies on
                   # it). The wrapper carries the element's in-scope
                   # namespace declarations so prefixes resolve.
-                  wrapper_doc = context.parse(
+                  parse_host_wrapper(
                     "<#{wrapper}#{decl_attr}>#{node_or_nodes}</#{wrapper}>",
                     strict: false,
-                  )
-                  # #355: engines that move/copy across documents by
-                  # reference (leptris absorb) leave the attached
-                  # nodes pool-owned by the SOURCE document; the
-                  # wrapper is otherwise unreferenced and its free
-                  # can dangle the attached subtree (windows GC
-                  # timing). Retain it for this element's lifetime.
-                  source_docs = [wrapper_doc]
-                  wrapper_doc.root.children.map(&:native)
+                  ).map(&:native)
                 when Moxml::Node
                   retain_children_source(node_or_nodes.document)
                   [node_or_nodes.native]
@@ -235,10 +226,23 @@ module Moxml
                   raise ArgumentError, "children= accepts String, Node, or Array"
                 end
       adapter.replace_children(@native, natives)
-      retain_children_source_docs(source_docs) if source_docs
       @text = nil
       context.bump_children_generation
       invalidate_children_cache!
+    end
+
+    # +markup+ — the content of one synthetic wrapper element — parsed
+    # into THIS element's own document where there is one, and answered
+    # as the wrapper's children. Nodes born in the host pool attach by a
+    # same-document move. A document parsed per call instead (#355) was
+    # adopted through absorb and had to be retained for the element's
+    # life: one whole Leptris document per children=/fragment, which is
+    # where the large-document memory went.
+    def parse_host_wrapper(markup, **options)
+      wrapper = context.parse_fragment(
+        markup, host: adapter.document(@native), **options
+      ).first
+      wrapper ? wrapper.children.to_a : []
     end
 
     # #355: keep every distinct source document whose nodes were
@@ -288,9 +292,7 @@ module Moxml
     #
     # @return [Moxml::Element] self
     def append_xml(fragment)
-      wrapper = context.parse("<m>#{fragment}</m>")
-      children = wrapper.root.children.to_a
-      children.each { |child| add_child(child) }
+      parse_host_wrapper("<m>#{fragment}</m>", strict: true).each { |child| add_child(child) }
       self
     end
 

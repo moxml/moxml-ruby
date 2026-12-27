@@ -394,9 +394,9 @@ module Moxml
     # fragment: true was Nokogiri-only). Engines without a fragment
     # node type parse inside a synthetic root; the fragment's nodes
     # are the result either way.
-    def parse_fragment(xml)
+    def parse_fragment(xml, host: nil, **options)
       adapter = config.adapter
-      nodes = adapter.parse_fragment(xml, self)
+      nodes = adapter.parse_fragment(xml, self, host: host, **options)
       mark_namespaces_active!
       nodes.map do |node|
         # Adapters that tie a parent_node lifetime chain (#245)

@@ -287,8 +287,8 @@ module Moxml
           node.document
         end
 
-        def parse_fragment(xml, _context = nil)
-          doc = parse("<m>#{xml}</m>").native
+        def parse_fragment(xml, _context = nil, host: nil, **options) # rubocop:disable Lint/UnusedMethodArgument
+          doc = parse("<m>#{xml}</m>", **options).native
           children(root(doc))
         end
 

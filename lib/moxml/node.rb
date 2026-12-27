@@ -281,11 +281,17 @@ module Moxml
     # prefixed elements resolve against the in-scope declarations.
     def parse_markup_fragment(markup)
       declarations = in_scope_namespace_declarations
-      return context.parse_fragment(markup).to_a if declarations.empty?
+      # Parsed into this node's own document where there is one: the
+      # fragment is born in the host's pool, so attaching it is a
+      # same-document move instead of a cross-document adoption that
+      # retains the source document for the host's life.
+      host = adapter.document(@native)
+      return context.parse_fragment(markup, host: host).to_a if declarations.empty?
 
       wrapper = context.parse_fragment(
         "<__moxml_fragment_context__ #{declarations}>#{markup}" \
         "</__moxml_fragment_context__>",
+        host: host,
       ).first
       return [] unless wrapper
 
