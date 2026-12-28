@@ -335,9 +335,6 @@ RSpec.describe "Nokogiri-compatible node sugar" do
 
   describe "Document#root= native adoption re-points the source wrapper" do
     it "writes through the original wrapper reach the installed tree" do
-      skip "requires the leptris native layer (wrapper re-pointing)" unless
-        Moxml::Adapter::Leptris::NATIVE_READ_LAYER
-
       ctx = Moxml.new(:leptris)
       other = ctx.parse('<r xmlns="urn:x" a="1"><p>hi<b>t</b></p></r>')
       doc = ctx.create_document

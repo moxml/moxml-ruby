@@ -106,6 +106,12 @@ module Moxml
         adapter.set_root(@native, new_root.native)
         new_root.parent_node = self
         element.children.to_a.each { |child| new_root.add_child(child) }
+        # The source wrapper follows the installed root (#845): a write
+        # through it must reach this document's tree. This lane copies
+        # the root (no adopt_root face); re-point the wrapper and drop
+        # its scope-derived memos.
+        element.refresh_native!(new_root.native)
+        element.invalidate_namespace_cache!
         context.bump_children_generation
         invalidate_children_cache!
         return

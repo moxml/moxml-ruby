@@ -593,6 +593,10 @@ module Moxml
         @namespace = nil
         @namespace_gen = nil
       end
+      # The FFI-only leptris lane's name spelling depends on whether the
+      # prefix resolves (a QName while undeclared, the local name once
+      # in scope, #846): recompute it with the namespace state.
+      @name = nil unless @name.nil?
       return unless context.namespace_scopes_active?
 
       @namespaces = nil
