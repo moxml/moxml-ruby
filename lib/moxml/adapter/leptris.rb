@@ -2150,16 +2150,153 @@ module Moxml
         end
 
         XML_SPACE_CHARS = " \t\r\n"
+        XML_SPACE_BYTES = [9, 10, 13, 32].freeze
         QUOTE_CHARS = "\"'"
 
         # True only when the root element closed cleanly and non-space,
         # non-comment/PI content follows it. Unparseable/recoverable
         # input answers nil so the engine's recovery lane stays in
         # charge; the 1.10.11 engine silently ignores trailing content.
+        #
+        # The common case — a document ending with its root's closing
+        # tag (or a self-closing root), optionally followed only by
+        # whitespace, comments and PIs — is answered from the tail
+        # (#852): a non-strict parse of a 10 MB document used to pay a
+        # full-buffer Ruby tag walk (~30x the parse). Anything else
+        # falls back to the forward scan, which owns the exact
+        # semantics on malformed and trailing-content input.
         def trailing_content_after_root?(xml)
           # Binary view: byte indexing stays O(1) on multibyte input
           # (#806); only ASCII delimiters are inspected.
           xml = xml.b
+          !root_closes_at_tail?(xml) &&
+            forward_trailing_content_after_root?(xml)
+        end
+
+        # Fast tail check: does the document end with the root
+        # element's close (its closing tag or the self-closing root)
+        # followed only by whitespace, comments and PIs? Only the
+        # answer false (no trailing content) is trusted here; every
+        # other shape goes to the forward scan.
+        def root_closes_at_tail?(xml)
+          root = leading_root_tag(xml)
+          return false unless root
+
+          first_start, root_name = root
+          pos = trailing_significant_end(xml)
+          return false unless pos && pos > 1
+          return false unless xml.getbyte(pos - 1) == 62 # ">"
+
+          lt = xml.rindex("<", pos - 2)
+          return false unless lt
+
+          tag = xml.byteslice(lt, pos - lt)
+          if tag.start_with?("</") && tag.end_with?(">")
+            inner = tag.byteslice(2, tag.bytesize - 3).strip
+            return false unless inner == root_name
+
+            # Malformed input can close the root earlier and still end
+            # with a matching close tag (<r></r></r>, trailing text
+            # before a stray close): the final tag is the root's own
+            # close only when no earlier "</name" occurs in the text.
+            return xml.index("</#{root_name}", 0) == lt
+          end
+          return false unless lt == first_start && tag.end_with?("/>")
+
+          tag_name_ends_at?(tag, root_name)
+        end
+
+        # [start index, name] of the document's leading element start
+        # tag, skipping the prolog (whitespace, comments, PIs,
+        # declarations). nil when no element start is parsable.
+        def leading_root_tag(xml)
+          index = 0
+          length = xml.bytesize
+          while index < length
+            byte = xml.getbyte(index)
+            if XML_SPACE_BYTES.include?(byte)
+              index += 1
+            elsif byte != 60 || xml.byteslice(index, 2) == "</" # "<"
+              return nil
+            elsif xml.byteslice(index, 4) == "<!--"
+              close = xml.index("-->", index + 4)
+              return nil unless close
+
+              index = close + 3
+            elsif xml.byteslice(index, 2) == "<?"
+              close = xml.index("?>", index + 2)
+              return nil unless close
+
+              index = close + 2
+            elsif xml.byteslice(index, 2) == "<!"
+              close = skip_declaration(xml, index + 2)
+              return nil unless close
+
+              index = close + 1
+            else
+              return [index, tag_name_at(xml, index)]
+            end
+          end
+          nil
+        end
+
+        # The element name starting at byte `index` (just past the "<").
+        def tag_name_at(xml, index)
+          stop = index + 1
+          length = xml.bytesize
+          while stop < length
+            byte = xml.getbyte(stop)
+            break if byte == 47 || byte == 62 ||
+              XML_SPACE_BYTES.include?(byte)
+
+            stop += 1
+          end
+          xml.byteslice(index + 1, stop - index - 1)
+        end
+
+        # A self-closing tag's element name equals `name`.
+        def tag_name_ends_at?(tag, name)
+          stop = 1
+          length = tag.bytesize
+          while stop < length
+            byte = tag.getbyte(stop)
+            break if byte == 47 || byte == 62 ||
+              XML_SPACE_BYTES.include?(byte)
+
+            stop += 1
+          end
+          tag.byteslice(1, stop - 1) == name
+        end
+
+        # Index just past the last byte that is not whitespace, a
+        # comment or a PI. nil when the tail is unterminated (the
+        # forward scan decides).
+        def trailing_significant_end(xml)
+          pos = xml.bytesize
+          loop do
+            while pos.positive? &&
+                XML_SPACE_BYTES.include?(xml.getbyte(pos - 1))
+              pos -= 1
+            end
+            if pos >= 3 && xml.getbyte(pos - 1) == 62 &&
+                xml.byteslice(pos - 3, 3) == "-->"
+              start = xml.rindex("<!--", pos - 4)
+              return nil unless start
+
+              pos = start
+            elsif pos >= 2 && xml.getbyte(pos - 1) == 62 &&
+                xml.byteslice(pos - 2, 2) == "?>"
+              start = xml.rindex("<?", pos - 3)
+              return nil unless start
+
+              pos = start
+            else
+              return pos
+            end
+          end
+        end
+
+        def forward_trailing_content_after_root?(xml)
           index = 0
           depth = 0
           root_seen = false
@@ -2289,7 +2426,12 @@ module Moxml
         private :escape_bare_ampersands,
                 :escape_bare_ampersands_in_segment,
                 :bare_ampersand?,
-                :trailing_content_after_root?, :trailing_after_root?,
+                :trailing_content_after_root?,
+                :root_closes_at_tail?, :leading_root_tag,
+                :tag_name_at, :tag_name_ends_at?,
+                :trailing_significant_end,
+                :forward_trailing_content_after_root?,
+                :trailing_after_root?,
                 :find_tag_end, :skip_declaration
 
         def parse(xml, options = {}, _context = nil)
