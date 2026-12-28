@@ -1,5 +1,5 @@
 # frozen_string_literal: true
 
 module Moxml
-  VERSION = "0.6.85"
+  VERSION = "0.6.86"
 end
