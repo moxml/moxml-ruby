@@ -45,11 +45,12 @@ module Scoreboard
   # Measurement tolerance for the absolute parity gate: ratios move a
   # few percent run to run; a row must stay at or above this floor.
   PARITY_FLOOR = 0.95
-  # Rows under a known upstream regression stay measured and
-  # published, but are paused from the lock's fail decision until the
-  # tracked issue closes — otherwise the 10% trend tolerance flaps on
-  # the regressed value and the lock signal is lost. Remove an entry
-  # when its issue lands.
+  # Rows under a known upstream regression or a decided permanent trade
+  # stay measured and published, but are paused from the lock's fail
+  # decision — otherwise the 10% trend tolerance flaps on the value and
+  # the lock signal is lost. Remove a regression entry when its issue
+  # lands; a permanent-trade entry (moxml#834) names the mechanism that
+  # sets the floor and stays.
   # tiny-us rows: the ratio swings ~40% with the runner profile
   # (nokogiri moves identically - 2026-10-26/27 investigation), so the
   # 10% lock cannot hold on them; tracked, not gated.
@@ -57,15 +58,22 @@ module Scoreboard
     "xpath //field (count)" =>
       "runner-window variance (2026-10-26/27: 1.91x-3.39x across runs)",
     "xpath //field (each)" =>
-      "runner-window variance (2026-10-26/27: 0.34x-0.59x across runs)",
+      "permanent trade #834: per-result wrapper mint repaid per sample " \
+      "after GC.start (engine C bulk mint; a materialized set iterates " \
+      "at parity)",
     "attr pairs listing" =>
       "runner-window variance (2026-10-26/27: 6.17x-8.48x across runs)",
     "walk+read (warm)" =>
       "runner-window variance (2026-10-26/27: 0.54x-0.76x across runs)",
     "walk+read (cold)" =>
-      "wrapper-mint floor (leptris-ruby#527: engine flat 374->380; #622 asks)",
+      "permanent trade #834: per-node wrapper mint + GC churn (engine " \
+      "children mint; ask leptris-ruby#808)",
     "children recursion (cold)" =>
-      "wrapper-mint floor (leptris-ruby#527: engine flat 374->380; #622 asks)",
+      "permanent trade #834: per-node wrapper mint + GC churn (engine " \
+      "children mint; ask leptris-ruby#808)",
+    "build add_element" =>
+      "permanent trade #834: engine add_element_full construction " \
+      "crossing (59% of the build; 0.82x-0.91x across runs)",
   }.freeze
 
   Field = Struct.new(:name, :unit, :value)
@@ -509,9 +517,11 @@ module Scoreboard
     lines << ""
     lines << "*Parity rows* must stay at or above the 0.95 measurement " \
              "floor. *Structural rows* are measured and trend-locked " \
-             "(10% regression tolerance) while their gaps remain open: " \
-             "per-node wrapper minting costs (#312 endgame) and engine " \
-             "construction. *Data API* rows are informational."
+             "(10% regression tolerance); the rows below parity are a " \
+             "decided permanent trade (moxml-ruby#834) — the per-node / " \
+             "per-result wrapper mint (leptris C mint; ask " \
+             "leptris-ruby#808), not evaluator work. *Data API* rows " \
+             "are informational."
     lines << ""
     block = "#{ADOC_BEGIN}\n#{lines.join("\n")}#{ADOC_END}"
     File.write(ADOC_PATH, text.sub(pattern, block))
@@ -530,8 +540,9 @@ module Scoreboard
       markdown_table(results),
       "",
       "Parity rows are the commitment (0.95 measurement floor); " \
-      "structural rows are tracked (10% regression tolerance) with " \
-      "their gaps documented in `benchmark/README.md`.",
+      "structural rows are tracked (10% regression tolerance) — rows " \
+      "below parity are a decided permanent trade (wrapper mint; " \
+      "moxml-ruby#834), documented in `benchmark/README.md`.",
     ]
     File.write(MARKDOWN_PATH, "#{lines.join("\n")}\n")
     warn "scoreboard: wrote #{MARKDOWN_PATH}"
