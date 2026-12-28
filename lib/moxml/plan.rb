@@ -125,7 +125,14 @@ module Moxml
     def attribute_pairs(element)
       pairs = []
       element.attributes.each do |attr|
-        pairs << attr.name << attr.value
+        # The wire spelling is the qualified name — what every adapter's
+        # plan_rows yields (Nokogiri's Attr#name, REXML's attribute keys,
+        # the leptris snapshot rows). The facade's Attribute#name is the
+        # bare local name, so this fallback walk (the FFI-only leptris
+        # lane) prefers the qualified spelling (#845).
+        qualified = attr.qualified_name
+        pairs << (qualified.nil? || qualified.empty? ? attr.name : qualified)
+        pairs << attr.value
       end
       pairs
     end

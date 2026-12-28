@@ -569,12 +569,6 @@ RSpec.describe "Ractor safety" do
     end
 
     it "runs XML Signature round trips in a non-main Ractor" do
-      # On the FFI-only lane (no native bundle) a worker Ractor's
-      # signature verify comes back invalid (hmac and rsa): the
-      # signature lane needs the native layer there (#846).
-      skip "requires the leptris native layer (worker signature round trip)" unless
-        Moxml::Adapter::Leptris::NATIVE_READ_LAYER
-
       out = run_ractor_script(<<~'RUBY')
         require "moxml"
         require "moxml/signature"

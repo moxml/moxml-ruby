@@ -3421,6 +3421,21 @@ module Moxml
             name.dup.force_encoding(Encoding::UTF_8)
           end
 
+          # FFI-only lane: the binding's Element#name memo freezes the
+          # lexical QName it computed while the prefix had no resolved
+          # namespace yet (create_element + add_namespace + namespace=),
+          # and later reads keep it — C14N then renders "ds:ds:SignedInfo"
+          # (#846). Read the local name fresh and apply the binding's
+          # own rule: an UNDECLARED prefix keeps the QName (ruby#474).
+          if node.is_a?(::Leptris::XML::Element)
+            local = ::Leptris::XML::FFI.leptris_element_name(node.c_ptr)
+            prefix = node.prefix
+            return "#{prefix}:#{local}" if prefix && !prefix.empty? &&
+              node.namespace.nil?
+
+            return local.to_s.dup.force_encoding("UTF-8")
+          end
+
           node.name.to_s.dup.force_encoding("UTF-8")
         end
 
@@ -4887,9 +4902,50 @@ module Moxml
               end
             end
 
+            # The FFI-only lane: the binding's add_child drops a
+            # foreign-pool child silently (the engine's plain add
+            # rejects it, -1). Rebuild the child in the parent's
+            # document through the binding's create faces (#845).
+            if !NATIVE_READ_LAYER && child.is_a?(::Leptris::XML::Node)
+              child_doc = child.document
+              parent_doc = parent.document
+              if child_doc && parent_doc && !child_doc.equal?(parent_doc)
+                return rebuild_foreign_binding_child(parent, child)
+              end
+            end
+
             child = parent.document.create_text_node(child) if child.is_a?(String)
             parent.add_child(child)
           end
+        end
+
+        # FFI-only lane twin of rebuild_foreign_child: elements are a
+        # structural copy in the parent's document, other kinds are
+        # reconstructed there (they carry no cross-document identity
+        # worth moving).
+        def rebuild_foreign_binding_child(parent, child)
+          doc = parent.document
+          inherit_document_facts(doc, child.document)
+          rebuilt =
+            case node_type(child)
+            when :element
+              copy_binding_subtree(doc, child)
+            when :text
+              doc.create_text_node(child.content)
+            when :comment
+              doc.create_comment(child.content)
+            when :cdata
+              doc.create_cdata(child.content)
+            when :processing_instruction
+              doc.create_processing_instruction(child.target,
+                                                child.content.to_s)
+            else
+              raise Moxml::DocumentStructureError.new(
+                "cannot rebuild a #{node_type(child)} node",
+              )
+            end
+          parent.add_child(rebuilt)
+          rebuilt
         end
 
         def add_sibling_returns_inserted?

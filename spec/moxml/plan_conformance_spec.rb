@@ -96,8 +96,6 @@ RSpec.describe "Moxml::Plan adapter conformance" do
     it "captures namespace-qualified wire attributes (leptris#1586)" do
       skip "plan faces degraded below 1.9.320 (moxml#344)" unless
         Moxml::Adapter::Leptris::NATIVE_PLAN_ROWS
-      skip "requires the leptris native layer (prefixed attribute names)" unless
-        Moxml::Adapter::Leptris::NATIVE_READ_LAYER
 
       plan = Moxml::Plan.new do
         on("e") { |attrs| @captured = attrs }
