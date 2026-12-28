@@ -1,63 +1,63 @@
 {
   "protocol": {
-    "measured": "2026-10-26T23:05:13Z",
-    "ruby": "3.3.13",
+    "measured": "2026-12-28T07:38:29Z",
+    "ruby": "3.3.14",
     "adapter": "leptris",
-    "adapter_version": "1.9.383.0",
-    "nokogiri": "1.19.4",
+    "adapter_version": "1.10.19.0",
+    "nokogiri": "1.20.0",
     "reps": 9,
     "warmup": 2,
     "clock": "CLOCK_PROCESS_CPUTIME_ID",
-    "load": 1.83
+    "load": 1.15
   },
   "rows": [
     {
       "row": "parse",
       "kind": "parity",
       "parity": true,
-      "baseline_us": 877.4,
-      "candidate_us": 287.4,
-      "ratio": 3.053,
+      "baseline_us": 842.6,
+      "candidate_us": 147.6,
+      "ratio": 5.707,
       "baseline_allocs": 7,
-      "candidate_allocs": 18
+      "candidate_allocs": 20
     },
     {
       "row": "serialize",
       "kind": "parity",
       "parity": true,
-      "baseline_us": 501.5,
-      "candidate_us": 309.0,
-      "ratio": 1.623,
+      "baseline_us": 431.8,
+      "candidate_us": 209.9,
+      "ratio": 2.057,
       "baseline_allocs": 30,
-      "candidate_allocs": 14
+      "candidate_allocs": 22
     },
     {
       "row": "xpath //field (count)",
       "kind": "parity",
       "parity": true,
-      "baseline_us": 220.8,
-      "candidate_us": 72.6,
-      "ratio": 3.041,
+      "baseline_us": 92.6,
+      "candidate_us": 75.6,
+      "ratio": 1.226,
       "baseline_allocs": 13,
-      "candidate_allocs": 8
+      "candidate_allocs": 10
     },
     {
       "row": "xpath //field (each)",
       "kind": "structural",
       "parity": false,
-      "baseline_us": 356.2,
-      "candidate_us": 600.9,
-      "ratio": 0.593,
+      "baseline_us": 211.9,
+      "candidate_us": 531.5,
+      "ratio": 0.399,
       "baseline_allocs": 1213,
-      "candidate_allocs": 10
+      "candidate_allocs": 15
     },
     {
       "row": "attr pairs listing",
       "kind": "parity",
       "parity": true,
-      "baseline_us": 460.6,
-      "candidate_us": 62.7,
-      "ratio": 7.349,
+      "baseline_us": 308.8,
+      "candidate_us": 45.5,
+      "ratio": 6.788,
       "baseline_allocs": 3300,
       "candidate_allocs": 0
     },
@@ -65,19 +65,19 @@
       "row": "build add_element",
       "kind": "structural",
       "parity": false,
-      "baseline_us": 4340.4,
-      "candidate_us": 4453.1,
-      "ratio": 0.975,
+      "baseline_us": 3670.0,
+      "candidate_us": 4028.3,
+      "ratio": 0.911,
       "baseline_allocs": 20358,
-      "candidate_allocs": 10163
+      "candidate_allocs": 13769
     },
     {
       "row": "walk+read (warm)",
       "kind": "structural",
       "parity": false,
-      "baseline_us": 1547.7,
-      "candidate_us": 2314.2,
-      "ratio": 0.669,
+      "baseline_us": 1010.4,
+      "candidate_us": 992.0,
+      "ratio": 1.019,
       "baseline_allocs": 4503,
       "candidate_allocs": 2
     },
@@ -85,31 +85,31 @@
       "row": "walk+read (cold)",
       "kind": "structural",
       "parity": false,
-      "baseline_us": 2442.2,
-      "candidate_us": 6557.9,
-      "ratio": 0.372,
+      "baseline_us": 2028.5,
+      "candidate_us": 7772.4,
+      "ratio": 0.261,
       "baseline_allocs": 6011,
-      "candidate_allocs": 10232
+      "candidate_allocs": 18942
     },
     {
       "row": "children recursion (cold)",
       "kind": "structural",
       "parity": false,
-      "baseline_us": 2768.6,
-      "candidate_us": 6033.7,
-      "ratio": 0.459,
+      "baseline_us": 2156.3,
+      "candidate_us": 7122.7,
+      "ratio": 0.303,
       "baseline_allocs": 5711,
-      "candidate_allocs": 8732
+      "candidate_allocs": 17442
     },
     {
       "row": "plan records (typed)",
       "kind": "data",
       "parity": false,
-      "baseline_us": 2316.7,
-      "candidate_us": 2130.8,
-      "ratio": 1.087,
+      "baseline_us": 2156.0,
+      "candidate_us": 1783.9,
+      "ratio": 1.209,
       "baseline_allocs": 8112,
-      "candidate_allocs": 13232
+      "candidate_allocs": 13234
     }
   ]
 }
