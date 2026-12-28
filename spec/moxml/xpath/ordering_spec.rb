@@ -16,16 +16,14 @@ RSpec.describe "XPath result ordering" do
     expect(doc.xpath("//mi").map { |n| n["id"] }).to eq((1..40).map { |i| "m#{i}" })
   end
 
-  it "treats an xpath result as already document-ordered" do
-    # The adapter's xpath results are document-ordered; a consumer that
-    # normalises defensively (relaton prepends document_order to every
-    # Node#xpath result) must not pay a whole-document index rebuild
-    # after every tree mutation.
-    result = doc.xpath("//mi")
-    expect(result.document_order).to equal(result)
-    doc.at("//s[@id = 's1']").prepend_child(doc.create_element("mi"))
-    fresh = doc.xpath("//mi")
-    expect(fresh.document_order).to equal(fresh)
+  it "sorts a predicate result the engine answers out of order (moxml#856)" do
+    # The adapter's xpath results are not guaranteed document-ordered: the
+    # leptris engine answers a predicate path out of order when an earlier
+    # same-name element does not match the predicate. document_order must
+    # sort such a set, not treat it as already ordered.
+    d = ctx.parse('<r><a i="0"/><a c="k" i="1"/><a c="k" i="2"/></r>')
+    result = d.xpath('//a[@c="k"]')
+    expect(result.document_order.map { |n| n["i"] }).to eq %w[1 2]
   end
 
   it "reuses the document position index between mutations" do

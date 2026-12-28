@@ -585,8 +585,11 @@ module Moxml
                              context: context)
       # Adapter contract: Array<native> | LazyNodeSet | scalar.
       # Scalars (count(), string-length(), booleans) pass through
-      # unwrapped; the set forms wrap lazily, in document order.
-      result.is_a?(Array) || result.is_a?(LazyNodeSet) ? NodeSet.new(result, context, ordered: true) : result
+      # unwrapped; the set forms wrap lazily. Not asserted document-ordered
+      # (the leptris engine answers a predicate path out of order when an
+      # earlier same-name element does not match the predicate — moxml#856);
+      # document_order sorts.
+      result.is_a?(Array) || result.is_a?(LazyNodeSet) ? NodeSet.new(result, context) : result
     end
 
     # Evaluate on the reference engine with THIS wrapper as the
