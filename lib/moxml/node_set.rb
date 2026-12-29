@@ -209,16 +209,16 @@ module Moxml
       xpath(expression, namespaces || {}).first
     end
 
-    def css(selector)
+    def css(*selectors)
       merged = NodeSet.new([], @context)
       each do |node|
-        node.css(selector).each { |child| merged << child }
+        node.css(*selectors).each { |child| merged << child }
       end
       merged
     end
 
-    def at_css(selector)
-      css(selector).first
+    def at_css(*selectors)
+      css(*selectors).first
     end
 
     # Every node's children, concatenated in set order.

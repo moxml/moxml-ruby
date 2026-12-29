@@ -125,5 +125,14 @@ RSpec.describe "Moxml CSS selection (#362.1)" do
       expect(wrap.css("p").size).to eq(2)
       expect(doc.at_css("doc").css("section article").size).to eq(1)
     end
+
+    it "accepts several selectors in one call, as Nokogiri does (moxml#861)" do
+      ctx = Moxml.new(:leptris)
+      doc = ctx.parse("<r><a>1</a><b>2</b><c>3</c></r>")
+      expect(doc.css("a", "b").map(&:text)).to eq(%w[1 2])
+      expect(doc.at_css("c", "a").text).to eq("1")
+      expect(doc.at_css("r").css("a", "b").map(&:text)).to eq(%w[1 2])
+      expect(doc.xpath("//r").css("a", "c").map(&:text)).to eq(%w[1 3])
+    end
   end
 end

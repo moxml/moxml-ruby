@@ -660,19 +660,21 @@ module Moxml
     # SAME selector semantics on every adapter — the translation
     # happens once, inside Moxml, so engines cannot diverge.
     # NodeSet results document-order (the engines' native order).
-    def css(expression)
+    # Nokogiri-compatible: any number of selectors (doc.css("p", "b") is
+    # doc.css("p, b")); the comma list is one XPath union (moxml#861).
+    def css(*expressions)
       NodeSet.new(
-        adapter.xpath(@native, Css.to_xpath(expression,
+        adapter.xpath(@native, Css.to_xpath(expressions.join(", "),
                                             absolute: document?),
                       context: context),
         context,
       )
     end
 
-    def at_css(expression)
+    def at_css(*expressions)
       Node.wrap(
         adapter.at_xpath(@native,
-                         Css.to_xpath(expression,
+                         Css.to_xpath(expressions.join(", "),
                                       absolute: document?)),
         context,
       )
