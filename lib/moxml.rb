@@ -154,6 +154,7 @@ module Moxml
   autoload :EntityRegistry, "moxml/entity_registry"
   autoload :SerializationCases, "moxml/serialization_cases"
   autoload :C14nCases, "moxml/c14n_cases"
+  autoload :IdentityCases, "moxml/identity_cases"
   autoload :XsdStructuralCases, "moxml/xsd_structural_cases"
   autoload :NativeAttachment, "moxml/native_attachment"
   autoload :XmlUtils, "moxml/xml_utils"
