@@ -2103,51 +2103,78 @@ module Moxml
         # offsets are O(1), and every delimiter the walk looks for is
         # ASCII, so the splits land on character boundaries by
         # construction.
+        # Byte-walk with deferred copying (#868): the pre-scan used a
+        # String#[] per tag (and String#[]-per-byte before) to decide
+        # what to escape; guards are integer getbyte tests now, and
+        # only the regions that actually carry an "&" are sliced and
+        # escaped — everything else is copied in bulk from the binary
+        # view at flush points.
         def escape_bare_ampersands(str)
           return str unless str.include?("&") && bare_ampersand?(str)
 
           bytes = str.b
           out = +"".b
-          i = 0
+          flush_from = 0
           len = bytes.bytesize
+          # Cursor: the next "&" at or after +i+, or +len+ once none is
+          # left. Only searched forward: a fresh lookup from +i+ per tag
+          # rescanned to the document end when the sole bare "&" sat
+          # early.
+          amp = bytes.index("&") || len
+          i = 0
           while i < len
+            amp = bytes.index("&", i) || len if amp < i
             lt = bytes.index("<", i)
             segment_end = lt || len
-            out << escape_bare_ampersands_in_segment(bytes[i...segment_end])
+            if amp < segment_end
+              out << bytes[flush_from...i] if flush_from < i
+              out << escape_bare_ampersands_in_segment(bytes[i...segment_end])
+              flush_from = segment_end
+              amp = bytes.index("&", segment_end) || len
+            end
             break unless lt
 
-            if bytes[lt, 4] == "<!--"
-              close = bytes.index("-->", lt + 4)
-              return str unless close
+            second = bytes.getbyte(lt + 1)
+            if second == 33 # "!"
+              third = bytes.getbyte(lt + 2)
+              if third == 45 && bytes.getbyte(lt + 3) == 45 # "<!--"
+                close = bytes.index("-->", lt + 4)
+                return str unless close
 
-              out << bytes[lt...(close + 3)]
-              i = close + 3
-            elsif bytes[lt, 9] == "<![CDATA["
-              close = bytes.index("]]>", lt + 9)
-              return str unless close
+                i = close + 3
+              elsif third == 91 &&
+                  bytes.byteslice(lt, 9) == "<![CDATA["
+                close = bytes.index("]]>", lt + 9)
+                return str unless close
 
-              out << bytes[lt...(close + 3)]
-              i = close + 3
-            elsif bytes[lt, 2] == "<?"
+                i = close + 3
+              else
+                close = skip_declaration(bytes, lt + 2)
+                return str unless close
+
+                i = close + 1
+              end
+            elsif second == 63 # "?"
               close = bytes.index("?>", lt + 2)
               return str unless close
 
-              out << bytes[lt...(close + 2)]
               i = close + 2
-            elsif bytes[lt, 2] == "<!"
-              close = skip_declaration(bytes, lt + 2)
-              return str unless close
-
-              out << bytes[lt..close]
-              i = close + 1
             else
               close = find_tag_end(bytes, lt + 1)
               return str unless close
 
-              out << escape_bare_ampersands_in_segment(bytes[lt..close])
+              if amp <= close
+                out << bytes[flush_from...lt] if flush_from < lt
+                out << escape_bare_ampersands_in_segment(bytes[lt..close])
+                flush_from = close + 1
+                amp = bytes.index("&", close + 1) || len
+              end
               i = close + 1
             end
           end
+          return str if out.empty?
+
+          out << bytes[flush_from...len] if flush_from < len
           out.force_encoding(str.encoding)
         end
 
@@ -2315,32 +2342,38 @@ module Moxml
           index = 0
           depth = 0
           root_seen = false
-          length = xml.length
+          length = xml.bytesize
           while index < length
             lt = xml.index("<", index)
             return false unless lt
 
-            if xml[lt, 4] == "<!--"
-              close = xml.index("-->", lt + 4)
-              return false unless close
+            second = xml.getbyte(lt + 1)
+            case second
+            when 33 # "!"
+              third = xml.getbyte(lt + 2)
+              if third == 45 && xml.getbyte(lt + 3) == 45 # "<!--"
+                close = xml.index("-->", lt + 4)
+                return false unless close
 
-              index = close + 3
-            elsif xml[lt, 9] == "<![CDATA["
-              close = xml.index("]]>", lt + 9)
-              return false unless close
+                index = close + 3
+              elsif third == 91 &&
+                  xml.byteslice(lt, 9) == "<![CDATA["
+                close = xml.index("]]>", lt + 9)
+                return false unless close
 
-              index = close + 3
-            elsif xml[lt, 2] == "<?"
+                index = close + 3
+              else
+                close = skip_declaration(xml, lt + 2)
+                return false unless close
+
+                index = close + 1
+              end
+            when 63 # "?"
               close = xml.index("?>", lt + 2)
               return false unless close
 
               index = close + 2
-            elsif xml[lt, 2] == "<!"
-              close = skip_declaration(xml, lt + 2)
-              return false unless close
-
-              index = close + 1
-            elsif xml[lt, 2] == "</"
+            when 47 # "/"
               close = xml.index(">", lt + 2)
               return false unless close
 
@@ -2353,7 +2386,7 @@ module Moxml
               close = find_tag_end(xml, lt + 1)
               return false unless close
 
-              self_closing = xml[close - 1] == "/"
+              self_closing = xml.getbyte(close - 1) == 47
               if root_seen
                 depth += 1 unless self_closing
               else
@@ -2740,7 +2773,10 @@ module Moxml
           stack.empty? ? nil : "unclosed tag <#{stack.last}>"
         end
 
-        # The ">" ending the tag at +from+, skipping quoted attribute values.
+        # The ">" ending the tag at +from+, skipping quoted attribute
+        # values. Byte-indexed (getbyte + integer compares — no
+        # 1-char String per byte, #868) on the binary view its caller
+        # hands in.
         def tag_end(xml, from)
           quote = nil
           i = from

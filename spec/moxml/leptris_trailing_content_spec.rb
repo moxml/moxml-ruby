@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "spec_helper"
+require "benchmark"
 
 # Trailing-content detection for the leptris recover lane (#852): a
 # non-strict parse refuses input with content after the root element
@@ -94,6 +95,40 @@ RSpec.describe "leptris trailing-content detection" do
       # The forward tag walk allocated ~250,000 objects on this input;
       # the tail check adds a handful.
       expect(recover).to be < strict + 500
+    end
+  end
+
+  describe "pre-scan loops allocate no per-byte strings (#868)" do
+    it "escapes a bare ampersand without a String#[] per byte or per tag" do
+      block = +"<record><name>Café — résumé 日本語</name>" \
+               "<note>a &amp; b</note></record>"
+      xml = +"<registry><introduction>A & B</introduction>"
+      xml << block while xml.bytesize < 100_000
+      xml << "</registry>"
+      context.parse(xml, strict: false) # warm
+
+      allocations = AllocationHelper.count_allocations do
+        context.parse(xml, strict: false)
+      end
+      # The pre-scan used to allocate one 1-char String per byte plus a
+      # slice per tag guard (~110,000 objects on this input); the byte
+      # walk now allocates only around the bare ampersands.
+      expect(allocations).to be < 20_000
+    end
+
+    it "keeps the bare-ampersand scan linear when the only amp is early" do
+      xml = +"<registry><intro>A & B</intro>"
+      8000.times do |i|
+        xml << %(<item id="#{i}"><name>v#{i}</name></item>)
+      end
+      xml << "</registry>"
+      context.parse(xml, strict: false) # warm
+
+      seconds = Benchmark.realtime { context.parse(xml, strict: false) }
+      # ~0.03s measured with the forward-only cursor; a lookup restarted
+      # from each tag rescanned to the document end (0.36s here on the
+      # same machine, quadratic). Bound leaves ~50x headroom.
+      expect(seconds).to be < 2.0
     end
   end
 end
