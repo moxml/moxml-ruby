@@ -1,0 +1,43 @@
+{
+  "profile": "moxml",
+  "profile_version": "0.1.0",
+  "schema_version": "0.1.0",
+  "source": "moxml",
+  "description": "Moxml — a unified XML manipulation library covering multiple parser engines (leptris, nokogiri, rexml, libxml).",
+  "code_prefixes": ["MOXML_"],
+  "codes": {
+    "MOXML_ADAPTER_DEPRECATED": {
+      "source": "moxml",
+      "default_severity": "warning",
+      "summary": "A deprecated adapter was selected; guidance points at the governed adapter matrix.",
+      "doc_url": "https://www.precono.org/docs/"
+    },
+    "MOXML_ADAPTER_FALLBACK": {
+      "source": "moxml",
+      "default_severity": "warning",
+      "summary": "The preferred leptris adapter is installed but unusable, so another adapter handles the operation.",
+      "doc_url": "https://www.precono.org/docs/"
+    },
+    "MOXML_ENTITY_LOAD_NOOP": {
+      "source": "moxml",
+      "default_severity": "warning",
+      "summary": "EntityRegistry#load_html5/load_mathml/load_iso/load_all is a no-op because every entity set loads during initialize.",
+      "doc_url": "https://www.precono.org/docs/"
+    }
+  },
+  "extensions": {
+    "moxml.adapter": {
+      "type": "string",
+      "description": "Adapter name involved in the diagnostic, e.g. \"leptris\".",
+      "applies_to": ["Diagnostic", "LogEvent"]
+    }
+  },
+  "channels": [
+    {
+      "name": "moxml.parse",
+      "level": "info",
+      "source": "moxml",
+      "description": "XML document parsing telemetry."
+    }
+  ]
+}
