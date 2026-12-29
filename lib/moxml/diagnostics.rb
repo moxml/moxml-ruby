@@ -2,6 +2,18 @@
 
 require "json"
 require "precono"
+
+# Precono autoloads its value classes (an autoload fires `require`, which
+# a non-main Ractor cannot do on Ruby < 3.4). The diagnostics paths run
+# on worker Ractors — a deprecated adapter is warned from Context.new —
+# so the namespace is resolved here, on the Ractor that loads this file,
+# the same rule moxml applies to its own autoloads.
+Precono.constants(false).each do |name|
+  Precono.const_get(name, false)
+rescue LoadError
+  nil
+end
+
 require_relative "diagnostics/null_handler"
 require_relative "diagnostics/stderr_handler"
 require_relative "diagnostics/channel_logger"
