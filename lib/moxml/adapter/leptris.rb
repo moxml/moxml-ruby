@@ -2165,9 +2165,8 @@ module Moxml
           false
         end
 
-        XML_SPACE_CHARS = " \t\r\n"
         XML_SPACE_BYTES = [9, 10, 13, 32].freeze
-        QUOTE_CHARS = "\"'"
+        QUOTE_BYTES = [34, 39].freeze
 
         # True only when the root element closed cleanly and non-space,
         # non-comment/PI content follows it. Unparseable/recoverable
@@ -2371,18 +2370,24 @@ module Moxml
           false
         end
 
+        # Byte scans (getbyte): the pre-scan walks every byte of the
+        # markup, and `xml[index]` minted a 1-char String per byte
+        # (22% of the HTML-stage parse's allocations). The inputs are
+        # binary views; ASCII delimiters never occur inside a UTF-8
+        # continuation byte.
         def trailing_after_root?(xml, index)
-          length = xml.length
+          length = xml.bytesize
           while index < length
-            ch = xml[index]
-            if XML_SPACE_CHARS.include?(ch)
+            byte = xml.getbyte(index)
+            if XML_SPACE_BYTES.include?(byte)
               index += 1
-            elsif xml[index, 4] == "<!--"
+            elsif byte == 60 && xml.getbyte(index + 1) == 33 &&
+                xml.getbyte(index + 2) == 45 && xml.getbyte(index + 3) == 45
               close = xml.index("-->", index + 4)
               return false unless close
 
               index = close + 3
-            elsif xml[index, 2] == "<?"
+            elsif byte == 60 && xml.getbyte(index + 1) == 63
               close = xml.index("?>", index + 2)
               return false unless close
 
@@ -2396,14 +2401,14 @@ module Moxml
 
         def find_tag_end(xml, index)
           quote = nil
-          length = xml.length
+          length = xml.bytesize
           while index < length
-            ch = xml[index]
+            byte = xml.getbyte(index)
             if quote
-              quote = nil if ch == quote
-            elsif QUOTE_CHARS.include?(ch)
-              quote = ch
-            elsif ch == ">"
+              quote = nil if byte == quote
+            elsif QUOTE_BYTES.include?(byte)
+              quote = byte
+            elsif byte == 62
               return index
             end
             index += 1
@@ -2414,20 +2419,21 @@ module Moxml
         def skip_declaration(xml, index)
           bracket = 0
           quote = nil
-          length = xml.length
+          length = xml.bytesize
           while index < length
-            ch = xml[index]
+            byte = xml.getbyte(index)
             if quote
-              quote = nil if ch == quote
-            elsif QUOTE_CHARS.include?(ch)
-              quote = ch
-            elsif ch == "["
+              quote = nil if byte == quote
+            elsif QUOTE_BYTES.include?(byte)
+              quote = byte
+            elsif byte == 91
               bracket += 1
-            elsif ch == "]"
+            elsif byte == 93
               bracket -= 1 if bracket.positive?
-            elsif ch == ">"
+            elsif byte == 62
               return index if bracket.zero?
-            elsif xml[index, 4] == "<!--"
+            elsif byte == 60 && xml.getbyte(index + 1) == 33 &&
+                xml.getbyte(index + 2) == 45 && xml.getbyte(index + 3) == 45
               close = xml.index("-->", index + 4)
               return nil unless close
 
@@ -2697,6 +2703,7 @@ module Moxml
         # strict caller (append_xml) gets the nesting checked here; the
         # engine still does the actual parse.
         def strict_fragment_error(xml)
+          xml = xml.b # byte scan: the HTML pre-scan indexes every byte
           stack = []
           i = 0
           while (lt = xml.index("<", i))
@@ -2736,15 +2743,15 @@ module Moxml
         # The ">" ending the tag at +from+, skipping quoted attribute values.
         def tag_end(xml, from)
           quote = nil
-          quotes = ['"', "'"].freeze
           i = from
-          while i < xml.length
-            char = xml[i]
+          length = xml.bytesize
+          while i < length
+            byte = xml.getbyte(i)
             if quote
-              quote = nil if char == quote
-            elsif quotes.include?(char)
-              quote = char
-            elsif char == ">"
+              quote = nil if byte == quote
+            elsif QUOTE_BYTES.include?(byte)
+              quote = byte
+            elsif byte == 62
               return i
             end
             i += 1

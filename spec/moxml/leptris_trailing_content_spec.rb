@@ -38,6 +38,14 @@ RSpec.describe "leptris trailing-content detection" do
       "<r></r >",
       "<r><!-- </r> --></r>",
       "<r><![CDATA[</r>]]></r>",
+      # The pre-scans walk bytes (getbyte); ASCII delimiters never occur
+      # inside a UTF-8 continuation byte, and multibyte content must not
+      # shift the scan off the tag boundary.
+      "<r>中文</r>",
+      "<r>中文</r>  <!-- 尾 -->",
+      %(<r a="中>文" b='ü>ö'>中文</r>),
+      "<!-- 首 --><r>中文</r>",
+      "<r>中文<!-- c>d --></r>",
     ].each do |xml|
       it "accepts #{xml.inspect} in recover mode" do
         doc = context.parse(xml, strict: false)
@@ -56,6 +64,7 @@ RSpec.describe "leptris trailing-content detection" do
       "<r></r></r>",
       "<r></r>text</r>",
       "<r></r><r></r>",
+      "<r>中文</r>尾巴",
     ].each do |xml|
       it "refuses #{xml.inspect} in recover mode" do
         doc = context.parse(xml, strict: false)
