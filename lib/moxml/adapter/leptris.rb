@@ -618,6 +618,10 @@ module Moxml
             xsd: !!XSD_SUPPORTED && engine_serves?(:xsd),
             relaxng: !!RELAXNG_SUPPORTED && engine_serves?(:relaxng),
             xslt: !!XSLT_SUPPORTED && engine_serves?(:xslt),
+            byte_offset: ::Leptris::XML::FFI.respond_to?(
+              :leptris_node_byte_offset,
+            ),
+            source_spans: false,
           }.freeze
         end
 
@@ -2551,7 +2555,15 @@ module Moxml
             # error class, not ParseError — parse failures are all
             # named by the facade (taxonomy differential, malformed
             # class).
-            raise Moxml::ParseError.new(e.message) if options[:strict]
+            if options[:strict]
+              offset, line, column = parse_error_position(e.message, processed)
+              raise Moxml::ParseError.new(
+                e.message,
+                line: line,
+                column: column,
+                offset: offset,
+              )
+            end
 
             # Engines below the 1.9.344 recover floor (or the
             # residual unrecoverable edges, e.g. trailing content
@@ -4318,6 +4330,35 @@ module Moxml
 
         def source_position(node)
           to_binding(node).source_position
+        end
+
+        # Byte offset of the node's markup (`<` of its start tag) in the
+        # parse source; nil when unknown (created nodes; documents past
+        # 2 GiB) or when the binding has no byte-offset face. The engine
+        # exposes no end offset, so Node#source_span stays nil.
+        def byte_offset(node)
+          binding = to_binding(node)
+          return nil unless binding.respond_to?(:byte_offset)
+
+          offset = binding.byte_offset.to_i
+          offset.zero? ? nil : offset
+        end
+
+        # The binding's strict-parse error message names the byte offset
+        # ("XML parse error at byte 14: ...") but exposes no position
+        # accessor; derive the 1-based line/character column and byte
+        # offset in the parsed source (the source handed to the engine).
+        def parse_error_position(message, source)
+          match = message.to_s[/XML parse error at byte (\d+)/, 1]
+          return [nil, nil, nil] unless match && source.is_a?(String)
+
+          offset = match.to_i
+          offset = source.bytesize if offset > source.bytesize
+          prefix = source.byteslice(0, offset) || source
+          line = prefix.count("\n") + 1
+          newline = prefix.rindex("\n")
+          tail = newline ? prefix[(newline + 1)..] : prefix
+          [offset, line, tail.length + 1]
         end
 
         def line_number(node)

@@ -374,6 +374,24 @@ module Moxml
           nil
         end
 
+        # Source byte offset of a node's markup (`<` of its start tag)
+        # when the engine exposes it (leptris node.byte_offset); nil
+        # elsewhere and for nodes without a position (mutation-created
+        # nodes, documents >= 2 GiB).
+        def byte_offset(_native)
+          nil
+        end
+
+        # Complete source byte span of a node ({start:, end:}) when the
+        # engine exposes both ends; nil otherwise. No current adapter
+        # can answer the full span (engines expose line/column or a
+        # start byte offset only), so this is a documented capability
+        # gate: Adapter.capabilities[:source_spans] is false — the face
+        # never fakes an end offset.
+        def source_span(_native)
+          nil
+        end
+
         # Subtree walk capability: an adapter with a C-side pre-order
         # traversal (leptris >= 1.9.174.6 visit) walks descendants in
         # one dispatch; nil keeps the recursive children walk. Self

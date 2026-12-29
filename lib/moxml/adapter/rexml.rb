@@ -51,6 +51,8 @@ module Moxml
               raise Moxml::ParseError.new(
                 e.message,
                 line: e.line,
+                column: rexml_error_column(processed_xml, e.position),
+                offset: e.position,
                 source: xml.is_a?(String) ? xml[0..100] : nil,
               )
             end
@@ -123,7 +125,12 @@ module Moxml
           ::REXML::Parsers::StreamParser.new(xml_string, bridge).parse
           handler.on_end_document
         rescue ::REXML::ParseException => e
-          error = Moxml::ParseError.new(e.message, line: e.line)
+          error = Moxml::ParseError.new(
+            e.message,
+            line: e.line,
+            column: rexml_error_column(xml_string, e.position),
+            offset: e.position,
+          )
           handler.on_error(error)
         end
 
@@ -860,6 +867,20 @@ module Moxml
         end
 
         private
+
+        # REXML's ParseException reports the 1-based line and the byte
+        # `position` of the failure; the 1-based character column is
+        # derived from the source prefix (past-EOF positions clamp).
+        def rexml_error_column(source, position)
+          return nil unless position.is_a?(Integer) && source.is_a?(String)
+
+          prefix = source.byteslice(0, position)
+          return nil unless prefix
+
+          newline = prefix.rindex("\n")
+          tail = newline ? prefix[(newline + 1)..] : prefix
+          tail.length + 1
+        end
 
         def write_with_formatter(node, output, indent = 2)
           formatter = ::Moxml::Adapter::CustomizedRexml::Formatter.new(

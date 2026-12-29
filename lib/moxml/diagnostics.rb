@@ -132,6 +132,67 @@ module Moxml
         end
       end
 
+      # ---- Error / diagnostic codes --------------------------------------
+
+      # Precono codes declared by the moxml profile for the error classes:
+      # parse failures are MOXML_PARSE_ERROR and validation findings are
+      # MOXML_VALIDATION_ERROR (recover-mode parse diagnostics are
+      # MOXML_PARSE_DIAGNOSTIC).
+      ERROR_CODES = {
+        "Moxml::ParseError" => "MOXML_PARSE_ERROR",
+        "Moxml::ValidationError" => "MOXML_VALIDATION_ERROR",
+        "Moxml::XSD::ValidationError" => "MOXML_VALIDATION_ERROR",
+      }.freeze
+
+      # The declared Precono code for an error instance (walking the error
+      # class ancestry), or nil when no code is declared for it.
+      def error_code(error)
+        klass = error.class
+        while klass
+          code = ERROR_CODES[klass.name]
+          return code if code
+
+          klass = klass.superclass
+        end
+        nil
+      end
+
+      # Build a Precono::Diagnostic for an error with its declared code
+      # and, for positional errors, a line/column location. Nothing is
+      # emitted — the host decides whether to report it. +adapter+ is
+      # recorded in the "moxml.adapter" metadata extension when given.
+      # Raises ArgumentError for an error class with no declared code.
+      def error_diagnostic(error, adapter: nil)
+        code = error_code(error)
+        unless code
+          raise ArgumentError,
+                "no declared moxml diagnostic code for #{error.class}"
+        end
+
+        options = {}
+        location = error_location(error)
+        options[:location] = location if location
+        options[:metadata] = { "moxml.adapter" => adapter.to_s } if adapter
+        diagnostic(code: code, message: error.message, **options)
+      end
+
+      # Build a Precono::Diagnostic for one parse_diagnostics entry
+      # ({kind:, message:, line:, column:}) carrying
+      # MOXML_PARSE_DIAGNOSTIC, with the line/column location when the
+      # engine reported one. Nothing is emitted.
+      def parse_diagnostic(entry, adapter: nil)
+        options = {}
+        line = entry[:line] || entry["line"]
+        column = entry[:column] || entry["column"]
+        options[:location] = position_location(line, column) if line
+        options[:metadata] = { "moxml.adapter" => adapter.to_s } if adapter
+        diagnostic(
+          code: "MOXML_PARSE_DIAGNOSTIC",
+          message: (entry[:message] || entry["message"]).to_s,
+          **options,
+        )
+      end
+
       # ---- Emit ----------------------------------------------------------
 
       # Build a validated Precono::Diagnostic for a code declared by the
@@ -175,6 +236,34 @@ module Moxml
           attributes: attributes,
           correlation_id: correlation_id,
         )
+      end
+
+      private
+
+      # A Precono Location for a 1-based line/column point (range
+      # start == end; Precono Positions are 1-based line/column).
+      def position_location(line, column)
+        position = Precono::Position.new(line: line, column: column || 1)
+        range = Precono::Range.from_hash(
+          "start" => position.to_h, "end" => position.to_h,
+        )
+        Precono::Location.new(range: range)
+      end
+
+      # The location a positional error carries: ParseError line/column,
+      # or an XSD validation finding's line/column. Nil when the error
+      # has no position.
+      def error_location(error)
+        if error.is_a?(Moxml::ParseError)
+          return nil unless error.line
+
+          position_location(error.line, error.column)
+        elsif defined?(Moxml::XSD::ValidationError) &&
+            error.is_a?(Moxml::XSD::ValidationError)
+          return nil unless error.line
+
+          position_location(error.line, error.column)
+        end
       end
     end
   end

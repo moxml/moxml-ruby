@@ -228,6 +228,9 @@ module Moxml
             )
           rescue ::LibXML::XML::Error => e
             if options[:strict]
+              # libxml2's structured error carries the 1-based line only
+              # (LibXML::XML::Error has no column accessor); column stays
+              # nil rather than guessed.
               line = e.line
               raise Moxml::ParseError.new(
                 e.message,

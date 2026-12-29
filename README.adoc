@@ -572,6 +572,53 @@ doc.parse_diagnostics
 # => [{ kind: :recover, message: "Attribute a redefined" }]
 ----
 
+=== Source spans and diagnostics
+
+Positions are 1-based (line, character column); byte offsets and spans
+are half-open ranges into the bytes passed to the parser. Missing
+engine data is `nil`, never guessed.
+
+[source,ruby]
+----
+begin
+  Moxml.new(:nokogiri).parse("<a>\n  <b>\n</a>", strict: true)
+rescue Moxml::ParseError => e
+  e.line      # => 3   (where the engine reports it)
+  e.column    # => 5   (where the engine reports it)
+  e.offset    # => 14  (byte offset where the engine reports it)
+  e.source    # => context snippet
+end
+
+doc = Moxml.new(:leptris).parse("<r>\n  <a id=\"1\">x</a>\n</r>")
+a = doc.root.children.find { |c| c.name == "a" }
+a.byte_offset   # => 6      (start-of-markup byte offset, leptris only)
+a.source_span   # => nil    (no engine exposes a complete byte span)
+a.line_number   # => 2      (nokogiri, libxml, leptris; nil on rexml)
+----
+
+Capability matrix:
+
+[cols="1,1,1,1,1"]
+|===
+| Location face | Nokogiri | REXML | LibXML | Leptris
+
+| `ParseError#line` | ✅ | ✅ | ✅ | ✅
+| `ParseError#column` | ✅ | ✅ | nil | ✅
+| `ParseError#offset` | nil | ✅ | nil | ✅
+| `Node#line_number` | ✅ | nil | ✅ | ✅
+| `Node#byte_offset` | nil | nil | nil | ✅
+| `Node#source_span` | nil | nil | nil | nil (`source_spans: false`)
+| `parse_diagnostics` line/column | ✅ | [] | [] | when engine reports
+|===
+
+Precono codes: `MOXML_PARSE_ERROR` (strict parse failures),
+`MOXML_PARSE_DIAGNOSTIC` (recover-mode parse diagnostics) and
+`MOXML_VALIDATION_ERROR` (XSD/RELAX NG/Schematron findings).
+`Moxml::Diagnostics.error_code(error)` maps an error to its declared
+code; `error_diagnostic(error, adapter:)` and `parse_diagnostic(entry,
+adapter:)` build validated `Precono::Diagnostic` values with a
+line/column location (nothing is emitted automatically).
+
 === Hot-loop SAX consumption (bulk record drain)
 
 On the leptris adapter (binding >= 1.9.240), `sax_parse` drains the

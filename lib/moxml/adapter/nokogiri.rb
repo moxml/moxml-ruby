@@ -560,7 +560,12 @@ module Moxml
           return [] unless native_doc.respond_to?(:errors)
 
           native_doc.errors.map do |e|
-            { kind: :error, message: e.message.to_s }
+            entry = { kind: :error, message: e.message.to_s }
+            line = e.respond_to?(:line) ? e.line : nil
+            column = e.respond_to?(:column) ? e.column : nil
+            entry[:line] = line if line
+            entry[:column] = column if column
+            entry
           end
         end
 

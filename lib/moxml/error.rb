@@ -6,12 +6,16 @@ module Moxml
 
   # Error raised when parsing XML fails
   class ParseError < Error
-    attr_reader :line, :column, :source
+    attr_reader :line, :column, :source, :offset
 
-    def initialize(message, line: nil, column: nil, source: nil)
+    # +line+ and +column+ are 1-based positions where the engine reports
+    # them; +offset+ is the byte offset of the failure in the parsed
+    # source where the engine reports it. Each is nil when unavailable.
+    def initialize(message, line: nil, column: nil, source: nil, offset: nil)
       @line = line
       @column = column
       @source = source
+      @offset = offset
       super(message)
     end
 
