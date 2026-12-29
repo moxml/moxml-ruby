@@ -174,9 +174,21 @@ module Moxml
     def attributes
       # A NodeSet (not a bare Array) so the surface answers Nokogiri's
       # hash-style lookup — `attributes["xmi:idref"]` (#582 bug 2).
-      # The RAW adapter output rides the lazy wrap path: Node.wrap
-      # mints properly-typed Attribute wrappers per item.
-      @attributes ||= NodeSet.new(adapter.attributes(@native), context, self)
+      # Adapters whose attribute listing is a fresh record per call
+      # (leptris packet SnapshotAttribute rows) hand back wrapped
+      # rows (prewrapped: no wrapper-cache probe or WeakMap insert for
+      # an object nothing will look up again); the rest ride the lazy
+      # wrap path — Node.wrap mints properly-typed Attribute wrappers
+      # per item.
+      @attributes ||= begin
+        ctx = context
+        wrapped = adapter.wrapped_attributes(@native, ctx)
+        if wrapped
+          NodeSet.new(wrapped, ctx, self, prewrapped: true)
+        else
+          NodeSet.new(adapter.attributes(@native), ctx, self)
+        end
+      end
     end
 
     # Nokogiri-compatible: delete(name) removes the attribute
