@@ -59,3 +59,58 @@ as Ribose advisories at <https://www.ribose.com/security/advisories/>.
 
 - RA-2026-12-26 / GHSA-rxc2-66gj-vrmx — untrusted XML data forges entity
   references via marker collision; fixed in 0.6.77.
+
+## Supply chain & provenance
+
+Release provenance and build artifacts are tied to this repository's
+workflows; no long-lived registry tokens are stored in repository secrets.
+
+### Release provenance
+
+- **RubyGems (moxml-ruby and moxml-testsuite)** — `.github/workflows/release.yml`
+  delegates to `metanorma/ci/.github/workflows/rubygems-release.yml`, publishing
+  through the gem's RubyGems OIDC trusted publisher (no `rubygems-api-key`).
+- **crates.io (moxml-rs)** — `.github/workflows/release.yml` exchanges the
+  GitHub OIDC token for a short-lived crates.io token via
+  `rust-lang/crates-io-auth-action@v1` (`id-token: write`).
+- **PyPI (moxml-py)** — `.github/workflows/release.yml` publishes with
+  `pypa/gh-action-pypi-publish@release/v1` through PyPI Trusted Publishing
+  (`id-token: write`; the project binds this repo, workflow and environment).
+- **npm (moxml-ts)** — `.github/workflows/publish.yml` publishes with npm
+  OIDC provenance (`npm >= 11.5.1`, `id-token: write`; no `_authToken`).
+
+The same workflows build the published artifacts from the tagged commit on
+GitHub-hosted runners.
+
+### SBOM
+
+Every moxml repository and the conformance suite carry
+`.github/workflows/sbom.yml`: a weekly + `workflow_dispatch` + release + `v*`
+tag run that generates a CycloneDX JSON SBOM (`sbom.cdx.json`) of the checkout
+with Syft (`anchore/sbom-action@v0`), uploads it as the `sbom-cyclonedx`
+workflow artifact, and on `release` events attaches it to the GitHub release
+as an asset (`release-asset` job, the only job with `contents: write`; the
+generation job runs with `contents: read`). The SBOM inventories the
+repository's dependency manifests and lockfiles at scan time; it does not
+cover compiled wheel/crate contents or third-party engine binaries beyond
+what Syft resolves from the checkout.
+
+### OpenSSF Scorecard
+
+Every moxml repository and the conformance suite carry
+`.github/workflows/scorecard.yml`: OpenSSF Scorecard runs weekly, on pushes to
+`main`, on `branch_protection_rule` events and on demand
+(`ossf/scorecard-action@v2.6.0`, pinned to the default branch). Results
+publish to [api.scorecard.dev](https://scorecard.dev/viewer/?uri=github.com/moxml/moxml-ruby)
+with an OIDC-signed submission (`id-token: write`) and upload as SARIF to
+GitHub code scanning (`github/codeql-action/upload-sarif@v4`,
+`security-events: write`); the workflow's top-level permission is
+`contents: read`. Scorecard badges for each repository can be added once the
+first scheduled run has completed; findings are tracked in the Security tab's
+code-scanning alerts.
+
+### Out of scope (follow-ups)
+
+SLSA build provenance attestations for release artifacts, signed release
+checksums beyond the registries' own attestations, and SBOMs of built
+wheels/containers are not yet produced by these workflows.
