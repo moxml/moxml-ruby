@@ -6267,6 +6267,21 @@ module Moxml
           handler.on_error(Moxml::ParseError.new(e.message))
         end
 
+        # Streaming SAX over an IO-like source: the engine's incremental
+        # parser reads the source in 4096-byte chunks and emits events as
+        # they parse, so neither the document nor a full input String is
+        # materialized. Used by Moxml::Streaming (and #sax_parse_io).
+        #
+        # @param io [IO, #read] XML source
+        # @param handler [Moxml::SAX::Handler] Handler object
+        # @return [void]
+        def sax_parse_io(io, handler)
+          bridge = LeptrisSAXBridge.new(handler)
+          ::Leptris::XML::SAX::Parser.new(bridge).parse_io(io)
+        rescue ::Leptris::XML::ParseError, ::Leptris::XML::Error => e
+          handler.on_error(Moxml::ParseError.new(e.message))
+        end
+
         # The Reader.s streaming face (#582 gap 4): one uniform record
         # surface over the engine.s bulk drain table (leptris#1298) or
         # the callback stream for documents outside the drain subset

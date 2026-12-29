@@ -164,6 +164,7 @@ module Moxml
   autoload :Adapter, "moxml/adapter"
   autoload :XPath, "moxml/xpath"
   autoload :SAX, "moxml/sax"
+  autoload :Streaming, "moxml/streaming"
   autoload :Signature, "moxml/signature"
   autoload :C14n, "moxml/c14n"
   autoload :Reference, "moxml/reference"

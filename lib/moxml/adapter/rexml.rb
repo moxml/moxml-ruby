@@ -119,6 +119,24 @@ module Moxml
           handler.on_error(error)
         end
 
+        # Streaming SAX over an IO-like source: REXML's StreamParser
+        # accepts an IO source directly (IOSource), reading chunks via
+        # readline against the parser's ">" separator rather than
+        # materializing the document first.
+        #
+        # @param io [IO, #read] XML source
+        # @param handler [Moxml::SAX::Handler] Handler object
+        # @return [void]
+        def sax_parse_io(io, handler)
+          bridge = REXMLStreamBridge.new(handler)
+          handler.on_start_document
+          ::REXML::Parsers::StreamParser.new(io, bridge).parse
+          handler.on_end_document
+        rescue ::REXML::ParseException => e
+          error = Moxml::ParseError.new(e.message, line: e.line)
+          handler.on_error(error)
+        end
+
         def create_document(_native_doc = nil)
           ::REXML::Document.new
         end
