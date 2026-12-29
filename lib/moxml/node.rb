@@ -1043,6 +1043,26 @@ module Moxml
       adapter.source_position(@native)
     end
 
+    # Source byte offset of this node's markup (`<` of its start tag)
+    # in the parse source, where the engine exposes it (leptris), or nil
+    # (other adapters, created nodes, documents >= 2 GiB).
+    #
+    # @return [Integer, nil]
+    def byte_offset
+      adapter.byte_offset(@native)
+    end
+
+    # Complete source byte span of this node as { start:, end: } when
+    # the adapter can answer both ends, or nil. No current adapter
+    # exposes a full byte span (the capability report's :source_spans
+    # answers false), so this is a documented capability gate: nil
+    # means "not available", never an approximated span.
+    #
+    # @return [Hash, nil]
+    def source_span
+      adapter.source_span(@native)
+    end
+
     # Content-defined Merkle digest of this subtree (issue #173,
     # companion to leptris#869): a u64 Integer where the backend
     # computes one, nil everywhere else. Consumers gate on nil and

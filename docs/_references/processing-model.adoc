@@ -586,6 +586,40 @@ Pins:: `spec/consistency/loud_degradation_spec.rb`, `spec/moxml/adapter_capabili
   routing gates the floor made constant are absent by design.
   Adapters without a capability story answer nil.
 
+=== Source spans and diagnostics
+
+Pins:: none
+
+Positions are 1-based: `line` is the line number and `column` the
+character column (Unicode scalar values, matching the Rust and Python
+tiers); `offset` and byte spans are half-open ranges into the bytes
+passed to the parser (a leading UTF-8 BOM counts as input bytes).
+Missing engine data is `nil` — never a guessed placeholder.
+
+* `Moxml::ParseError` carries `line`, `column`, `offset` and `source`
+  where the adapter's engine reports them: Nokogiri reports
+  line/column; REXML reports line/offset (column derived from the
+  parse position); Leptris reports the byte offset in its message and
+  the facade derives line/column; LibXML reports line only.
+* Recover-mode diagnostics (`parse_diagnostics` / `parse_errors`) keep
+  the `[{kind:, message:}]` shape and include `line`/`column` when the
+  engine reports them (Nokogiri, Leptris).
+* Node source spans are a capability gate: `Node#source_span` answers
+  `nil` on every current adapter (no engine exposes a complete byte
+  span) and `Adapter.capabilities[:source_spans]` is false;
+  `Node#byte_offset` answers the start-of-markup byte offset where the
+  engine exposes it (Leptris), `nil` elsewhere. `Node#line_number`
+  answers the engine-reported 1-based line where tracked (Nokogiri,
+  LibXML, Leptris), `nil` otherwise (REXML). `Node#source_position`
+  keeps its Leptris `{line:, col_start:, col_end:}` shape.
+* Precono codes: parse failures map to `MOXML_PARSE_ERROR`,
+  recover-mode parse diagnostics to `MOXML_PARSE_DIAGNOSTIC`, and
+  validation findings (XSD/RELAX NG/Schematron) to
+  `MOXML_VALIDATION_ERROR`. `Moxml::Diagnostics.error_code(error)`
+  resolves the declared code; `error_diagnostic` and
+  `parse_diagnostic` build validated `Precono::Diagnostic` values with
+  a line/column location (nothing is emitted automatically).
+
 === The data plane (row contracts)
 
 Pins:: none
