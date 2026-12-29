@@ -348,15 +348,14 @@ module Moxml
       # Handle different result types:
       # - Scalar values (from functions): return directly
       # - NodeSet: already wrapped, return directly
-      # - Array / LazyNodeSet: wrap in NodeSet (not asserted
-      #   document-ordered: the leptris engine answers a predicate path
-      #   out of order when an earlier same-name element does not match
-      #   the predicate — moxml#856; document_order sorts)
+      # - Array / LazyNodeSet: wrap in NodeSet (adapter results are
+      #   document-ordered; the predicate-path guarantee rests on leptris
+      #   >= 1.10.22 — engine fix e40826ac, leptris#2512; moxml#866, #856)
       case result
       when NodeSet, Numeric, String, TrueClass, FalseClass, NilClass
         result
       when Array, LazyNodeSet
-        NodeSet.new(result, context)
+        NodeSet.new(result, context, ordered: true)
       else
         # For other types, try to wrap in NodeSet
         NodeSet.new(result, context)
