@@ -115,6 +115,10 @@ module Moxml
         end
         next unless value.is_a?(Module) &&
           value.name.to_s.start_with?("Moxml")
+        # Compat shims are opt-in: the namespace file is loaded (so
+        # its autoload resolves), but walking into it would load the
+        # shim and install its top-level constant on `require "moxml"`.
+        next if path == "Moxml::Compat"
 
         preload_global_content!(value, seen)
       end
@@ -172,6 +176,7 @@ module Moxml
   autoload :C14n, "moxml/c14n"
   autoload :Reference, "moxml/reference"
   autoload :XSLT, "moxml/xslt"
+  autoload :Compat, "moxml/compat"
   autoload :XSD, "moxml/xsd"
   autoload :RelaxNG, "moxml/relaxng"
 
