@@ -283,6 +283,7 @@ module Moxml
 
     def create_entity_reference(name)
       native = adapter.create_entity_reference(name, @native)
+      adapter.mark_entity_markers(@native)
       Wrappers::EntityReference.new(native, context)
     end
 

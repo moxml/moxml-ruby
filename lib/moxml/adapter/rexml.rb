@@ -40,7 +40,9 @@ module Moxml
           # Preprocess entities to avoid double-escaping on output; the
           # markers are keyed to this document (#835).
           marker_key = Entity.mint_key
-          processed_xml = preprocess_for_parse(processed_xml, marker_key)
+          processed_xml, entity_markers = Entity.preprocess_with_marker_flag(
+            processed_xml, rewrite_encoding: true, key: marker_key
+          )
 
           native_doc = begin
             ::REXML::Document.new(processed_xml)
@@ -80,6 +82,12 @@ module Moxml
 
           ctx = _context || Context.new(:rexml)
           attachments.set(native_doc, :entity_marker_key, marker_key)
+          attachments.set(native_doc, :entity_markers, entity_markers)
+          # REXML's own DTD serializer (and entity parser, for values
+          # like "SYSTEM") loses or misreads declarations: retain the
+          # subset source text from the preprocessed input instead.
+          subset = doctype_internal_subset_from_source(processed_xml)
+          attachments.set(native_doc, :doctype_internal_subset, subset) if subset
           doc = Wrappers::Document.new(native_doc, ctx)
           Entity::Restorer.new(doc).run if ctx.config.restore_entities
           doc
@@ -684,6 +692,22 @@ module Moxml
 
           quoted = native.external_id&.scan(Moxml::RactorLocal.regexp(/"([^"]*)"/))
           quoted&.last&.first
+        end
+
+        def doctype_internal_subset(native)
+          owner = native.parent
+          attached = owner && attachments.get(owner, :doctype_internal_subset)
+          return attached unless attached.nil?
+
+          doctype_internal_subset_from_source(native.to_s)
+        end
+
+        def entity_markers?(native_document)
+          attachments.get(native_document, :entity_markers) == true
+        end
+
+        def mark_entity_markers(native_document)
+          attachments.set(native_document, :entity_markers, true) if native_document
         end
 
         # not used at the moment

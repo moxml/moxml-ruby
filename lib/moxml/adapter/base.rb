@@ -352,6 +352,20 @@ module Moxml
           nil
         end
 
+        # Internal subset source text of a DOCTYPE node, when the
+        # engine retains it; nil otherwise. Omitted by adapters that
+        # cannot recover it.
+        def doctype_internal_subset(_native)
+          nil
+        end
+
+        # Whether the parse recorded entity markers (or kept native
+        # entity-reference nodes) on the document; false when the
+        # adapter does not track it.
+        def entity_markers?(_native_document)
+          false
+        end
+
         # Source position {line, col_start, col_end} for a node where
         # the engine exposes it (leptris 1.9.181+ source_position);
         # nil elsewhere and for nodes without a position (created

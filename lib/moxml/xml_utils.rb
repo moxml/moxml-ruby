@@ -5,6 +5,10 @@ require "uri" unless defined?(URI)
 module Moxml
   module XmlUtils
     autoload :Encoder, "moxml/xml_utils/encoder"
+    DOCTYPE_OPEN = "<!DOCTYPE"
+    DOCTYPE_OPEN_SIZE = DOCTYPE_OPEN.length
+    DOCTYPE_QUOTES = ['"', "'"].freeze
+    private_constant :DOCTYPE_OPEN, :DOCTYPE_OPEN_SIZE, :DOCTYPE_QUOTES
     def encode_entities(text, mode = nil)
       Encoder.new(text, mode).call
     end
@@ -132,6 +136,65 @@ module Moxml
       return if name.is_a?(String) && name.match?(Moxml::RactorLocal.regexp(/^[a-zA-Z_][\w\-.:]*$/))
 
       raise ValidationError, "Invalid entity reference name: #{name}"
+    end
+
+    # Internal subset source text (without the enclosing brackets) of
+    # a DOCTYPE declaration (a full DOCTYPE string or a document
+    # carrying one); nil when the declaration has no subset or is
+    # unterminated. Single quote-aware pass that also skips internal
+    # subset comments and PIs (whose bodies may hold brackets); linear,
+    # so hostile prolog text cannot make it backtrack.
+    def doctype_internal_subset_from_source(source)
+      return nil unless source.is_a?(String)
+
+      start = source.index(DOCTYPE_OPEN)
+      return nil unless start
+
+      index = start + DOCTYPE_OPEN_SIZE
+      quote = nil
+      open_index = nil
+      while index < source.length
+        char = source[index]
+        if quote
+          quote = nil if char == quote
+        elsif DOCTYPE_QUOTES.include?(char)
+          quote = char
+        elsif char == "["
+          open_index = index
+          break
+        elsif char == ">"
+          return nil
+        end
+        index += 1
+      end
+      return nil unless open_index
+
+      index = open_index + 1
+      while index < source.length
+        char = source[index]
+        if quote
+          quote = nil if char == quote
+          index += 1
+        elsif DOCTYPE_QUOTES.include?(char)
+          quote = char
+          index += 1
+        elsif source[index, 4] == "<!--"
+          close = source.index("-->", index + 4)
+          return nil unless close
+
+          index = close + 3
+        elsif source[index, 2] == "<?"
+          close = source.index("?>", index + 2)
+          return nil unless close
+
+          index = close + 2
+        elsif char == "]"
+          return source[(open_index + 1)...index]
+        else
+          index += 1
+        end
+      end
+      nil
     end
   end
 end

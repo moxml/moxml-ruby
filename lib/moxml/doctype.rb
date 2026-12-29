@@ -40,6 +40,15 @@ module Moxml
       adapter.doctype_system_id(@native)
     end
 
+    # Returns the DOCTYPE internal subset source text (without the
+    # enclosing brackets), or nil when the declaration carries none
+    # or the adapter does not retain it.
+    #
+    # @return [String, nil]
+    def internal_subset
+      adapter.doctype_internal_subset(@native)
+    end
+
     # Returns the primary identifier for this doctype
     # Since DOCTYPE information is not reliably available across adapters,
     # this returns nil.

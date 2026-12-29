@@ -24,10 +24,11 @@ module Moxml
         else
           @source_map = {}
         end
-        return build_from_document(moxml_node) if moxml_node.is_a?(::Moxml::Document)
+        entities = Entities.for_node(moxml_node)
+        return build_from_document(moxml_node, entities) if moxml_node.is_a?(::Moxml::Document)
 
         root = Nodes::RootNode.new
-        built = build_node(moxml_node, [0])
+        built = build_node(moxml_node, [0], entities)
         root.add_child(built) if built
         root
       end
@@ -50,7 +51,8 @@ module Moxml
 
       BUILDABLE_TYPES = [::Moxml::Element, ::Moxml::Text, ::Moxml::Cdata,
                          ::Moxml::Comment,
-                         ::Moxml::ProcessingInstruction].freeze
+                         ::Moxml::ProcessingInstruction,
+                         ::Moxml::EntityReference].freeze
 
       def self.buildable?(node)
         BUILDABLE_TYPES.any? { |type| node.is_a?(type) }
@@ -125,7 +127,7 @@ module Moxml
       # Build from a Moxml::Document. Matches canon's Nokogiri path:
       # the root element is added first, then all other document-level
       # children (PIs, comments) in document order.
-      def self.build_from_document(document)
+      def self.build_from_document(document, entities)
         root = Nodes::RootNode.new
 
         if document.root
@@ -143,9 +145,11 @@ module Moxml
             # the canonical form (C14N §2.1 renders the document
             # element and the PIs/comments outside it only). rexml
             # retains such text nodes at parse (D-15); every engine's
-            # form must still exclude them.
+            # form must still exclude them. Entity references cannot
+            # occur at document level in a well-formed document.
             next if child.is_a?(::Moxml::Text) ||
-              child.is_a?(::Moxml::Cdata)
+              child.is_a?(::Moxml::Cdata) ||
+              child.is_a?(::Moxml::EntityReference)
 
             if child.is_a?(::Moxml::Element)
               next if seen_root
@@ -153,44 +157,47 @@ module Moxml
               seen_root = true
             end
 
-            built = build_node(child, [idx])
+            built = build_node(child, [idx], entities)
             next unless built
 
             root.add_child(built)
             idx += 1
           end
-          root.add_child(build_element_node(document.root, [idx])) unless seen_root
+          root.add_child(build_element_node(document.root, [idx], entities)) unless seen_root
         end
 
         root
       end
 
-      def self.build_node(moxml_node, path)
+      def self.build_node(moxml_node, path, entities)
         case moxml_node
-        when ::Moxml::Element then build_element_node(moxml_node, path)
+        when ::Moxml::EntityReference
+          build_entity_reference_node(moxml_node, path, entities)
+        when ::Moxml::Element then build_element_node(moxml_node, path, entities)
         # CDATA sections are character data to canonicalization: their
         # content is emitted as escaped text (spec §3.1 "text nodes").
-        when ::Moxml::Text, ::Moxml::Cdata then build_text_node(moxml_node, path)
+        when ::Moxml::Text then build_text_node(moxml_node, path, entities)
+        when ::Moxml::Cdata then build_cdata_node(moxml_node, path)
         when ::Moxml::Comment then build_comment_node(moxml_node, path)
         when ::Moxml::ProcessingInstruction then build_pi_node(moxml_node, path)
         end
       end
 
-      def self.build_element_node(moxml_element, path)
+      def self.build_element_node(moxml_element, path, entities)
         ns = moxml_element.namespace
         element = Nodes::ElementNode.new(
           name: moxml_element.name,
-          namespace_uri: ns&.uri,
+          namespace_uri: ns && entities.expand(ns.uri),
           prefix: ns&.prefix,
         )
         source_map[path] = element
 
-        build_namespace_nodes(moxml_element, element)
-        build_attribute_nodes(moxml_element, element, path)
+        build_namespace_nodes(moxml_element, element, entities)
+        build_attribute_nodes(moxml_element, element, path, entities)
 
         idx = 0
         moxml_element.children.each do |child|
-          built = build_node(child, path + [idx])
+          built = build_node(child, path + [idx], entities)
           next unless built
 
           element.add_child(built)
@@ -200,10 +207,11 @@ module Moxml
         element
       end
 
-      def self.build_namespace_nodes(moxml_element, element)
+      def self.build_namespace_nodes(moxml_element, element, entities)
         moxml_element.in_scope_namespaces.each do |ns|
           element.add_namespace(
-            Nodes::NamespaceNode.new(prefix: ns.prefix || "", uri: ns.uri),
+            Nodes::NamespaceNode.new(prefix: ns.prefix || "",
+                                     uri: entities.expand(ns.uri)),
           )
         end
 
@@ -214,21 +222,21 @@ module Moxml
         )
       end
 
-      def self.build_attribute_nodes(moxml_element, element, path)
+      def self.build_attribute_nodes(moxml_element, element, path, entities)
         moxml_element.attributes.each_with_index do |attr, idx|
           ns = attr.namespace
           # The xml prefix is reserved: any attribute bound to the XML
           # namespace URI renders (and sorts) as prefix "xml" regardless
           # of how the adapter reports it (spec §2.3 attribute-axis key).
           prefix = ns&.prefix
-          uri = ns&.uri
+          uri = ns && entities.expand(ns.uri)
           if prefix == "xml" || uri == XML_URI
             prefix = "xml"
             uri = XML_URI
           end
           node = Nodes::AttributeNode.new(
             name: attr.name,
-            value: attr.value,
+            value: entities.expand(attr.raw_value),
             namespace_uri: uri,
             prefix: prefix,
           )
@@ -237,8 +245,22 @@ module Moxml
         end
       end
 
-      def self.build_text_node(moxml_text, path)
+      def self.build_text_node(moxml_text, path, entities)
+        node = Nodes::TextNode.new(value: entities.expand(moxml_text.raw_content))
+        source_map[path] = node
+        node
+      end
+
+      def self.build_cdata_node(moxml_text, path)
         node = Nodes::TextNode.new(value: moxml_text.content)
+        source_map[path] = node
+        node
+      end
+
+      def self.build_entity_reference_node(moxml_node, path, entities)
+        node = Nodes::TextNode.new(
+          value: entities.expand_reference(moxml_node.name),
+        )
         source_map[path] = node
         node
       end
@@ -381,6 +403,7 @@ module Moxml
       private_class_method :build_from_document, :build_node,
                            :build_element_node, :build_namespace_nodes,
                            :build_attribute_nodes, :build_text_node,
+                           :build_cdata_node, :build_entity_reference_node,
                            :build_comment_node, :build_pi_node,
                            :lookup_path
     end

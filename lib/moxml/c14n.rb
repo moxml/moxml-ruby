@@ -20,6 +20,7 @@ module Moxml
     autoload :NamespaceHandler, "moxml/c14n/namespace_handler"
     autoload :AttributeHandler, "moxml/c14n/attribute_handler"
     autoload :XmlBaseHandler, "moxml/c14n/xml_base_handler"
+    autoload :Entities, "moxml/c14n/entities"
 
     # Engine classes used directly by signature algorithms.
     autoload :Writer, "moxml/c14n/writer"
@@ -71,6 +72,11 @@ module Moxml
       return nil unless algorithm.nil? || algorithm == :inclusive10
       return nil if with_comments || !inclusive_namespaces.empty?
       return nil unless algorithm_shape_inclusive10?(node_or_xml)
+      # Entity-bearing documents keep the Ruby engine: the native
+      # engines canonicalize the engine's parsed tree, where moxml's
+      # entity markers or EntityReference nodes are not expanded
+      # (REC-xml-c14n11 §2.3 requires the replacement text).
+      return nil if Entities.present?(node_or_xml)
 
       node_or_xml.context.config.adapter.native_inclusive10(node_or_xml.native)
     end
