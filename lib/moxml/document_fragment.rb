@@ -69,12 +69,12 @@ module Moxml
       @root.search(expression, namespaces)
     end
 
-    def css(selector)
-      @root.css(selector)
+    def css(*selectors)
+      @root.css(*selectors)
     end
 
-    def at_css(selector)
-      @root.at_css(selector)
+    def at_css(*selectors)
+      @root.at_css(*selectors)
     end
 
     # Nokogiri's DocumentFragment#traverse yields the fragment itself
