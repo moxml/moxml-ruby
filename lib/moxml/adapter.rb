@@ -57,8 +57,12 @@ module Moxml
         return if warned[name.to_sym]
 
         warned[name.to_sym] = true
-        warn "moxml: the :#{name} adapter is deprecated and will be " \
-             "removed; #{guidance}"
+        Diagnostics.warn(
+          code: "MOXML_ADAPTER_DEPRECATED",
+          message: "moxml: the :#{name} adapter is deprecated and will be " \
+                   "removed; #{guidance}",
+          metadata: { "moxml.adapter" => name.to_s },
+        )
       end
 
       def load(name)

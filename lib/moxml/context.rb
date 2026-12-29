@@ -260,6 +260,16 @@ module Moxml
       doc.has_xml_declaration = has_declaration if doc.is_a?(Document)
       doc.base_uri = base_uri if base_uri && doc.is_a?(Document)
 
+      Diagnostics.log(
+        "moxml.parse",
+        level: "info",
+        message: "Parsed XML document",
+        attributes: {
+          "bytes" => xml_string.bytesize,
+          "adapter" => config.adapter_name.to_s,
+        },
+      )
+
       doc
     end
 

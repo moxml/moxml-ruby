@@ -12,6 +12,16 @@ module Moxml
       Context.new(adapter).parse(xml, options)
     end
 
+    # Precono provider API: the frozen moxml profile fragment and its
+    # declared channels. A host aggregates them into a Precono::Registry.
+    def precono_profile
+      Diagnostics.profile
+    end
+
+    def precono_channels
+      Diagnostics.channels
+    end
+
     # Fragment builder (#584): several sibling top-level nodes
     # serializing as standalone concatenated markup — no root, no
     # declaration. The metanorma #noko shape.
@@ -113,6 +123,7 @@ module Moxml
 
   autoload :VERSION, "moxml/version"
   autoload :Config, "moxml/config"
+  autoload :Diagnostics, "moxml/diagnostics"
   autoload :RactorLocal, "moxml/ractor_local"
   autoload :VersionCompare, "moxml/version_compare"
   autoload :Context, "moxml/context"

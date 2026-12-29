@@ -23,6 +23,8 @@ Gem::Specification.new do |spec|
   spec.require_paths = ["lib"]
   spec.required_ruby_version = Gem::Requirement.new(">= 3.0.0")
 
+  spec.add_dependency "precono", "~> 0.1"
+
   # The XSD layer reads schema units with REXML (poison-immune reads,
   # moxml#522) through lazy requires, so the dependency is not visible
   # at load time. Ruby 4 no longer bundles rexml, and under Bundler a

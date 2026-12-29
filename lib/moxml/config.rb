@@ -103,12 +103,15 @@ module Moxml
         # substitution is announced. A machine without the gem at
         # all is a normal nokogiri/rexml deployment: no noise.
         if preferred == :broken
-          Kernel.warn(
-            "moxml: the leptris adapter is installed but unusable " \
-            "(see the preceding error); falling back to " \
-            "#{detect_loaded_adapter || FALLBACK_ADAPTER} — " \
-            "adapter-specific behavior (XSD validation, " \
-            "serialization) will differ",
+          fallback = detect_loaded_adapter || FALLBACK_ADAPTER
+          Diagnostics.warn(
+            code: "MOXML_ADAPTER_FALLBACK",
+            message: "moxml: the leptris adapter is installed but unusable " \
+                     "(see the preceding error); falling back to " \
+                     "#{fallback} — " \
+                     "adapter-specific behavior (XSD validation, " \
+                     "serialization) will differ",
+            metadata: { "moxml.adapter" => fallback.to_s },
           )
         end
 
