@@ -328,6 +328,21 @@ if missing.any?
 end
 ----
 
+=== XPath 2.0 and 3.1 expressions
+
+The pure-Ruby reference engine also evaluates XPath 2.0/3.1 expressions
+when you opt in with `version:` (or call `Moxml::XPath2.evaluate`):
+
+[source,ruby]
+----
+doc.xpath("//book")                       # adapter XPath 1.0 lane, unchanged
+Moxml::XPath2.evaluate(doc, "for $b in //book return string($b/@id)")
+Moxml::XPath.evaluate(doc, "count(//book[@pages gt 300])", {}, version: 2.0)
+----
+
+See link:../pages/xpath-2[XPath 2.0 and 3.1] for the supported subset,
+return types and caveats.
+
 === Next steps
 
 * link:namespace-handling[Namespace handling] - Master XML namespaces
@@ -337,5 +352,6 @@ end
 === See also
 
 * link:../pages/adapters/[Adapters] - XPath capabilities per adapter
+* link:../pages/xpath-2[XPath 2.0 and 3.1] - Supported subset and API
 * link:../references/xpath-api[XPath API reference]
 * link:../pages/compatibility[Compatibility matrix] - XPath support comparison

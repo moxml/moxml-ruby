@@ -74,6 +74,10 @@ module ModelCoverage
       section: "XPath evaluation",
       pin: "spec/consistency/xpath_idioms_spec.rb",
     },
+    "XPath 2.0/3.1 reference subset" => {
+      section: "XPath evaluation",
+      pin: "spec/consistency/xpath2_spec.rb",
+    },
     "serialization shapes (xml/html/xhtml)" => {
       section: "Serialization",
       pin: "spec/moxml/xhtml_output_spec.rb",

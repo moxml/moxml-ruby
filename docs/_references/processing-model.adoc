@@ -224,7 +224,7 @@ Pins:: `spec/consistency/base_uri_spec.rb`, `spec/consistency/eol_normalization_
 
 === XPath evaluation
 
-Pins:: `spec/consistency/xpath_idioms_spec.rb`
+Pins:: `spec/consistency/xpath2_spec.rb`, `spec/consistency/xpath_idioms_spec.rb`
 
 * XPath 1.0 semantics on every adapter. Engines without an evaluator
   (leptris for shapes its engine cannot evaluate) run
@@ -244,6 +244,53 @@ Pins:: `spec/consistency/xpath_idioms_spec.rb`
   to the reference engine when the native answer is empty (leptris)
   use it; the rest evaluate `xpath` and take the first node. Both
   lanes answer the same model.
+
+==== XPath 2.0 and 3.1 (reference engine)
+
+The pure-Ruby reference engine also ships an opt-in XPath 2.0/3.1 lane
+(`Moxml::XPath2.evaluate`, or `Moxml::XPath.evaluate(..., version:
+2.0 | 3.0 | 3.1)`); XPath 1.0 remains the default and every adapter's
+native lane is unchanged. The subset is pinned across every adapter,
+and differentially checked against the native engines for the
+XPath 1.0-compatible intersection, by
+`spec/consistency/xpath2_spec.rb`.
+
+* **XPath 2.0**: sequences (`(e1, e2)`, `()`, `to`, comma),
+  atomization and effective boolean value; `for`/`let` FLWOR
+  (`at $i` in 3.0), `some`/`every`; `if/then/else`; general
+  (`= != < <= > >=`), value (`eq ne lt le gt ge`) and node (`is`,
+  `<<`, `>>`) comparisons; arithmetic with numeric promotion
+  (`+ - * div idiv mod`, unary signs); sequence types `instance of`,
+  `treat as`, `cast as`, `castable as` over the built-in XSD atomic
+  types (string, untypedAtomic, anyURI, boolean, integer, decimal,
+  double, float, date, dateTime, time, duration, yearMonthDuration,
+  dayTimeDuration, QName) and kind/function/map/array tests; the 2.0
+  function library (string, numeric, boolean, sequence, node,
+  date/time/duration accessors, `current-dateTime`/`current-date` with
+  an injectable clock); regex `matches`/`replace`/`tokenize` over the
+  XSD-dialect translation (anchors, `i m s x` flags, Unicode blocks,
+  documented character-class-subtraction gap).
+* **XPath 3.0**: inline functions with closures, simple map `!`,
+  string concatenation `||`, and `for-each`/`filter`/`fold-left`/
+  `fold-right`/`apply`/`function-arity`.
+* **XPath 3.1**: `map { ... }` with `?` lookup, `map:*` functions;
+  `array { ... }` / `[...]` with 1-based `[n]` subscript and
+  `array:*` functions; `parse-json`; arrow `=>`.
+* **Return shape**: `XPath2.evaluate` returns `nil` for the empty
+  sequence, the single item, or an `Array`; `evaluate_sequence` always
+  returns an `Array`. Items export to Ruby values (nodes stay Moxml
+  wrappers, `xs:decimal` is exact `Rational`, `xs:double` is `Float`,
+  `xs:date` is `Date`, `xs:dateTime` is `DateTime`, maps/arrays are
+  `Moxml::XPath2::Map` / `ArrayValue`).
+* **Caveats**: value comparisons cast `xs:untypedAtomic` to
+  `xs:string` (use general `=` or an explicit `cast as`); there is no
+  schema awareness (kind-test type annotations are ignored);
+  timezones are retained inside the engine while `xs:date` export is a
+  Ruby `Date`; `timezone-from-*` returns the implicit timezone as a
+  duration; XQuery-only constructs, document access, serialization,
+  date/time arithmetic, collations and character-class subtraction are
+  not implemented. The full subset and caveats are documented in
+  `docs/_pages/xpath-2.adoc`.
 
 === Serialization
 

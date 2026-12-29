@@ -43,6 +43,9 @@ Bulk materialization, deterministic document release, and parse-lifecycle option
 link:adapter-protocol[The adapter protocol]::
 The seam between the wrapper layer and engine adapters — method groups, capability predicates, return shapes, and how to add an adapter.
 
+link:xpath-2[XPath 2.0 and 3.1]::
+The opt-in XPath 2.0/3.1 lane of the reference engine — sequences, FLWOR, maps, arrays and JSON.
+
 link:error-handling[Error handling]::
 Comprehensive guide to Moxml's error classes and debugging.
 

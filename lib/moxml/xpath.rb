@@ -34,7 +34,14 @@ module Moxml
     # engine cannot answer here (the `xmlns:` idiom, `text()` node
     # tests, ...). Returns the engine's answer: an Array of wrapped
     # nodes in document order, a NodeSet, or a scalar.
-    def evaluate(node, expression, namespaces = {}, adapter: nil)
+    def evaluate(node, expression, namespaces = {}, adapter: nil,
+                 version: nil)
+      if version && version.to_f > 1.0
+        return Moxml::XPath2.evaluate(node, expression, namespaces,
+                                      version: version.to_f,
+                                      adapter: adapter)
+      end
+
       context = node.is_a?(Moxml::Node) ? node.context : ::Moxml::Context.new(adapter)
       wrapped = node.is_a?(Moxml::Node) ? node : Moxml::Node.wrap(node, context)
       compiled = Compiler.compile_with_cache(Parser.parse(expression),
@@ -43,8 +50,10 @@ module Moxml
     end
 
     # The adapter-contract form of #evaluate: Array<native> | scalar.
-    def evaluate_natives(node, expression, namespaces = {}, adapter: nil)
-      result = evaluate(node, expression, namespaces, adapter: adapter)
+    def evaluate_natives(node, expression, namespaces = {}, adapter: nil,
+                         version: nil)
+      result = evaluate(node, expression, namespaces, adapter: adapter,
+                                                      version: version)
       case result
       when Array
         result.map { |n| n.is_a?(Moxml::Node) ? n.native : n }
