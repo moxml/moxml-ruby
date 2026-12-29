@@ -45,11 +45,14 @@ module Moxml
     # so the walk path skips the wrapped-buffer allocation and the
     # per-child wrap dispatch.
     # ordered: the producer vouches the entries are already in document
-    # order (a reference-compiler path result, which the compiler sorts).
-    # An adapter's xpath result is NOT vouched: the leptris engine answers
-    # a predicate path out of order when an earlier same-name element does
-    # not match the predicate (moxml#856), and document_order on such a set
-    # must still sort.
+    # order (the adapter's xpath results: the native engine answers in
+    # document order — predicate paths included since leptris 1.10.22,
+    # engine fix e40826ac, leptris#2512, moxml#866/#856 — and the
+    # reference compiler orders every path result). document_order on
+    # such a set is the identity — a consumer that normalises defensively
+    # (relaton prepends document_order to every Node#xpath result)
+    # otherwise pays a whole-document position index rebuild after every
+    # tree mutation.
     def initialize(nodes, context, parent_node = nil, prewrapped: false,
                    ordered: false)
       @nodes = nodes.is_a?(Array) ? nodes : nil
