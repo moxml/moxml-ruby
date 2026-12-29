@@ -163,6 +163,7 @@ module Moxml
   autoload :StructPlan, "moxml/struct_plan"
   autoload :Adapter, "moxml/adapter"
   autoload :XPath, "moxml/xpath"
+  autoload :XPath2, "moxml/xpath2"
   autoload :SAX, "moxml/sax"
   autoload :Streaming, "moxml/streaming"
   autoload :Signature, "moxml/signature"

@@ -1,0 +1,250 @@
+---
+title: XPath 2.0 and 3.1
+nav_order: 13
+---
+
+== XPath 2.0 and 3.1
+
+=== Purpose
+
+Moxml's pure-Ruby reference engine ships two lanes: the default
+XPath 1.0 engine (`Moxml::XPath`) and an opt-in XPath 2.0/3.1 engine
+(`Moxml::XPath2`). The XPath 1.0 lane — and every adapter's native
+XPath 1.0 engine — is unchanged. The 2.0/3.1 lane adds sequences,
+atomization, FLWOR expressions, quantified expressions, conditional
+expressions, the 2.0 value/node comparison operators, sequence types
+and constructors, the 2.0 function library, and the XPath 3.1
+map/array/JSON subset.
+
+The subset is documented normatively in
+link:../references/processing-model#xpath-evaluation[the processing
+model] and pinned across adapters by `spec/consistency/xpath2_spec.rb`.
+
+=== API
+
+[source,ruby]
+----
+doc = Moxml.new.parse('<r><a id="1">x</a><a id="2">y</a></r>')
+
+# Dedicated module (default version 3.1)
+Moxml::XPath2.evaluate(doc, "for $a in //a return string($a/@id)")
+# => ["1", "2"]
+
+# Always a sequence (Array), even for one item or an empty sequence
+Moxml::XPath2.evaluate_sequence(doc, "1 to 3")
+# => [1, 2, 3]
+
+# The shared entry point accepts a version; 1.0 stays the default
+Moxml::XPath.evaluate(doc, "sum(//a/@id => for-each(function($x) { xs:integer($x) }))",
+                      {}, version: 3.1)
+# => 3
+Moxml::XPath.evaluate(doc, "count(//a)")   # XPath 1.0 lane, unchanged
+# => 2.0
+----
+
+`Moxml::XPath2.evaluate(node, expression, namespaces = {}, version: 3.1, variables: {}, current_datetime: nil)`
+returns the ergonomic form: `nil` for the empty sequence, the single
+item when the sequence has one item, or an `Array` of items otherwise.
+`evaluate_sequence` always returns an `Array`.
+
+The `version:` keyword selects the language level:
+
+[cols="1,3"]
+|===
+| Version | Adds
+
+| 2.0
+| Sequences, `to`, FLWOR (`for`/`let`), `some`/`every`, `if`,
+  value/general/node comparisons, arithmetic and numeric promotion,
+  sequence types (`instance of`, `treat as`, `cast as`, `castable as`),
+  the 2.0 function library.
+
+| 3.0
+| Inline functions (`function($x) { ... }`), the simple map operator
+  `!`, the string concatenation operator `\|\|`, `for-each`/`filter`/
+  `fold-left`/`fold-right`/`apply`/`function-arity`.
+
+| 3.1
+| Maps (`map { ... }`, lookup `?`), arrays (`array { ... }`, `[ ... ]`,
+  integer subscript `[n]`), `map:*`/`array:*` functions, arrow `=>`,
+  `parse-json`.
+|===
+
+Constructs newer than the selected version raise
+`Moxml::XPath::SyntaxError`.
+
+Namespaces are the same binding map xpath consumers already pass
+(string or symbol keys). External variables can be bound with
+`variables: { "x" => 1 }`; a Ruby Array binds a sequence.
+`current_datetime:` injects the clock for `current-dateTime()`,
+`current-date()`, `current-time()` and `implicit-timezone()` (stable
+for the duration of one evaluation).
+
+=== Returned Ruby types
+
+[cols="2,3"]
+|===
+| XPath type | Ruby value
+
+| node | Moxml node wrapper (`Moxml::Element`, `Moxml::Attribute`, ...)
+| `xs:string`, `xs:anyURI`, `xs:untypedAtomic` | `String`
+| `xs:integer` | `Integer`
+| `xs:decimal` | `Rational` (exact; `1 div 2` is `(1/2)`)
+| `xs:double`, `xs:float` | `Float` (`NaN`, `INF`, `-INF` supported)
+| `xs:boolean` | `true` / `false`
+| `xs:date` | `Date`
+| `xs:dateTime`, `xs:time` | `DateTime` (`xs:time` is anchored on 1972-12-31)
+| `xs:duration` and subtypes | `Moxml::XPath2::Duration`
+| `xs:QName` | `Moxml::XPath2::QName`
+| map | `Moxml::XPath2::Map` (`get`, `keys`, `size`, `contains?`, `to_h`)
+| array | `Moxml::XPath2::ArrayValue` (`size`, `get`, `to_a`)
+| function item | `Moxml::XPath2::Function`
+|===
+
+=== Supported subset
+
+==== Core XPath 2.0
+
+* Sequences: `(expr, expr, ...)`, empty sequence `()`, range `to`,
+  comma operator, sequence-valued path steps (`//a/(@id, @n)`) and
+  predicates (numeric position, boolean EBV, existential node-set).
+* FLWOR: `for $x in expr (, $y in expr)* return expr` (positional
+  `at $i` in 3.0), `let $x := expr (, $y := expr)* return expr`, mixed
+  `for`/`let` clauses (3.0); quantified `some`/`every ... satisfies`.
+* Conditionals: `if (expr) then expr else expr`.
+* Comparisons: general `= != < <= > >=` (existential over sequences,
+  untypedAtomic coercion), value `eq ne lt le gt ge`, node `is`, `<<`,
+  `>>`.
+* Arithmetic: `+ - * div idiv mod`, unary `+`/`-`, numeric promotion
+  (integer -> decimal -> float -> double), `div` of integers yielding a
+  decimal, `idiv` truncating toward zero, `mod` with the dividend's
+  sign.
+* Sequence types: `instance of`, `treat as`, `cast as`, `castable as`
+  for `xs:string`, `xs:untypedAtomic`, `xs:anyURI`, `xs:boolean`,
+  `xs:integer`, `xs:decimal`, `xs:double`, `xs:float`, `xs:date`,
+  `xs:dateTime`, `xs:time`, `xs:duration`, `xs:yearMonthDuration`,
+  `xs:dayTimeDuration`, `xs:QName`, `xs:anyAtomicType`, `item()`,
+  kind tests, `function(*)`, `map(*)`, `map(K, V)`, `array(*)`,
+  `array(T)`, occurrence indicators `? * +`, `empty-sequence()`, and
+  the `xs:*` constructor functions.
+* Paths and node tests: every XPath 1.0 axis (including namespace),
+  kind tests `node()`, `text()`, `comment()`,
+  `processing-instruction()`, `element()`, `attribute()`,
+  `document-node()`, `namespace-node()`, wildcards `*`, `prefix:*`,
+  `*:local`, `@name`, `@*`, `@prefix:*`, `@*:local`.
+* Set operators: `|` / `union`, `intersect`, `except`.
+* Functions: `string`, `data`, `concat`, `string-join`, `substring`
+  (2.0 rounding), `substring-before`, `substring-after`,
+  `string-length`, `normalize-space`, `upper-case`, `lower-case`,
+  `translate`, `contains`, `starts-with`, `ends-with`, `matches`,
+  `replace`, `tokenize`, `number`, `abs`, `floor`, `ceiling`, `round`,
+  `round-half-to-even`, `min`, `max`, `sum`, `avg`, `true`, `false`,
+  `not`, `boolean`, `exists`, `empty`, `count`, `distinct-values`,
+  `index-of`, `insert-before`, `remove`, `reverse`, `subsequence`,
+  `head`, `tail`, `unordered`, `zero-or-one`, `one-or-more`,
+  `exactly-one`, `deep-equal`, `root`, `name`, `local-name`,
+  `namespace-uri`, `node-name`, `lang`, `base-uri`, `document-uri`,
+  `position`, `last`, `current-dateTime`, `current-date`,
+  `current-time`, `implicit-timezone`, `dateTime`, `error`, and the
+  date/dateTime/time/duration accessors (`year-from-date`,
+  `month-from-date`, `day-from-date`, `timezone-from-date`,
+  `year-from-dateTime`, `month-from-dateTime`, `day-from-dateTime`,
+  `hours-from-dateTime`, `minutes-from-dateTime`,
+  `seconds-from-dateTime`, `timezone-from-dateTime`, `hours-from-time`,
+  `minutes-from-time`, `seconds-from-time`, `timezone-from-time`,
+  `years-from-duration`, `months-from-duration`, `days-from-duration`,
+  `hours-from-duration`, `minutes-from-duration`,
+  `seconds-from-duration`).
+
+==== XPath 3.0/3.1 additions
+
+* Inline functions `function($x) { ... }` with lexical closures, typed
+  parameters and return types, `function-arity`, `apply`.
+* Simple map `!`, arrow `=>`, string concatenation `||`.
+* `for-each`, `filter`, `fold-left`, `fold-right`, `apply`.
+* Maps: `map { key: value, ... }`, lookup `?key`, `?1`, `?*`,
+  `?(expr)`, dynamic calls `$m(key)`, and `map:get`, `map:keys`,
+  `map:size`, `map:contains`, `map:put`, `map:remove`, `map:entry`,
+  `map:merge` (`duplicates` option: `reject`, `use-first`, `use-last`,
+  `combine`, `use-any`), `map:for-each`.
+* Arrays: `array { expr }`, `[ expr, ... ]`, subscripting `$a[n]` and
+  `$a?n` (1-based; out-of-range is empty), dynamic calls `$a(n)`, and
+  `array:size`, `array:get`, `array:flatten`, `array:append`,
+  `array:put`, `array:remove`, `array:join`, `array:head`, `array:tail`,
+  `array:reverse`, `array:subarray`, `array:insert-before`,
+  `array:for-each`, `array:filter`.
+* JSON: `parse-json` (objects -> maps with `xs:string` keys, arrays ->
+  arrays, numbers -> `xs:double`, strings -> `xs:string`, booleans ->
+  `xs:boolean`, `null` -> empty sequence); invalid JSON raises
+  `FOJS0001`.
+
+=== Differences and caveats
+
+* **XPath 1.0 remains the default.** `Moxml::XPath.evaluate(node,
+  expression)` and every adapter's native engine keep XPath 1.0
+  semantics. Pass `version: 2.0`, `3.0` or `3.1` to select the new
+  lane; its result shape is the XPath 2.0 shape described above (not a
+  `NodeSet`). `evaluate_natives` converts node results to natives.
+* **Value vs general comparisons.** In XPath 2.0, `//a/@n` atomizes to
+  `xs:untypedAtomic`. Value comparisons cast it to `xs:string`, so
+  `//a/@n eq 10` raises `XPTY0004` (as in Saxon); general comparisons
+  `=`/`<` cast it to `xs:double` when compared with a number, so
+  `//a/@n = 10` works. Cast explicitly (`xs:integer(//a/@n)`) for
+  value comparisons.
+* **Decimals are exact.** `xs:decimal` is carried as Ruby `Rational`.
+  Decimal division may be non-terminating; string rendering rounds at
+  18 fractional digits.
+* **Regex dialect.** XPath regexes are translated to Ruby `Regexp`:
+  anchors `^`/`$` (XPath 3.0 semantics; whole-string unless the `m`
+  flag), the `i`, `m`, `s` and `x` flags, Unicode properties
+  (`\p{L}`, `\p{IsGreek}` via the XSD block-alias table), common
+  escapes (`\d`, `\w`, `\s`, `\i`, `\c` and negations), and `$N`,
+  `\$`, `\\` in replacement strings. XSD character-class subtraction
+  (`[a-z-[aeiou]]`) is not supported and raises `FORX0002`; backrefs
+  inside patterns are not part of the XSD dialect.
+* **Timezones.** Temporal values keep their offset for comparisons and
+  accessors (`xs:dateTime('...T10:00:00Z') eq
+  xs:dateTime('...T12:00:00+02:00')` is true). `timezone-from-*`
+  returns the offset as an `xs:dayTimeDuration` (the implicit timezone
+  when the lexical form omitted one) rather than the empty sequence.
+  `xs:date` exports as a Ruby `Date`, which drops the offset at the
+  export boundary; the offset is retained inside the engine.
+* **No schema awareness.** `element(name, type)` and
+  `attribute(name, type)` type annotations are parsed and ignored;
+  `instance of` and casting use the built-in XSD type set; there is no
+  schema-defined atomic type or user-defined function support.
+* **Namespace matching** follows the processing model's XPath 1.0
+  rules: unprefixed name tests match no-namespace nodes only, the
+  `xmlns:` prefix addresses default-namespaced elements, explicit
+  bindings win, and an undeclared prefix falls back to prefix-spelling
+  matching.
+* **Errors** use the existing hierarchy: `Moxml::XPath::SyntaxError`
+  (with expression and position), `Moxml::XPath::FunctionError`
+  (`XPST0017` unknown function), and `Moxml::XPath::EvaluationError`
+  whose message begins with the XPath error code (`FOAR0001`,
+  `FORG0001`, `FORG0006`, `XPTY0004`, ...).
+
+==== Not implemented
+
+* XQuery-only constructs (`typeswitch`, `switch`, `try`/`catch`,
+  computed node constructors, modules/imports, `ordered {}`/`unordered
+  {}` blocks).
+* Schema-aware typing, schema-defined types/facets, validation.
+* Document-access functions (`doc`, `collection`, `unparsed-text`,
+  `parse-xml`), `serialize`, `xml-to-json`, `json-to-xml`, `json-doc`.
+* Collations (codepoint collation only), `format-number`, `sort`,
+  `function-lookup`, named function references `name#arity`, partial
+  application argument placeholders.
+* Date/time/duration arithmetic beyond comparisons (for example
+  `dateTime - dateTime`, `date + duration`, `adjust-dateTime-to-timezone`)
+  and timezone canonicalization of `xs:date` string values.
+* Regex character-class subtraction and backreferences in patterns.
+* XSD regex features beyond the subset listed above; XPath 3.1
+  `map:find` and the map/array higher-order options outside `duplicates`.
+
+=== See also
+
+* link:../references/processing-model#xpath-evaluation[Processing model
+  — XPath evaluation]
+* link:../tutorials/xpath-queries[XPath queries tutorial]
+* link:compatibility[Compatibility matrix]
