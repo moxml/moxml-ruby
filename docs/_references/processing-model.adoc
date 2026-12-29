@@ -222,6 +222,122 @@ Pins:: `spec/consistency/base_uri_spec.rb`, `spec/consistency/eol_normalization_
   lane raises the named unsupported-function error for them — never
   an empty answer.
 
+=== Security: the untrusted-document profile
+
+Pins:: `spec/consistency/security_profile_spec.rb`
+
+The untrusted-document profile is the normative parse posture for XML of
+unknown provenance. Every adapter implements it through one Ruby-layer
+guard over the raw input, before the engine parses a byte, so the decision
+is the same whichever engine is selected. How each engine is asked to
+parse differs only in the limits it enforces natively.
+
+*Profile defaults* (`Moxml::ParsePolicy::UNTRUSTED`; the option names and
+limits mirror moxml-rs `ParserPolicy` and moxml-py's safe parse face):
+
+[cols="2,1,4"]
+|===
+| Option | Default | Meaning
+
+| `allow_doctype` | `false`
+| Reject any `<!DOCTYPE` declaration (`doctype_forbidden`). An internal
+  subset is allowed only when the caller sets `allow_doctype: true`.
+
+| `max_entity_expansion` | `1_048_576`
+| Cap on total bytes produced by entity expansion, relevant only when
+  DOCTYPE is allowed (`entity_limit`). Nesting is capped at 16 levels and
+  cycles are rejected.
+
+| `max_depth` | `256`
+| Maximum element nesting depth; the document element is depth 1
+  (`depth_limit`).
+|===
+
+*Always-on rules* (whatever the options, under the profile):
+
+* External entities, external DTD subsets (`SYSTEM` / `PUBLIC`) and
+  parameter entities — declaration or reference — are **never resolved**
+  (`external_entity`). No local or remote URI is opened.
+* XInclude, XML catalogs and network/file access are **off**: an
+  `xi:include` element stays an element and its `href` is never read.
+* Undefined entity references — anything beyond the five predefined
+  entities and character references, unless declared in an allowed
+  internal subset — are rejected (`undefined_entity`).
+* Input bytes must be valid in their declared encoding
+  (`invalid_encoding`); invalid bytes are rejected before an adapter can
+  replace or accept them.
+* Namespaces are well-formed: unbound prefixes (`unbound_prefix`),
+  duplicate attributes by expanded name (`duplicate_attribute`) and
+  reserved `xml` / `xmlns` binding violations (`namespace_violation`)
+  are rejected; legal prefix rebinding and `xml` are accepted.
+* Parsing is strict: recovery is disabled and DTD `ATTLIST` defaults are
+  never materialized.
+* Inputs that are linear in size and do not amplify (`huge_text`,
+  `huge_attribute_count`) are accepted and preserved — no truncation, no
+  expansion — bounded by the input's own size. A numeric attribute-count
+  cap is not part of this revision; moxml-ts's DOM bridge separately
+  refuses elements over 255 attributes as an engine representation limit.
+
+*API.* The profile is opt-in in moxml-ruby: a parse with none of the
+policy options keeps the facade's historical default (benign DOCTYPE
+documents parse; DTD-declared references are preserved). Passing one of
+`policy:`, `allow_doctype:`, `max_entity_expansion:` or `max_depth:`
+enables the profile; explicit keys override the safe defaults:
+
+[source,ruby]
+----
+Moxml.parse(xml, policy: :untrusted)                       # the profile
+Moxml.parse(xml, policy: Moxml::ParsePolicy::UNTRUSTED)
+Moxml.parse(xml, allow_doctype: false, max_depth: 64)      # overrides
+Moxml.parse(xml, policy: :untrusted, allow_doctype: true)  # internal subset only
+Moxml::ParsePolicy.untrusted(max_entity_expansion: 65_536)
+----
+
+Refusals raise a typed `Moxml::ParsePolicyError` subclass
+(`Moxml::DoctypeForbiddenError`, `Moxml::ExternalEntityError`,
+`Moxml::EntityLimitError`, `Moxml::DepthLimitError`,
+`Moxml::InvalidEncodingError`, `Moxml::UndefinedEntityError`,
+`Moxml::UnboundPrefixError`, `Moxml::DuplicateAttributeError`,
+`Moxml::NamespaceViolationError`) with a stable snake_case `#reason` code
+shared with the attack corpus (`conformance/attack-corpus.json`, mirrored
+in moxml/moxml-testsuite as `tests/attack-corpus.json`).
+
+*Cross-runtime defaults (informative alignment).* The option names and
+defaults map one-to-one onto the other runtimes:
+
+[cols="2,3,4"]
+|===
+| Runtime | Default parse | Untrusted profile
+
+| moxml-ruby
+| Opt-in: the historical permissive default is preserved for
+  compatibility.
+| `policy: :untrusted` (or any policy option); Ruby-layer guard on every
+  adapter.
+
+| moxml-rs
+| Safe by default: `ParserPolicy::default` is `allow_doctype: false`,
+  `max_entity_expansion: 1 << 20`, `max_depth: 256`.
+| The default policy; external entities, external subsets and parameter
+  entities are rejected regardless of `allow_doctype`.
+
+| moxml-py
+| Safe by default: `parse(xml, *, allow_doctype=False,
+  max_entity_expansion=None, max_depth=None)` — `None` keeps the
+  `ParserPolicy` defaults.
+| The default policy.
+
+| moxml-ts
+| Wasm parse-policy export is tracked under #879 (part 1); until it
+  lands, an entity bomb can still expand in full (documented gap).
+| Pending the wasm export; the same three knobs.
+|===
+
+The profile governs document parsing (`Moxml.parse`, `Context#parse`).
+Signature hardening (transform allowlists, reference-coverage checks)
+and XSLT extension escapes are separate faces and are not granted by this
+profile.
+
 === XPath evaluation
 
 Pins:: `spec/consistency/xpath2_spec.rb`, `spec/consistency/xpath_idioms_spec.rb`

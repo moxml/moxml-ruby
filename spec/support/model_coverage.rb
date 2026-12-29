@@ -137,6 +137,10 @@ module ModelCoverage
       section: "Validation",
       pin: "spec/moxml/xsd_substitution_spec.rb",
     },
+    "untrusted-document profile" => {
+      section: "Security: the untrusted-document profile",
+      pin: "spec/consistency/security_profile_spec.rb",
+    },
     "loud capability contracts" => {
       section: "Errors and loud degradation",
       pin: "spec/consistency/loud_degradation_spec.rb",

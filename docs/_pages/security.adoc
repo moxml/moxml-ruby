@@ -1,0 +1,156 @@
+---
+title: Security
+nav_order: 8.5
+---
+
+== Security
+
+=== Untrusted documents: the untrusted-document profile
+
+Parsing XML from an untrusted source — user uploads, network payloads,
+third-party feeds — requires a parse posture that refuses the classic XML
+attacks before any engine sees them. Moxml names that posture in the
+processing model (link:../_references/processing-model[§Security: the untrusted-document profile])
+and implements it as `Moxml::ParsePolicy`: one Ruby-layer guard over the
+raw input, identical for every adapter.
+
+[source,ruby]
+----
+# Recommended for any XML whose provenance you do not control
+doc = Moxml.parse(xml, policy: :untrusted)
+
+# The same profile as a value, with tighter limits
+policy = Moxml::ParsePolicy.untrusted(max_depth: 64,
+                                      max_entity_expansion: 65_536)
+doc = Moxml.parse(xml, policy: policy)
+
+# Individual options (any one enables the profile; explicit keys win)
+doc = Moxml.parse(xml, allow_doctype: false, max_depth: 128)
+----
+
+`Moxml.parse(xml, policy: :untrusted)` and every parse carrying one of the
+policy options (`policy:`, `allow_doctype:`, `max_entity_expansion:`,
+`max_depth:`) enable the profile. A parse with none of them keeps the
+historical Moxml default for compatibility: DOCTYPE-bearing documents
+still parse and DTD-declared references are preserved. Pass the policy
+explicitly whenever the input is untrusted.
+
+=== What the profile rejects
+
+[cols="2,4,2"]
+|===
+| Rule | Behaviour | Error class
+
+| DOCTYPE
+| Rejected by default (`allow_doctype: false`). With `allow_doctype: true`, an
+  internal subset holding general internal entities is allowed; external
+  subsets (`SYSTEM` / `PUBLIC`) are still rejected.
+| `Moxml::DoctypeForbiddenError`
+
+| External entities, parameter entities
+| Never resolved, whatever `allow_doctype` says. No file or network URI is
+  opened.
+| `Moxml::ExternalEntityError`
+
+| Entity expansion
+| Bounded by `max_entity_expansion` (default 1,048,576 bytes), with a
+  16-level nesting cap and cycle detection — stops billion laughs and
+  quadratic blowups.
+| `Moxml::EntityLimitError`
+
+| Undefined entities
+| A reference outside the five predefined entities, character references
+  and declared internal entities is refused.
+| `Moxml::UndefinedEntityError`
+
+| Deep nesting
+| Element depth beyond `max_depth` (default 256, root = 1).
+| `Moxml::DepthLimitError`
+
+| Malformed encoding
+| Bytes invalid in their declared encoding are rejected before an adapter
+  can replace or accept them.
+| `Moxml::InvalidEncodingError`
+
+| Namespace confusion
+| Unbound prefixes, duplicate attributes by expanded name, and reserved
+  `xml` / `xmlns` binding violations. Legal prefix rebinding is accepted.
+| `Moxml::UnboundPrefixError`, `Moxml::DuplicateAttributeError`,
+  `Moxml::NamespaceViolationError`
+|===
+
+Every refusal is a `Moxml::ParsePolicyError` subclass with a stable
+`#reason` code (`:doctype_forbidden`, `:external_entity`, `:entity_limit`,
+`:depth_limit`, `:invalid_encoding`, `:undefined_entity`,
+`:unbound_prefix`, `:duplicate_attribute`, `:namespace_violation`), the
+same codes the attack corpus pins.
+
+The profile also parses strictly (recovery disabled) and never
+materializes DTD `ATTLIST` defaults. XInclude, XML catalogs and network
+access are off: an `xi:include` element stays an element and its `href` is
+never read. Large but linear inputs (long text, many attributes) are
+accepted and preserved without truncation — they do not amplify, and are
+bounded by their own size. (moxml-ts's DOM bridge separately refuses
+elements over 255 attributes as an engine representation limit.)
+
+=== Adapter notes
+
+The guard is adapter-independent: every adapter makes the same decision
+with the same error class and reason code, pinned across all four adapters
+by `spec/consistency/security_profile_spec.rb`. Native engines still add
+their own limits:
+
+* **leptris** — rejects element nesting past 256 natively; the guard runs
+  first so the refusal is the typed `DepthLimitError`.
+* **nokogiri / libxml** — the facade's huge-text lane is kept for benign
+  input; the guard enforces `max_depth` where libxml2/Nokogiri would
+  otherwise accept deeper trees.
+* **rexml** — its own entity-expansion cap (D-16) remains for the default
+  lane; the profile's guard bounds expansion earlier and uniformly.
+
+=== Attack corpus
+
+The attack corpus lives in `conformance/attack-corpus.json` and is mirrored
+as language-neutral data in
+link:https://github.com/moxml/moxml-testsuite[moxml/moxml-testsuite]
+(`tests/attack-corpus.json`). Each row carries an input, optional policy
+overrides, the required decision (`reject` with a reason code, or `allow`
+within documented bounds) and a note. Rows cover billion laughs, quadratic
+blowup, external entities and subsets, parameter entities, DTD ATTLIST
+bombs, deep nesting (over and at the limit), undefined entities, huge
+attribute counts and text, malformed encodings, namespace confusion,
+DOCTYPE disguised in CDATA/comments/PIs, and XInclude.
+
+=== Cross-runtime alignment
+
+The option names and defaults match the other runtimes:
+
+[cols="2,4"]
+|===
+| Runtime | Untrusted profile
+
+| moxml-ruby
+| `Moxml.parse(xml, policy: :untrusted)` — opt-in; historical default preserved.
+
+| moxml-rs
+| `ParserPolicy::default`: `allow_doctype: false`, `max_entity_expansion:
+  1 << 20`, `max_depth: 256` — the default parse policy.
+
+| moxml-py
+| `parse(xml, *, allow_doctype=False, max_entity_expansion=None,
+  max_depth=None)` — safe by default; `None` keeps the `ParserPolicy`
+  defaults.
+
+| moxml-ts
+| Wasm parse-policy export tracked under
+  link:https://github.com/moxml/moxml-ruby/issues/879[#879] (part 1).
+|===
+
+=== Out of scope of this profile
+
+The parse profile covers document parsing only. It does not replace
+signature hardening (transform allowlists and reference-coverage checks in
+`Moxml::Signature`), XSLT extension/function restrictions, or the
+adapter-level capabilities documented in the
+link:divergences[divergence register]. Treat those surfaces with their own
+trust boundaries.
