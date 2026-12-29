@@ -127,6 +127,7 @@ module Moxml
   autoload :RactorLocal, "moxml/ractor_local"
   autoload :VersionCompare, "moxml/version_compare"
   autoload :Context, "moxml/context"
+  autoload :ParsePolicy, "moxml/parse_policy"
   autoload :Node, "moxml/node"
   autoload :Wrappers, "moxml/wrappers"
   autoload :NodeSet, "moxml/node_set"
@@ -182,6 +183,16 @@ module Moxml
   autoload :XPathError, "moxml/error"
   autoload :AdapterError, "moxml/error"
   autoload :XsltError, "moxml/error"
+  autoload :ParsePolicyError, "moxml/error"
+  autoload :DoctypeForbiddenError, "moxml/error"
+  autoload :ExternalEntityError, "moxml/error"
+  autoload :EntityLimitError, "moxml/error"
+  autoload :DepthLimitError, "moxml/error"
+  autoload :InvalidEncodingError, "moxml/error"
+  autoload :UndefinedEntityError, "moxml/error"
+  autoload :UnboundPrefixError, "moxml/error"
+  autoload :DuplicateAttributeError, "moxml/error"
+  autoload :NamespaceViolationError, "moxml/error"
 
   if defined?(::Ractor)
     preload_global_content!

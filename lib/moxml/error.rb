@@ -147,4 +147,99 @@ module Moxml
 
   # Error raised when XSLT compilation or transformation fails
   class XsltError < Error; end
+
+  # Base error for a parse-policy violation (the untrusted-document
+  # profile, processing model §Security: the untrusted-document profile).
+  # The typed subclasses name each refusal; #reason is the stable
+  # snake_case code shared with the attack corpus and the other runtimes.
+  class ParsePolicyError < Error
+    attr_reader :reason, :limit, :detail
+
+    def initialize(message, reason: nil, limit: nil, detail: nil)
+      @reason = reason
+      @limit = limit
+      @detail = detail
+      super(message)
+    end
+
+    def to_s
+      msg = super
+      msg += "\n  Reason: #{@reason}" if @reason
+      msg += "\n  Limit: #{@limit}" if @limit
+      msg += "\n  Detail: #{@detail}" if @detail
+      msg
+    end
+  end
+
+  # DOCTYPE declaration under allow_doctype: false.
+  class DoctypeForbiddenError < ParsePolicyError
+    def initialize(message = "DOCTYPE is forbidden by the parse policy",
+                   reason: :doctype_forbidden, **extra)
+      super
+    end
+  end
+
+  # External entity, parameter entity or external DTD subset — never resolved.
+  class ExternalEntityError < ParsePolicyError
+    def initialize(message = "external entities are never resolved",
+                   reason: :external_entity, **extra)
+      super
+    end
+  end
+
+  # Entity expansion exceeded max_entity_expansion (or nested too deeply / cycled).
+  class EntityLimitError < ParsePolicyError
+    def initialize(message = "entity expansion limit exceeded",
+                   reason: :entity_limit, **extra)
+      super
+    end
+  end
+
+  # Element nesting exceeded max_depth.
+  class DepthLimitError < ParsePolicyError
+    def initialize(message = "element nesting depth limit exceeded",
+                   reason: :depth_limit, **extra)
+      super
+    end
+  end
+
+  # Input bytes are not valid in their declared encoding.
+  class InvalidEncodingError < ParsePolicyError
+    def initialize(message = "input is not valid in its declared encoding",
+                   reason: :invalid_encoding, **extra)
+      super
+    end
+  end
+
+  # A reference to an entity that is not declared (or not predefined).
+  class UndefinedEntityError < ParsePolicyError
+    def initialize(message = "undefined entity reference",
+                   reason: :undefined_entity, **extra)
+      super
+    end
+  end
+
+  # A namespace prefix is used but not bound in scope.
+  class UnboundPrefixError < ParsePolicyError
+    def initialize(message = "unbound namespace prefix",
+                   reason: :unbound_prefix, **extra)
+      super
+    end
+  end
+
+  # Two attributes on one element share the same expanded name.
+  class DuplicateAttributeError < ParsePolicyError
+    def initialize(message = "duplicate attribute",
+                   reason: :duplicate_attribute, **extra)
+      super
+    end
+  end
+
+  # Reserved-prefix or namespace-binding rule violated.
+  class NamespaceViolationError < ParsePolicyError
+    def initialize(message = "invalid namespace binding",
+                   reason: :namespace_violation, **extra)
+      super
+    end
+  end
 end

@@ -248,8 +248,23 @@ module Moxml
                    xml.path
                  end
 
+      # The untrusted-document profile is opt-in: only a parse carrying
+      # one of the policy options is guarded (see ParsePolicy). The
+      # guard runs on the raw input before any adapter sees a byte, so
+      # every adapter answers the same policy decision.
+      policy = ParsePolicy.from_options(options)
+      policy&.enforce!(xml_string)
+
       # Parse with adapter, passing self (context) so adapter can use our config
       parsed_options = default_options.merge(options)
+      if policy
+        ParsePolicy::OPTION_KEYS.each { |key| parsed_options.delete(key) }
+        # The profile parses strictly, never recovers, and never
+        # materializes DTD ATTLIST defaults.
+        parsed_options[:strict] = true
+        parsed_options[:recover] = false
+        parsed_options[:dtdattr] = false
+      end
       # libxml2 takes the document URL at parse only (no url= setter):
       # the File-derived URI must ride the options like an explicit one.
       parsed_options[:base_uri] = base_uri if base_uri
