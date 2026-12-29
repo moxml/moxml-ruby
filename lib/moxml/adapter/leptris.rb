@@ -876,6 +876,18 @@ module Moxml
             (node.is_a?(::Leptris::XML::NativeNode) ||
              node.is_a?(AddressNode))
 
+          # Per-node memo first: the bridge is identity-stable per
+          # native (the binding's own per-document wrap cache answers
+          # the same object for the same pointer), so the node keeps
+          # it on itself — every adapter read of the node (namespace,
+          # namespace_definitions, inner_text, attributes, ...) used
+          # to pay a RactorLocal.fetch + WeakMap lookup for the same
+          # answer. The memo dies with the node (no extra pinning).
+          if node.instance_variable_defined?(:@moxml_binding_node)
+            cached = node.instance_variable_get(:@moxml_binding_node)
+            return cached if cached
+          end
+
           # The registry memo is a fast path: the binding's own
           # per-document wrap cache already answers the same bridge for
           # the same pointer, which is what makes the bridge
@@ -886,12 +898,16 @@ module Moxml
           # memo is used only where the registry is weak.
           if weak_registries?
             bridged = binding_registry[node]
-            return bridged if bridged
+            if bridged
+              node.instance_variable_set(:@moxml_binding_node, bridged)
+              return bridged
+            end
           end
 
           doc = node.is_a?(AddressNode) ? node.document : doc_for(node)
           ptr = ::FFI::Pointer.new(node.address)
           bridged = ::Leptris::XML::Node.wrap(ptr, doc)
+          node.instance_variable_set(:@moxml_binding_node, bridged) unless bridged.nil?
           if weak_registries?
             registry = binding_registry
             if registry.size >= BINDING_OF_CAP
@@ -4392,6 +4408,23 @@ module Moxml
           binding_element.attribute_pairs.map do |qualified, value|
             SnapshotAttribute.new(local_name(qualified), qualified, value,
                                   binding_element)
+          end
+        end
+
+        # Moxml::Element#attributes fast lane: the packet listing is a
+        # fresh SnapshotAttribute array private to the set — wrap each
+        # row directly. The generic wrap path paid a wrapper-cache
+        # probe (WeakMap hit impossible: the snapshot is new) and a
+        # WeakMap insert (nothing will ever look the snapshot up
+        # again) per attribute.
+        def wrapped_attributes(element, context)
+          raw = attributes(element)
+          return nil unless raw.is_a?(Array) &&
+            (raw.empty? || raw.first.is_a?(SnapshotAttribute))
+
+          adapter = self
+          raw.map do |snap|
+            Moxml::Wrappers::Attribute.new(snap, context, adapter, :attribute)
           end
         end
 

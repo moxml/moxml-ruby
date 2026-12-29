@@ -755,6 +755,15 @@ namespace_validation_mode: :strict)
           end
         end
 
+        # Wrapped attribute listing for Moxml::Element#attributes:
+        # adapters whose attribute listing is a fresh, self-contained
+        # record per call may wrap the rows directly and return the
+        # wrapper array (the NodeSet serves it prewrapped). nil (the
+        # default) keeps the generic lazy-wrap path.
+        def wrapped_attributes(_element, _context)
+          nil
+        end
+
         # Plan row stream (Moxml::Plan) — ADAPTER CONTRACT. Yields
         # |name, attrs_pairs (flat [k, v, ...]), first-text, depth|
         # per element in document order (pre-order); first-text is
