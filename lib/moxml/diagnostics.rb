@@ -6,6 +6,14 @@ require_relative "diagnostics/null_handler"
 require_relative "diagnostics/stderr_handler"
 require_relative "diagnostics/channel_logger"
 
+# Precono registers its value classes as autoloads. Resolve them on the
+# loading (main) Ractor: emitting a diagnostic or a log event from a
+# worker Ractor must not trigger an autoload's require, which Ruby
+# refuses outside the main Ractor (ractor safety, Ruby < 3.4).
+Precono.constants(false).each do |name|
+  Precono.const_get(name, false)
+end
+
 module Moxml
   # Precono integration for Moxml: the moxml profile fragment, its declared
   # channels, diagnostic emission and per-Ractor channel logging.

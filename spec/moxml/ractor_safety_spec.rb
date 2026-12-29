@@ -819,6 +819,48 @@ RSpec.describe "Ractor safety" do
       expect(out).to include("RACTOR_OK"), "subprocess output:\n#{out}"
     end
 
+    it "emits diagnostics and telemetry from a worker without autoload requires" do
+      out = run_ractor_script(<<~'RUBY')
+        require "moxml"
+        Moxml.with_config(:leptris, true, "UTF-8") do
+          Moxml.parse("<warm/>")
+          r = Ractor.new do
+            handler = Class.new do
+              attr_reader :events
+
+              def initialize
+                @events = []
+              end
+
+              def emit_diagnostic(diagnostic)
+                @events << diagnostic
+              end
+
+              def emit_log_event(event)
+                @events << event
+              end
+            end.new
+            Moxml::Diagnostics.with_handler(handler) do
+              Moxml::Diagnostics.warn(
+                code: "MOXML_ADAPTER_DEPRECATED", message: "worker warning"
+              )
+            end
+            Moxml::Diagnostics.with_channel_handler(handler) do
+              Moxml::Context.new(:leptris).parse("<r/>")
+            end
+            kinds = handler.events.map { |event| event.class.name }.sort
+            abort "bad worker diagnostic kinds: #{kinds.inspect}" unless
+              kinds == ["Precono::Diagnostic", "Precono::LogEvent"]
+            :ok
+          end
+          value = r.respond_to?(:value) ? r.value : r.take
+          abort "bad worker result: #{value.inspect}" unless value == :ok
+        end
+        puts "RACTOR_OK"
+      RUBY
+      expect(out).to include("RACTOR_OK"), "subprocess output:\n#{out}"
+    end
+
     it "keeps attachment registries safe in non-main Ractors" do
       out = run_ractor_script(<<~'RUBY')
         require "moxml"
