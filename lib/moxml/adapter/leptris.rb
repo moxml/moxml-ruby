@@ -5724,6 +5724,17 @@ module Moxml
           node.system_id
         end
 
+        def doctype_internal_subset(node)
+          return nil if node.is_a?(CustomizedLeptris::Doctype)
+
+          doctype_internal_subset_from_source(node.to_s)
+        end
+
+        def entity_markers?(native_document)
+          attachments.get(native_document, :entity_markers) == true ||
+            attachments.get(native_document, :keep_entity_refs) == true
+        end
+
         # XPath prefers libleptris' native C engine (three orders of
         # magnitude faster than the Ruby engine) for document-context
         # queries, with a conservative gate: the Ruby engine handles

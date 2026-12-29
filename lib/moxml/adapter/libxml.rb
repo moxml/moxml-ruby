@@ -203,7 +203,9 @@ module Moxml
           # parameter or XML declaration for byte interpretation. The
           # markers are keyed to this document (#835).
           marker_key = Entity.mint_key
-          xml_string = preprocess_for_parse(xml_string, marker_key)
+          xml_string, entity_markers = Entity.preprocess_with_marker_flag(
+            xml_string, rewrite_encoding: true, key: marker_key
+          )
 
           # Extract DOCTYPE before parsing. Locate the literal first:
           # a plain memscan keeps doctype-less documents (the common
@@ -256,6 +258,7 @@ module Moxml
 
           ctx = _context || Context.new(:libxml)
           attachments.set(native_doc, :entity_marker_key, marker_key)
+          attachments.set(native_doc, :entity_markers, entity_markers)
           # Single parse path: wrap libxml's already-complete C-parsed tree
           # directly (same pattern as the other adapters).
           # Doctype/declaration/PI attachments set above remain on
@@ -1116,6 +1119,22 @@ module Moxml
           else
             Libxml.doctype_parts(native.to_s)&.dig(:system_id)
           end
+        end
+
+        def doctype_internal_subset(native)
+          if native.is_a?(DoctypeWrapper)
+            native.internal_subset
+          else
+            doctype_internal_subset_from_source(native.to_s)
+          end
+        end
+
+        def entity_markers?(native_document)
+          attachments.get(native_document, :entity_markers) == true
+        end
+
+        def mark_entity_markers(native_document)
+          attachments.set(native_document, :entity_markers, true) if native_document
         end
 
         # rubocop:disable Lint/UnusedMethodArgument -- the protocol passes the

@@ -18,20 +18,27 @@ module Moxml
       def canonicalize(node, with_comments: false, inclusive_namespaces: [])
         writer = Writer.new
         context = NamespaceContext.new
-        render(node, writer, context, with_comments, inclusive_namespaces)
+        entities = Entities.for_node(node)
+        render(node, writer, context, with_comments, inclusive_namespaces, entities)
         writer.output
       end
 
       private
 
-      def render(node, writer, context, with_comments, inclusive)
+      def render(node, writer, context, with_comments, inclusive, entities)
         case node_type(node)
         when :document
-          node.children.each { |c| render(c, writer, context, with_comments, inclusive) }
+          node.children.each do |c|
+            render(c, writer, context, with_comments, inclusive, entities)
+          end
         when :element
-          render_element(node, writer, context, with_comments, inclusive)
-        when :text, :cdata
+          render_element(node, writer, context, with_comments, inclusive, entities)
+        when :text
+          writer.text(entities.expand(node.raw_content))
+        when :cdata
           writer.text(node.content)
+        when :entity_reference
+          writer.text(entities.expand_reference(node.name))
         when :comment
           writer.comment(node.content) if with_comments
         when :processing_instruction
@@ -40,9 +47,10 @@ module Moxml
         end
       end
 
-      def render_element(element, writer, context, with_comments, inclusive)
-        declared = bindings_declared_on(element)
-        in_scope = bindings_in_scope_on(element)
+      def render_element(element, writer, context, with_comments, inclusive,
+                         entities)
+        declared = bindings_declared_on(element, entities)
+        in_scope = bindings_in_scope_on(element, entities)
         context.push(in_scope)
 
         prefix = element_namespace_prefix(element)
@@ -59,7 +67,7 @@ module Moxml
         writer.open_rendered_frame(element)
         writer.open_tag(prefix, local)
         render_namespaces(writer, element, namespaces_to_render)
-        render_attributes(writer, element)
+        render_attributes(writer, element, entities)
         writer.close_tag_open
 
         # Switch context from in-scope (apex lookup) to declared-only so
@@ -68,7 +76,9 @@ module Moxml
         context.pop
         context.push(declared)
 
-        element.children.each { |c| render(c, writer, context, with_comments, inclusive) }
+        element.children.each do |c|
+          render(c, writer, context, with_comments, inclusive, entities)
+        end
 
         writer.close_tag(prefix, local)
         writer.close_rendered_frame
@@ -86,22 +96,22 @@ module Moxml
         end
       end
 
-      def render_attributes(writer, element)
-        attrs = collect_attributes(element)
+      def render_attributes(writer, element, entities)
+        attrs = collect_attributes(element, entities)
         sorted = attrs.sort_by { |a| [a[:ns_uri] || "", a[:local]] }
         sorted.each { |a| writer.attribute(a[:expanded], a[:value]) }
       end
 
-      def collect_attributes(element)
+      def collect_attributes(element, entities)
         attrs = []
         element.attributes.each do |attr|
           ns = attr.namespace
           attrs << {
-            ns_uri: ns&.uri,
+            ns_uri: ns && entities.expand(ns.uri),
             ns_prefix: ns&.prefix,
             local: attr.name,
             expanded: attr_expanded_name(attr),
-            value: attr.value,
+            value: entities.expand(attr.raw_value),
           }
         end
         attrs
@@ -137,12 +147,12 @@ module Moxml
         element.attributes.any? { |a| a.namespace&.prefix == "xml" }
       end
 
-      def bindings_declared_on(element)
+      def bindings_declared_on(element, entities)
         bindings = {}
         element.namespace_definitions.each do |ns|
           prefix = ns.prefix
           prefix = "" if prefix.nil? || prefix == "xmlns"
-          bindings[prefix] = ns.uri
+          bindings[prefix] = entities.expand(ns.uri)
         end
         bindings
       end
@@ -150,12 +160,12 @@ module Moxml
       # In-scope namespaces (declared + inherited from ancestors).
       # Used at the apex to find URIs for visibly-used prefixes whose
       # declarations live on ancestors.
-      def bindings_in_scope_on(element)
+      def bindings_in_scope_on(element, entities)
         bindings = {}
         element.in_scope_namespaces.each do |ns|
           prefix = ns.prefix
           prefix = "" if prefix.nil? || prefix == "xmlns"
-          bindings[prefix] = ns.uri
+          bindings[prefix] = entities.expand(ns.uri)
         end
         bindings
       end
@@ -180,6 +190,7 @@ module Moxml
         return :cdata if node.is_a?(::Moxml::Cdata)
         return :comment if node.is_a?(::Moxml::Comment)
         return :processing_instruction if node.is_a?(::Moxml::ProcessingInstruction)
+        return :entity_reference if node.is_a?(::Moxml::EntityReference)
 
         :unknown
       end

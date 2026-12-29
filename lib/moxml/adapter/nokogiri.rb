@@ -723,6 +723,18 @@ module Moxml
           native.system_id
         end
 
+        def doctype_internal_subset(native)
+          doctype_internal_subset_from_source(native.to_s)
+        end
+
+        def entity_markers?(native_document)
+          attachments.get(native_document, :entity_markers) == true
+        end
+
+        def mark_entity_markers(native_document)
+          attachments.set(native_document, :entity_markers, true) if native_document
+        end
+
         # rubocop:disable Lint/UnusedMethodArgument -- the protocol passes the
         # priming triple; engines without a bulk mint ignore it
         def xpath(node, expression, namespaces = nil, context: nil)
