@@ -48,6 +48,11 @@ jobs:
           LEPTRIS_BENCH_LOCK: "1"
         run: bundle exec rake benchmark:plan
 
+  identity:
+    uses: moxml/moxml-testsuite/.github/workflows/identity.yml@main
+    with:
+      moxml_ruby_ref: ${{ github.sha }}
+
   # The newest Ruby line: frozen Regexp instances and Symbol#to_s, and
   # Ractor.make_shareable wrapping #freeze errors in Ractor::Error. The
   # fast suite, rubocop and the performance gates (allocation budgets,

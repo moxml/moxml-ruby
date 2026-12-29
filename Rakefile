@@ -273,4 +273,19 @@ namespace :conformance do
   end
 end
 
+namespace :identity do
+  desc "Export the cross-runtime identity corpus to JSON (#878)"
+  task :export do
+    require "json"
+    require "moxml"
+    payload = Moxml::IdentityCases.build
+    dir = File.expand_path("conformance", __dir__)
+    FileUtils.mkdir_p(dir)
+    target = File.join(dir, "identity-corpus.json")
+    File.write(target, "#{JSON.pretty_generate(payload)}\n")
+    total = payload[:cases].values.sum(&:length)
+    puts "identity: exported #{total} cases to #{target}"
+  end
+end
+
 task default: :spec
