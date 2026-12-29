@@ -714,6 +714,16 @@ RSpec.describe "Ractor safety" do
       expect(out).to include("RACTOR_OK"), "subprocess output:\n#{out}"
     end
 
+    it "resolves the Precono autoloads on the Ractor that loads the diagnostics" do
+      out = run_ractor_script(<<~'RUBY')
+        require "moxml"
+        unresolved = Precono.constants(false).select { |name| Precono.autoload?(name) }
+        abort "unresolved Precono autoloads: #{unresolved.inspect}" unless unresolved.empty?
+        puts "RACTOR_OK"
+      RUBY
+      expect(out).to include("RACTOR_OK"), "subprocess output:\n#{out}"
+    end
+
     it "keeps optional engines unloaded at require time" do
       out = run_ractor_script(<<~'RUBY')
         require "moxml"
