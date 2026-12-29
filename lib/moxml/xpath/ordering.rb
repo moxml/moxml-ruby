@@ -45,15 +45,17 @@ module Moxml
       def document_order(nodes)
         return nodes if nodes.size < 2
 
+        document_order_indices(nodes).map { |i| nodes[i] }
+      end
+
+      # NodeSet applies the same permutation to its wrappers and natives.
+      def document_order_indices(nodes)
         positions = if nodes.size < INDEX_THRESHOLD
                       document_of(nodes.first)&.context&.fresh_position_index
                     else
                       position_index(nodes.first)
                     end
-        keyed = nodes.each_with_index.map do |node, i|
-          [key_for(node, positions), i, node]
-        end
-        keyed.sort_by { |key, i, _| [key, i] }.map(&:last)
+        nodes.each_index.sort_by { |i| [key_for(nodes[i], positions), i] }
       end
 
       # The document a node belongs to, or nil for a detached subtree.

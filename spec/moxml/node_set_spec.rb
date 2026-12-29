@@ -37,6 +37,40 @@ RSpec.describe Moxml::NodeSet do
     end
   end
 
+  describe "#document_order" do
+    let(:context) { Moxml.new(:leptris) }
+
+    it "preserves native identity across set operations with another XPath result" do
+      doc = context.parse('<r xmlns="urn:x"><s><ol id="a"><li><ol id="b"/></li></ol></s></r>')
+      section = doc.root.elements.first
+      # Walking the tree first lets Leptris reuse in-place wrappers for XPath hits.
+      section.traverse.to_a
+      all = section.xpath(".//xmlns:ol")
+      nested = section.xpath(".//xmlns:ol//xmlns:ol")
+      # Plain XPath results are already ordered. Combine slices to force a sort.
+      set = all[1..] + all[0..0]
+      ordered = set.document_order
+
+      expect(ordered.map { |node| node["id"] }).to eq(%w[a b])
+      expect((ordered - nested).map { |node| node["id"] }).to eq(["a"])
+      expect(ordered - nested).to eq(set - nested)
+      expect(ordered & nested).to eq(nested)
+      expect(ordered | nested).to eq(all)
+    end
+
+    it "keeps attribute wrappers with their owners when reordering" do
+      doc = context.parse('<r><a id="1"/><b id="2"/></r>')
+      first, second = doc.root.elements.map { |node| node.attributes.first }
+      set = described_class.new([], context)
+      set << second << first
+
+      ordered = set.document_order
+      expect(ordered.first).to equal(first)
+      expect(ordered.last).to equal(second)
+      expect(ordered.map { |attr| attr.parent.name }).to eq(%w[a b])
+    end
+  end
+
   describe "public surface (issue #26)" do
     it "exposes raw natives only through native_nodes" do
       children = doc.root.children
