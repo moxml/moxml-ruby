@@ -926,7 +926,10 @@ module Moxml
       return NodeSet.new([], context) unless parent
 
       siblings = parent.children.to_a
-      index = siblings.index { |child| child.native.equal?(@native) }
+      # same_node? (not native.equal?): one engine can hand out two
+      # wrapper classes over the same node (native layer + binding —
+      # moxml#863), so the identity is the adapter's.
+      index = siblings.index { |child| adapter.same_node?(child.native, @native) }
       return NodeSet.new([], context) if index.nil?
 
       NodeSet.new(siblings[(index + 1)..].map(&:native), context)
@@ -940,7 +943,7 @@ module Moxml
       return NodeSet.new([], context) unless parent
 
       siblings = parent.children.to_a
-      index = siblings.index { |child| child.native.equal?(@native) }
+      index = siblings.index { |child| adapter.same_node?(child.native, @native) }
       return NodeSet.new([], context) if index.nil?
 
       NodeSet.new(siblings[0...index].map(&:native), context)
