@@ -21,6 +21,9 @@ Edit elements, attributes, and content
 link:sax-parsing[SAX Parsing]::
 Memory-efficient event-driven parsing
 
+link:streaming[Streaming XML]::
+Bounded-memory streaming inclusive C14N and SHA-256 digest over the SAX event stream
+
 link:advanced-features[Advanced Features]::
 Namespaces, XPath, and more
 

@@ -721,6 +721,24 @@ C14N is a top-level moxml feature (sibling to XPath, Builder, SAX).
 Inclusive C14N is ported from the sibling `canon` gem; Exclusive C14N
 is moxml-native. See link:docs/signature/c14n.md[the C14N doc].
 
+For large documents and IO sources, `Moxml::Streaming` renders Inclusive
+C14N 1.0 and its SHA-256 digest incrementally over the SAX event stream
+with bounded memory (`:leptris`, `:nokogiri` and `:rexml` have chunked
+IO lanes; `Context#sax_parse_io` exposes them):
+
+[source,ruby]
+----
+require "moxml/streaming"
+
+canonical = Moxml::Streaming.canonicalize(io)
+digest = Moxml::Streaming.digest(io)
+Moxml::Streaming.canonicalize(io, sink: out_io)
+Moxml::Streaming.digest(chunks_enum, with_comments: true, adapter: :leptris)
+----
+
+See link:docs/_guides/streaming.adoc[the Streaming XML guide] for the
+adapter support matrix, memory bound and output contract.
+
 === Documentation
 
 * link:docs/signature/architecture.md[Architecture]

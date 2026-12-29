@@ -1,0 +1,161 @@
+= Streaming XML Guide
+:toc:
+:toclevels: 3
+
+== Introduction
+
+`Moxml::Streaming` computes the Inclusive C14N 1.0 canonical form and
+its SHA-256 digest directly from a SAX event stream, without building a
+DOM tree or accumulating the canonical output. It is the streaming
+counterpart to `Moxml::C14n.canonicalize` at parity with the Ruby
+`Moxml::C14n` processor for whole documents.
+
+Use it when you need to hash or canonicalize large XML files (or a lazy
+stream of chunks) where the document and its canonical form do not need
+to fit in memory.
+
+== API
+
+[source,ruby]
+----
+require "moxml"
+require "moxml/streaming"
+
+# Canonical form as a String (from XML text, IO or lazy Enumerator).
+canonical = Moxml::Streaming.canonicalize(xml_string)
+canonical = Moxml::Streaming.canonicalize(File.open("big.xml"))
+
+# Lowercase hex SHA-256 of the inclusive canonical form.
+digest = Moxml::Streaming.digest(File.open("big.xml"))
+digest = Moxml::Streaming.digest(chunks, adapter: :leptris)
+
+# Stream canonical bytes to any sink responding to #write or #<<;
+# returns the number of bytes written and never accumulates the output.
+Moxml::Streaming.canonicalize(io, sink: File.open("out.xml", "w"))
+
+# Include comments (default false, matching Moxml::C14n).
+Moxml::Streaming.digest(io, with_comments: true)
+----
+
+All three entry points accept:
+
+* a `String` of XML;
+* an IO-like object (`respond_to?(:read)` — `File`, `StringIO`, ...);
+* a lazy `Enumerator` of XML String chunks (wrapped in
+  `Moxml::Streaming::ChunkReader`).
+
+Options: `with_comments:` (default `false`), `context:` (an explicit
+`Moxml::Context`) or `adapter:` (adapter name when no context is given).
+
+=== Lower-level pieces
+
+`Moxml::Streaming::C14nWriter` is a `Moxml::SAX::Handler` that renders
+canonical bytes incrementally; it can be driven directly through
+`context.sax_parse` / `context.sax_parse_io`:
+
+[source,ruby]
+----
+writer = Moxml::Streaming::C14nWriter.new(sink: io, with_comments: false)
+context.sax_parse_io(source, writer)
+writer.finish
+writer.bytes_written
+----
+
+`C14nWriter.new(digest: true)` feeds the same bytes to an incremental
+SHA-256 (`#hexdigest`). `Moxml::Streaming::ChunkReader` adapts a lazy
+`Enumerator` to the IO surface used by the chunked adapters.
+
+`Moxml::Context#sax_parse_io(io, handler)` is the adapter-facing entry
+point used for IO sources; the existing `Context#sax_parse` is
+unchanged.
+
+== Adapter streaming support
+
+|===
+|Adapter | IO SAX lane | Incrementality
+
+|`:leptris`
+|`Leptris::XML::SAX::Parser#parse_io`
+|Bounded: 4096-byte source reads; events emitted as chunks parse.
+
+|`:nokogiri`
+|`Nokogiri::XML::SAX::Parser#parse_io`
+|Bounded: libxml2 SAX IO callback reads ~4000-byte chunks.
+
+|`:rexml`
+|`REXML::Parsers::StreamParser` with an IO source
+|Bounded by the largest tag/text token: REXML's `IOSource` reads
+through the `>` separator via `readline`, not the whole document.
+
+|`:libxml` (deprecated)
+|`Adapter::Base#sax_parse_io` fallback
+|Not bounded: libxml-ruby has no IO SAX constructor, so the source is
+read whole and handed to `sax_parse`; its SAX bridge also drops
+attribute prefixes.
+|===
+
+Adapters without a chunked lane inherit `Adapter::Base#sax_parse_io`,
+which reads the IO whole and delegates to `sax_parse`.
+
+== Memory bound
+
+`C14nWriter` retains only:
+
+* the open-element namespace scope stack (in-scope bindings per open
+  element);
+* a fixed output staging buffer (default 16 KiB, `buffer_size:`);
+* the current event's strings, allocated by the adapter.
+
+In digest mode no canonical output is stored (`C14nWriter#output` is
+`nil`); in sink mode output is written incrementally in ~16 KiB chunks.
+The bound is therefore O(depth × namespace bindings + largest SAX event
+chunk), independent of document size. In the `:rexml` lane the largest
+event chunk is governed by REXML's separator reads (`>`), so a document
+with very large text nodes between tags is bounded by that text node,
+not by the document.
+
+== Output contract
+
+The canonical form matches `Moxml::C14n.canonicalize(xml)` for the Ruby
+Inclusive C14N 1.0 processor:
+
+* namespace declarations rendered where the in-scope binding changes
+  from the parent element, sorted by prefix (default namespace first),
+  including `xmlns=""` undeclarations and never `xmlns:xml`;
+* attributes sorted by (namespace URI, local name), with `xml:` prefixed
+  attributes bound to the XML namespace;
+* empty elements expanded to start/end tag pairs;
+* text and attribute values escaped per C14N §2.4 (text escapes `& < >
+  \r`; attributes additionally escape `"`, tab and newline);
+* CDATA sections rendered as escaped character data;
+* comments omitted unless `with_comments: true`; document-level comments
+  and processing instructions separated by single newlines with no
+  trailing newline; XML declarations omitted.
+
+It covers whole-document Inclusive C14N 1.0 only; exclusive C14N,
+Inclusive C14N 1.1, node-set subsets (`canonicalize_subset`) and
+xml:base / inheritable-attribute fixups over omitted ancestors remain on
+`Moxml::C14n` with a DOM.
+
+== Error handling
+
+Malformed input raises `Moxml::ParseError` (the adapter's SAX error is
+mapped through `handler.on_error`) for string, IO and Enumerator
+sources. An unsupported source type or a sink that responds to neither
+`#write` nor `#<<` raises `ArgumentError`.
+
+== Specs
+
+`spec/moxml/streaming_spec.rb` pins:
+
+* differential parity of canonical bytes and SHA-256 digests against
+  `Moxml::C14n.canonicalize` over a corpus of attributes, escaping,
+  CDATA, comments, processing instructions, XML declarations, namespace
+  redeclarations/undeclarations, UTF-8 and deep nesting, for the
+  `:nokogiri`, `:rexml` and `:leptris` adapters and String/StringIO/
+  Enumerator inputs;
+* incremental behavior: a lazy `Enumerator` of many chunks is not
+  exhausted before the first canonical write, output arrives in bounded
+  chunks, and digest mode retains no output;
+* `ChunkReader` read/readline/multi-byte behavior;
+* malformed-input error paths across input forms and adapters.

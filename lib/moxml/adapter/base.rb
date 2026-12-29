@@ -236,6 +236,20 @@ module Moxml
           )
         end
 
+        # Parse XML from an IO-like source incrementally using SAX.
+        #
+        # Adapters with a chunked IO parser (leptris, nokogiri, rexml)
+        # override this; the default reads the source whole and
+        # delegates to #sax_parse (not bounded memory).
+        #
+        # @param io [IO, #read] XML source
+        # @param handler [Moxml::SAX::Handler] Handler object
+        # @return [void]
+        def sax_parse_io(io, handler)
+          xml = io.respond_to?(:read) ? io.read : io.to_s
+          sax_parse(xml, handler)
+        end
+
         # Check if this adapter supports SAX parsing
         #
         # @return [Boolean] true if SAX parsing is supported

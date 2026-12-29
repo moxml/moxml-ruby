@@ -480,32 +480,24 @@ module Moxml
     #   end
     #
     def sax_parse(xml, handler = nil, &block)
-      # Create block handler if block given
-      handler ||= SAX::BlockHandler.new(&block) if block
-
-      # Validate handler
-      raise ArgumentError, "Handler or block required" unless handler
-      unless handler.is_a?(SAX::Handler)
-        raise ArgumentError, "Handler must inherit from Moxml::SAX::Handler"
-      end
-
-      # Loud degradation: an engine that cannot report an event family
-      # raises the named error when the handler subscribes, rather than
-      # answering a silently incomplete stream (model, SAX).
-      SAX::Handler::EVENT_METHODS.each_key do |family|
-        next unless handler.handles?(family)
-        next if config.adapter.sax_event_family_supported?(family)
-
-        raise Moxml::NotImplementedError.new(
-          "SAX #{family} events are not supported by the " \
-          "#{config.adapter.name.split('::').last} adapter",
-          feature: "sax_#{family}",
-          adapter: config.adapter.name,
-        )
-      end
-
-      # Delegate to adapter
+      handler = prepare_sax_handler(handler, &block)
       config.adapter.sax_parse(xml, handler)
+    end
+
+    # Parse XML from an IO-like source incrementally using SAX.
+    #
+    # Adapters with a chunked IO SAX lane (leptris, nokogiri, rexml)
+    # consume the source as it is read; adapters without one inherit
+    # Adapter::Base#sax_parse_io, which reads the IO whole and delegates
+    # to #sax_parse.
+    #
+    # @param io [IO, #read] XML source
+    # @param handler [Moxml::SAX::Handler, nil] Handler object (optional if block given)
+    # @yield [block] DSL block for defining handlers (optional if handler given)
+    # @return [void]
+    def sax_parse_io(io, handler = nil, &block)
+      handler = prepare_sax_handler(handler, &block)
+      config.adapter.sax_parse_io(io, handler)
     end
 
     # strict: (issue #371) flips unknown method_missing calls to
@@ -536,6 +528,34 @@ module Moxml
     end
 
     private
+
+    def prepare_sax_handler(handler, &block)
+      # Create block handler if block given
+      handler ||= SAX::BlockHandler.new(&block) if block
+
+      # Validate handler
+      raise ArgumentError, "Handler or block required" unless handler
+      unless handler.is_a?(SAX::Handler)
+        raise ArgumentError, "Handler must inherit from Moxml::SAX::Handler"
+      end
+
+      # Loud degradation: an engine that cannot report an event family
+      # raises the named error when the handler subscribes, rather than
+      # answering a silently incomplete stream (model, SAX).
+      SAX::Handler::EVENT_METHODS.each_key do |family|
+        next unless handler.handles?(family)
+        next if config.adapter.sax_event_family_supported?(family)
+
+        raise Moxml::NotImplementedError.new(
+          "SAX #{family} events are not supported by the " \
+          "#{config.adapter.name.split('::').last} adapter",
+          feature: "sax_#{family}",
+          adapter: config.adapter.name,
+        )
+      end
+
+      handler
+    end
 
     def build_entity_registry
       if config.entity_load_mode == :custom &&

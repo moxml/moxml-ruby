@@ -335,6 +335,25 @@ module Moxml
           handler.on_error(error)
         end
 
+        # Streaming SAX over an IO-like source: Nokogiri's ParserContext
+        # IO lane reads the source through the libxml2 SAX callback in
+        # ~4000-byte chunks, so events arrive without materializing the
+        # document. Any object responding to #read (including
+        # Moxml::Streaming::ChunkReader) is accepted.
+        #
+        # @param io [IO, #read] XML source
+        # @param handler [Moxml::SAX::Handler] Handler object
+        # @return [void]
+        def sax_parse_io(io, handler)
+          bridge = NokogiriSAXBridge.new(handler)
+          parser = ::Nokogiri::XML::SAX::Parser.new(bridge)
+          parser.parse_io(io)
+        rescue ::Nokogiri::XML::SyntaxError => e
+          error = Moxml::ParseError.new(e.message, line: e.line,
+                                                   column: e.column)
+          handler.on_error(error)
+        end
+
         def create_document(_native_doc = nil)
           ::Nokogiri::XML::Document.new
         end
