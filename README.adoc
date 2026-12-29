@@ -1090,4 +1090,11 @@ performance optimization, and testing strategies, see
 link:docs/_pages/best-practices.adoc[Best Practices Guide].
 
 
+== Supply chain and security
+
+Security advisories and reporting live in link:SECURITY.md[SECURITY.md], along
+with the supply-chain story: RubyGems OIDC trusted publishing, the CycloneDX
+SBOM workflow (`.github/workflows/sbom.yml`), and the OpenSSF Scorecard
+workflow (`.github/workflows/scorecard.yml`).
+
 link:LICENSE.md[] file for details.
