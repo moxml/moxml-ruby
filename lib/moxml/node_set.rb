@@ -40,6 +40,7 @@ module Moxml
     # native set is held unmaterialized until an operation needs an
     # Array (#+, #<<, #delete, Range slices).
     #
+    # wrapped: existing wrappers in the same order as the native nodes.
     # prewrapped: the adapter vouches the entries are already
     # contract-carrying wrappers (the leptris C-mint children face),
     # so the walk path skips the wrapped-buffer allocation and the
@@ -54,11 +55,11 @@ module Moxml
     # otherwise pays a whole-document position index rebuild after every
     # tree mutation.
     def initialize(nodes, context, parent_node = nil, prewrapped: false,
-                   ordered: false)
+                   ordered: false, wrapped: nil)
       @nodes = nodes.is_a?(Array) ? nodes : nil
       @lazy = @nodes ? nil : nodes
       @context = context
-      @wrapped = nil
+      @wrapped = wrapped
       @parent_node = parent_node
       @prewrapped = prewrapped
       @document_ordered = ordered
@@ -240,22 +241,20 @@ module Moxml
       reversed
     end
 
-    # Nokogiri-compatible: Array#flatten and multiple-assignment
-    # treat a NodeSet as its wrapped-element array via to_ary.
-    # The same node-set in document order (XPath path results are
-    # conventionally document-ordered; the compiler batches multi-step
-    # evaluation and must re-order). The ordered wrappers are re-pushed
-    # rather than re-wrapped: a fresh wrap of the natives would drop
-    # the wrapper-side owner link of attribute and namespace nodes.
+    # Keep each wrapper paired with its original native. An adopted
+    # wrapper can be its own #native even when the set holds a binding
+    # node, and re-wrapping would lose attribute and namespace owners.
     def document_order
       return self if @document_ordered || native_nodes.size < 2
 
-      ordered = Moxml::XPath::Ordering.document_order(to_a)
-      self.class.new([], @context, @parent_node).tap do |set|
-        ordered.each { |wrapper| set << wrapper }
-      end
+      wrappers = to_a
+      indices = Moxml::XPath::Ordering.document_order_indices(wrappers)
+      self.class.new(indices.map { |i| @nodes[i] }, @context, @parent_node,
+                     wrapped: indices.map { |i| wrappers[i] })
     end
 
+    # Nokogiri-compatible: Array#flatten and multiple-assignment
+    # treat a NodeSet as its wrapped-element array via to_ary.
     def to_ary
       to_a
     end
