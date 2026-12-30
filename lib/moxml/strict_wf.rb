@@ -102,9 +102,12 @@ module Moxml
       "apos" => "'"
     }.freeze
 
-    XML_DECL_S_RE = " \t\r\n"
+    XML_DECL_S_BYTES = [9, 10, 13, 32].freeze
+    FAST_DECL_10 = %(<?xml version="1.0"?>)
+    FAST_DECL_10_SQ = %(<?xml version='1.0'?>)
     STANDALONE_VALUES = %w[yes no].freeze
     VALUE_DEFAULT_KINDS = %i[default fixed].freeze
+    EMPTY_ENTITIES = [].freeze
 
     Entity = Struct.new(:name, :kind, :external, :unparsed, :value, :seq,
                         :notation)
@@ -161,6 +164,20 @@ module Moxml
         new(xml, **options).check!
       end
 
+      # Adapter entry point for the strict engine lane. Simple ASCII
+      # UTF-8 documents whose strict-engine parser already enforces the
+      # full element/attribute grammar (and whose constructs the engine
+      # does not validate are absent) pass without the Ruby grammar
+      # walk; everything else runs {check!}. The caller's engine strict
+      # parse answers structural and duplicate-attribute errors for the
+      # admitted subset.
+      def engine_text!(xml, **options)
+        raw = xml.is_a?(String) ? xml : xml.to_s
+        return raw if engine_fast_admit?(raw)
+
+        check!(raw, **options)
+      end
+
       # Per-Ractor Regexp table (#781/#914): every pattern the validator
       # runs is compiled through Moxml::RactorLocal.regexp from a frozen
       # source String, so a worker Ractor never reads a shared Regexp
@@ -179,6 +196,32 @@ module Moxml
       end
 
       private
+
+      # True only for the subset the leptris strict engine already
+      # checks completely: plain ASCII UTF-8 with no declaration beyond
+      # exact version 1.0, no entities/character references, comments,
+      # PIs, CDATA, DOCTYPE, namespaces, colon names, literal restricted
+      # characters, or CR/NEL/LS normalization. Any other document runs
+      # the full validator.
+      def engine_fast_admit?(raw)
+        return false unless raw.encoding == Encoding::UTF_8 && raw.valid_encoding?
+        return false unless raw.ascii_only?
+        return false unless raw.count("^\t\n\r -~").zero?
+        return false if raw.include?("&") || raw.include?("]") ||
+          raw.include?(":") || raw.include?("xmlns") ||
+          raw.include?("<!") || raw.include?("\r")
+
+        pos = if raw.start_with?(FAST_DECL_10)
+                FAST_DECL_10.bytesize
+              elsif raw.start_with?(FAST_DECL_10_SQ)
+                FAST_DECL_10_SQ.bytesize
+              elsif raw.start_with?("<?xml")
+                return false
+              else
+                0
+              end
+        raw.index("<?", pos).nil?
+      end
 
       def build_routed_regexps
         {
@@ -207,7 +250,7 @@ module Moxml
           attr_text_chunk: Moxml::RactorLocal.regexp("[^<&]+"),
           eval_dq_chunk: Moxml::RactorLocal.regexp("[^%&\"]+"),
           eval_sq_chunk: Moxml::RactorLocal.regexp("[^%&']+"),
-          text_chunk: Moxml::RactorLocal.regexp("[^<&]+"),
+          text_chunk: Moxml::RactorLocal.regexp("[^<&\\]]+"),
           tokenized_type: Moxml::RactorLocal.regexp(
             "CDATA|IDREFS|IDREF|ID|ENTITIES|ENTITY|NMTOKENS|NMTOKEN|" \
             "NOTATION",
@@ -383,7 +426,6 @@ module Moxml
     # -- decoding ---------------------------------------------------------
 
     def decode!
-      bytes = @raw.b
       unless @raw.encoding == Encoding::BINARY
         # The caller's String encoding owns the bytes: a UTF-8 String
         # whose declaration names another encoding is already UTF-8
@@ -392,9 +434,16 @@ module Moxml
         # that encoding. Only binary input (File.binread, sockets)
         # falls back to BOM / declared-encoding sniffing below.
         if @raw.valid_encoding?
-          @declared_encoding_name = sniff_encoding(bytes)
-          if [Encoding::UTF_8, Encoding::US_ASCII].include?(@raw.encoding)
-            decode_utf8!(bytes)
+          @declared_encoding_name = sniff_encoding(@raw)
+          if @raw.encoding == Encoding::UTF_8
+            if @raw.start_with?("\uFEFF")
+              @text = @raw.delete_prefix("\uFEFF")
+              @bom_stripped = true
+            else
+              @text = @raw
+            end
+          elsif @raw.encoding == Encoding::US_ASCII
+            decode_utf8!(@raw)
           else
             @text = @raw.encode(Encoding::UTF_8)
             @decoded_non_utf8 = true
@@ -408,6 +457,7 @@ module Moxml
         )
       end
 
+      bytes = @raw
       if (body = bom_body(bytes, "\xEF\xBB\xBF".b))
         decode_utf8!(body)
         @bom_stripped = true
@@ -494,12 +544,14 @@ module Moxml
     end
 
     def sniff_encoding(bytes)
-      head = bytes.byteslice(0, 512) || bytes
-      return nil unless head.start_with?("<?xml".b)
+      return nil unless bytes.getbyte(0) == 60 && bytes.getbyte(1) == 63 &&
+        bytes.getbyte(2) == 120 && bytes.getbyte(3) == 109 &&
+        bytes.getbyte(4) == 108
 
-      lead = head.getbyte(5)
-      return nil unless lead && XML_DECL_S_RE.include?(lead.chr)
+      lead = bytes.getbyte(5)
+      return nil unless lead && XML_DECL_S_BYTES.include?(lead)
 
+      head = bytes.bytesize > 512 ? bytes.byteslice(0, 512).b : bytes
       match = @r[:binary_encoding_sniff].match(head)
       match && match[2]
     end
@@ -551,7 +603,7 @@ module Moxml
       @version11 = false
       if @text.start_with?("<?xml")
         lead = @text.getbyte(5)
-        if lead && XML_DECL_S_RE.include?(lead.chr)
+        if lead && XML_DECL_S_BYTES.include?(lead)
           head = @text[0, 512]
           if (match = @r[:version_sniff].match(head))
             @declared_version = match[1] || match[2]
@@ -577,6 +629,12 @@ module Moxml
     end
 
     def check_chars!
+      # ASCII documents have one legal character set in XML 1.0 and
+      # XML 1.1; String#count scans in C (~30 us for 46 KB) versus the
+      # Unicode character-class regexp (~1 ms). Only invalid input
+      # falls through to the regexp to name the offending code point.
+      return if @text.ascii_only? && @text.count("^\t\n\r -~").zero?
+
       regex = @version11 ? @r[:illegal11] : @r[:illegal10]
       match = regex.match(@text)
       return unless match
@@ -645,7 +703,8 @@ module Moxml
     # :entity_content (the `content` production); internal parameter
     # entity replacement text parses as mode :dtd_pe.
     class Parser
-      def initialize(strict_wf, src, mode:, ns_stack: [], active_entities: [],
+      def initialize(strict_wf, src, mode:, ns_stack: nil,
+                     active_entities: EMPTY_ENTITIES,
                      check_ns: true, skip_dup: false)
         r = StrictWF.routed_regexps
         @r = r
@@ -661,10 +720,9 @@ module Moxml
         @re_eval_sq = r[:eval_sq_chunk]
         @wf = strict_wf
         @src = src
-        @bracket_close_present = src.include?("]]>")
         @s = StringScanner.new(src)
         @mode = mode
-        @ns_stack = ns_stack
+        @ns_stack = ns_stack || []
         @active_entities = active_entities
         @check_ns = check_ns
         @skip_dup = skip_dup
@@ -798,7 +856,7 @@ module Moxml
         return false unless @s.pos.zero? && starts_with?("<?xml")
 
         lead = @src.getbyte(5)
-        lead && XML_DECL_S_RE.include?(lead.chr)
+        lead && XML_DECL_S_BYTES.include?(lead)
       end
 
       def parse_xml_decl
@@ -906,8 +964,8 @@ module Moxml
 
       def parse_comment
         expect_literal("<!--", :comment, "malformed comment")
-        matched = @s.scan_until(@r[:comment_marker])
-        fail!(:comment, "unterminated comment") unless matched
+        fail!(:comment, "unterminated comment") unless
+          @s.skip_until(@r[:comment_marker])
         return if @s.skip(@r[:gt])
 
         fail!(:comment, "comment must not contain '--'")
@@ -930,13 +988,13 @@ module Moxml
                 "whitespace or '?>'")
         end
         fail!(:pi, "unterminated processing instruction") unless
-          @s.scan_until(@r[:pi_end])
+          @s.skip_until(@r[:pi_end])
       end
 
       def parse_cdata
         expect_literal("<![CDATA[", :cdata, "malformed CDATA section")
         fail!(:cdata, "unterminated CDATA section") unless
-          @s.scan_until(@r[:cdata_end])
+          @s.skip_until(@r[:cdata_end])
       end
 
       # -- elements -------------------------------------------------------
@@ -1049,13 +1107,16 @@ module Moxml
       end
 
       def parse_chardata
-        start_pos = @s.pos
-        if @s.skip(@re_text_chunk) && @bracket_close_present
-          chunk = @src.byteslice(start_pos, @s.pos - start_pos)
-          if (idx = chunk.index("]]>"))
+        loop do
+          @s.skip(@re_text_chunk)
+          break unless @src.getbyte(@s.pos) == 93 # "]"
+
+          pos = @s.pos
+          if @src.getbyte(pos + 1) == 93 && @src.getbyte(pos + 2) == 62
             fail!(:chardata, "']]>' is not allowed in character data",
-                  pos: start_pos + chunk[0, idx].bytesize)
+                  pos: pos)
           end
+          @s.pos += 1
         end
         parse_content_reference if @s.match?(@r[:amp])
       end
@@ -1069,12 +1130,15 @@ module Moxml
         end
         @s.pos += 1
         chunk_re = qbyte == 34 ? @re_attval_dq : @re_attval_sq
-        value = need_value ? String.new(encoding: Encoding::UTF_8) : nil
+        value = nil
         loop do
-          if (len = @s.skip(chunk_re)) && value
-            value << normalize_att_literal(
-              @src.byteslice(@s.pos - len, len),
-            )
+          if (len = @s.skip(chunk_re)) && need_value
+            chunk = normalize_att_literal(@src.byteslice(@s.pos - len, len))
+            if value
+              value << chunk
+            else
+              value = chunk
+            end
           end
           b = @src.getbyte(@s.pos)
           if b == qbyte
@@ -1088,9 +1152,13 @@ module Moxml
             if @src.getbyte(@s.pos) == 35
               @s.pos += 1
               cp = parse_char_ref_body
-              value << cp.chr(Encoding::UTF_8) if value
+              if need_value
+                value ||= String.new(encoding: Encoding::UTF_8)
+                value << cp.chr(Encoding::UTF_8)
+              end
               record_restricted_rewrite(start_pos, cp)
             else
+              value ||= String.new(encoding: Encoding::UTF_8) if need_value
               expand_content_entity_ref_in_att!(value)
             end
           elsif b.nil?
@@ -1099,7 +1167,10 @@ module Moxml
             fail!(:attribute, "malformed attribute value")
           end
         end
-        value && normalize_att_type_value(value, type)
+        return nil unless need_value
+
+        value ||= ""
+        normalize_att_type_value(value, type)
       end
 
       def normalize_att_literal(text)
@@ -1385,7 +1456,7 @@ module Moxml
             frame[nil] = uri.empty? ? :unbound : uri
           elsif attr_name.start_with?("xmlns:")
             frame ||= {}
-            prefix = attr_name.split(":", 2)[1]
+            prefix = attr_name.byteslice(6, attr_name.bytesize - 6)
             uri = attr.value
             if prefix == "xmlns"
               fail!(:namespace_reserved,
@@ -1422,9 +1493,10 @@ module Moxml
         return nil if xmlns_attr?(name)
 
         uri = nil
-        local = name
-        if name.include?(":")
-          prefix, local = name.split(":", 2)
+        colon = name.index(":")
+        local = colon ? name.byteslice(colon + 1, name.bytesize - colon - 1) : name
+        if colon
+          prefix = name.byteslice(0, colon)
           if prefix == "xml"
             uri = XML_NS
           else
@@ -1437,7 +1509,7 @@ module Moxml
             uri = resolved
           end
         end
-        [uri, local]
+        uri ? [uri, local] : name
       end
 
       def process_tag_namespaces_multi?(name, attrs)
@@ -1457,28 +1529,33 @@ module Moxml
         expanded = nil
         first_key = nil
         first_attr_name = nil
+        second_key = nil
+        second_attr_name = nil
         attrs.each do |attr|
           key = expand_attribute_pair(attr)
           next unless key
 
-          if expanded.nil?
-            if first_key.nil?
-              first_key = key
-              first_attr_name = attr.name
-            else
-              expanded = { first_key => first_attr_name }
-              if !@skip_dup && expanded.key?(key)
-                fail!(:namespace_duplicate,
-                      "Attribute #{attr.name} has the same expanded name " \
-                      "as #{expanded[key]}")
-              end
-              expanded[key] = attr.name
+          if first_key.nil?
+            first_key = key
+            first_attr_name = attr.name
+          elsif second_key.nil?
+            if !@skip_dup && key == first_key
+              fail!(:namespace_duplicate,
+                    "Attribute #{attr.name} has the same expanded name " \
+                    "as #{first_attr_name}")
             end
-          elsif !@skip_dup && expanded.key?(key)
-            fail!(:namespace_duplicate,
-                  "Attribute #{attr.name} has the same expanded name as " \
-                  "#{expanded[key]}")
+            second_key = key
+            second_attr_name = attr.name
           else
+            expanded ||= {
+              first_key => first_attr_name,
+              second_key => second_attr_name,
+            }
+            if !@skip_dup && expanded.key?(key)
+              fail!(:namespace_duplicate,
+                    "Attribute #{attr.name} has the same expanded name as " \
+                    "#{expanded[key]}")
+            end
             expanded[key] = attr.name
           end
         end

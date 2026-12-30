@@ -2693,7 +2693,7 @@ module Moxml
           # rewritten and XML 1.1 restricted character references
           # materialized. Recover mode (strict: false) is untouched.
           if options[:strict]
-            xml_string = StrictWF.check!(
+            xml_string = StrictWF.engine_text!(
               xml_string,
               skip_dup_detection: options[:skip_dup_detection] == true,
             )
