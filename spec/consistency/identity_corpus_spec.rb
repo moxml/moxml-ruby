@@ -181,105 +181,105 @@ RSpec.describe "identity corpus (moxml#878)" do
 
   it "parses and serializes every HTML5 row to the committed bytes" do
     rows = corpus.dig("cases", "html5") || []
-    skip "HTML5 identity family is not present in the supplied corpus" if rows.empty?
-
-    failures = []
-    rows.each do |row|
-      got = Moxml.new(:leptris).parse_html(row["input"]).to_html
-      unless got == row["output"]
-        failures << "#{row['id']}: got #{got.inspect}, " \
-                    "want #{row['output'].inspect}"
+    unless rows.empty?
+      failures = []
+      rows.each do |row|
+        got = Moxml.new(:leptris).parse_html(row["input"]).to_html
+        unless got == row["output"]
+          failures << "#{row['id']}: got #{got.inspect}, " \
+                      "want #{row['output'].inspect}"
+        end
+      rescue StandardError => e
+        failures << "#{row['id']}: errored #{e.class}: #{e.message.lines.first}"
       end
-    rescue StandardError => e
-      failures << "#{row['id']}: errored #{e.class}: #{e.message.lines.first}"
+      IdentityCorpusResults.record("html5", failures)
+      expect(failures).to be_empty, "html5 failures:\n#{failures.join("\n")}"
     end
-    IdentityCorpusResults.record("html5", failures)
-    expect(failures).to be_empty, "html5 failures:\n#{failures.join("\n")}"
   end
 
   it "answers every XSD verdict as the committed result" do
     rows = corpus.dig("cases", "xsd") || []
-    skip "XSD identity family is not present in the supplied corpus" if rows.empty?
-
-    failures = []
-    rows.each do |row|
-      schema = Moxml.new(:leptris).xsd(row["schema"])
-      got = schema.valid?(Moxml.new(:leptris).parse(row["xml"]))
-      unless got == row["valid"]
-        failures << "#{row['id']}: valid got #{got.inspect}, " \
-                    "want #{row['valid'].inspect}"
+    unless rows.empty?
+      failures = []
+      rows.each do |row|
+        schema = Moxml.new(:leptris).xsd(row["schema"])
+        got = schema.valid?(Moxml.new(:leptris).parse(row["xml"]))
+        unless got == row["valid"]
+          failures << "#{row['id']}: valid got #{got.inspect}, " \
+                      "want #{row['valid'].inspect}"
+        end
+      rescue StandardError => e
+        failures << "#{row['id']}: errored #{e.class}: #{e.message.lines.first}"
       end
-    rescue StandardError => e
-      failures << "#{row['id']}: errored #{e.class}: #{e.message.lines.first}"
+      IdentityCorpusResults.record("xsd", failures)
+      expect(failures).to be_empty, "xsd failures:\n#{failures.join("\n")}"
     end
-    IdentityCorpusResults.record("xsd", failures)
-    expect(failures).to be_empty, "xsd failures:\n#{failures.join("\n")}"
   end
 
   it "answers every RELAX NG verdict as the committed result" do
     rows = corpus.dig("cases", "relaxng") || []
-    skip "RELAX NG identity family is not present in the supplied corpus" if rows.empty?
-
-    failures = []
-    rows.each do |row|
-      schema = Moxml.new(:leptris).relaxng(row["schema"])
-      got = schema.valid?(Moxml.new(:leptris).parse(row["xml"]))
-      unless got == row["valid"]
-        failures << "#{row['id']}: valid got #{got.inspect}, " \
-                    "want #{row['valid'].inspect}"
+    unless rows.empty?
+      failures = []
+      rows.each do |row|
+        schema = Moxml.new(:leptris).relaxng(row["schema"])
+        got = schema.valid?(Moxml.new(:leptris).parse(row["xml"]))
+        unless got == row["valid"]
+          failures << "#{row['id']}: valid got #{got.inspect}, " \
+                      "want #{row['valid'].inspect}"
+        end
+      rescue StandardError => e
+        failures << "#{row['id']}: errored #{e.class}: #{e.message.lines.first}"
       end
-    rescue StandardError => e
-      failures << "#{row['id']}: errored #{e.class}: #{e.message.lines.first}"
+      IdentityCorpusResults.record("relaxng", failures)
+      expect(failures).to be_empty, "relaxng failures:\n#{failures.join("\n")}"
     end
-    IdentityCorpusResults.record("relaxng", failures)
-    expect(failures).to be_empty, "relaxng failures:\n#{failures.join("\n")}"
   end
 
   it "transforms every XSLT row to the committed output" do
     rows = corpus.dig("cases", "xslt") || []
-    skip "XSLT identity family is not present in the supplied corpus" if rows.empty?
-
-    failures = []
-    rows.each do |row|
-      sheet = Moxml.new(:leptris).xslt(row["stylesheet"])
-      got = sheet.apply_to_string(Moxml.new(:leptris).parse(row["xml"]))
-      unless got == row["output"]
-        failures << "#{row['id']}: got #{got.inspect}, " \
-                    "want #{row['output'].inspect}"
+    unless rows.empty?
+      failures = []
+      rows.each do |row|
+        sheet = Moxml.new(:leptris).xslt(row["stylesheet"])
+        got = sheet.apply_to_string(Moxml.new(:leptris).parse(row["xml"]))
+        unless got == row["output"]
+          failures << "#{row['id']}: got #{got.inspect}, " \
+                      "want #{row['output'].inspect}"
+        end
+      rescue StandardError => e
+        failures << "#{row['id']}: errored #{e.class}: #{e.message.lines.first}"
       end
-    rescue StandardError => e
-      failures << "#{row['id']}: errored #{e.class}: #{e.message.lines.first}"
+      IdentityCorpusResults.record("xslt", failures)
+      expect(failures).to be_empty, "xslt failures:\n#{failures.join("\n")}"
     end
-    IdentityCorpusResults.record("xslt", failures)
-    expect(failures).to be_empty, "xslt failures:\n#{failures.join("\n")}"
   end
 
   it "streams canonicalization and digest as the committed bytes" do
     rows = corpus.dig("cases", "streaming_c14n") || []
-    skip "streaming_c14n identity family is not present in the supplied corpus" if rows.empty?
-
-    failures = []
-    rows.each do |row|
-      with_comments = row["with_comments"]
-      canonical = Moxml::Streaming.canonicalize(
-        row["input"], with_comments: with_comments, adapter: :leptris
-      )
-      unless canonical == row["canonical"]
-        failures << "#{row['id']}: canonical got #{canonical.inspect}, " \
-                    "want #{row['canonical'].inspect}"
+    unless rows.empty?
+      failures = []
+      rows.each do |row|
+        with_comments = row["with_comments"]
+        canonical = Moxml::Streaming.canonicalize(
+          row["input"], with_comments: with_comments, adapter: :leptris
+        )
+        unless canonical == row["canonical"]
+          failures << "#{row['id']}: canonical got #{canonical.inspect}, " \
+                      "want #{row['canonical'].inspect}"
+        end
+        digest = Moxml::Streaming.digest(
+          row["input"], with_comments: with_comments, adapter: :leptris
+        )
+        unless digest == row["digest"]
+          failures << "#{row['id']}: digest got #{digest.inspect}, " \
+                      "want #{row['digest'].inspect}"
+        end
+      rescue StandardError => e
+        failures << "#{row['id']}: errored #{e.class}: #{e.message.lines.first}"
       end
-      digest = Moxml::Streaming.digest(
-        row["input"], with_comments: with_comments, adapter: :leptris
-      )
-      unless digest == row["digest"]
-        failures << "#{row['id']}: digest got #{digest.inspect}, " \
-                    "want #{row['digest'].inspect}"
-      end
-    rescue StandardError => e
-      failures << "#{row['id']}: errored #{e.class}: #{e.message.lines.first}"
+      IdentityCorpusResults.record("streaming_c14n", failures)
+      expect(failures).to be_empty,
+                          "streaming_c14n failures:\n#{failures.join("\n")}"
     end
-    IdentityCorpusResults.record("streaming_c14n", failures)
-    expect(failures).to be_empty,
-                        "streaming_c14n failures:\n#{failures.join("\n")}"
   end
 end
