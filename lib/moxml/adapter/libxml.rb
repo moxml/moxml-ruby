@@ -1191,7 +1191,7 @@ module Moxml
           )
         end
 
-        def at_xpath(node, expression, namespaces = nil)
+        def at_xpath(node, expression, namespaces = nil, context: nil) # rubocop:disable Lint/UnusedMethodArgument
           results = xpath(node, expression, namespaces)
           results&.first
         end

@@ -40,6 +40,12 @@ module Moxml
         # preservation contract).
         def mark_entity_markers(_native_document); end
 
+        # Per-document contract state hook (leptris lazy identity rows):
+        # the adapter records the context and entity flags for the
+        # binding document when its wrapper is constructed. Adapters
+        # that keep no per-document state carry nothing.
+        def register_document_state(_native_document, _context); end
+
         def preprocess_entities(xml, key = nil)
           Entity.preprocess_entities(xml, key)
         end
@@ -326,6 +332,13 @@ module Moxml
         # NodeSet can iterate prewrapped (the C-mint lanes). Default
         # false: rows are raw natives and the wrapped-buffer path wraps.
         def element_children_prewrapped?
+          false
+        end
+
+        # Whether element_children rows are lazy-contract identity rows
+        # (leptris clean documents): Element#elements hands them out
+        # without per-row adoption.
+        def element_children_identity_rows?(_node)
           false
         end
 

@@ -149,11 +149,17 @@ module Moxml
       @children_generation ||= 0
     end
 
+    # Per-context compiled XPath cache (expression -> native compiled
+    # handle + gate verdicts, plus the last namespace-set pointer).
+    # Lazily created and owned by this context, so no state is shared
+    # across contexts or Ractors and entries die with the context.
+    def xpath_cache
+      @xpath_cache ||= Moxml::XPath::ContextCache.new
+    end
+
     def bump_children_generation
-      # One dispatch, not two: children_generation re-dispatched just
-      # to default nil. Shared counter — node wrappers' children memos
-      # key on it.
-      @children_generation = @children_generation.to_i + 1
+      # Shared counter — node wrappers' children memos key on it.
+      @children_generation = (@children_generation || 0) + 1
     end
 
     # native => [rank, position] for every node of the document in

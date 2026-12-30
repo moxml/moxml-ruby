@@ -143,6 +143,12 @@ module Moxml
       native_child = adapter.add_element_full(native, name, attrs)
       if native_child
         attach_built_child(native_child)
+        # Lazy identity rows (leptris) carry the whole contract
+        # without priming; only foreign wrappers need the wrap.
+        if native_child.is_a?(Moxml::Node) && native_child.identity_native?
+          return native_child
+        end
+
         return Moxml::Node.wrap_with(native_child, context, adapter)
       end
       native_child = adapter.create_element_with_attrs(
@@ -150,6 +156,10 @@ module Moxml
       )
       if native_child
         attach_built_child(native_child)
+        if native_child.is_a?(Moxml::Node) && native_child.identity_native?
+          return native_child
+        end
+
         Moxml::Node.wrap_with(native_child, context, adapter)
       else
         fallback = Moxml::Node.wrap_with(
@@ -167,7 +177,10 @@ module Moxml
     # the read re-checks the generation before serving).
     def attach_built_child(native_child)
       context.bump_children_generation
-      native_child.parent_node = self
+      # The wrapper-side parent link rides the adapter's capability
+      # gate (leptris resolves parents natively; writing it would
+      # materialize an ivar table on every built node).
+      native_child.parent_node = self if adapter.attach_sets_parent_link?
       native_child
     end
 
@@ -205,10 +218,21 @@ module Moxml
     # contract-carrying rows (leptris C lane) — NodeSet's adoption
     # memo switches those iterations to raw-row passes.
     def elements
-      @elements = nil if @elements_gen != context.children_generation
-      @elements_gen = context.children_generation
-      @elements ||= NodeSet.new(adapter.element_children(native), context, self,
-                                prewrapped: adapter.element_children_prewrapped?)
+      ctx = context
+      generation = ctx.children_generation
+      if @elements_gen != generation
+        @elements = nil
+        @elements_gen = generation
+      end
+      @elements ||= begin
+        rows = adapter.element_children(native)
+        if adapter.element_children_identity_rows?(native)
+          NodeSet::IdentityRowSet.new(rows, ctx, self)
+        else
+          NodeSet.new(rows, ctx, self,
+                      prewrapped: adapter.element_children_prewrapped?)
+        end
+      end
     end
     alias element_children elements
 
@@ -459,7 +483,7 @@ module Moxml
     alias content text
 
     def text=(content)
-      @text = nil
+      @text = nil unless @text.nil?
       # A text write replaces the whole child list; the generation
       # bump also retires @elements/@children memos across wrappers.
       context.bump_children_generation

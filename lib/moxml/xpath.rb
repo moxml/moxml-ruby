@@ -6,6 +6,7 @@ module Moxml
     autoload :Context, "moxml/xpath/context"
     autoload :Conversion, "moxml/xpath/conversion"
     autoload :Cache, "moxml/xpath/cache"
+    autoload :ContextCache, "moxml/xpath/context_cache"
     autoload :Lexer, "moxml/xpath/lexer"
     autoload :Parser, "moxml/xpath/parser"
     autoload :Compiler, "moxml/xpath/compiler"

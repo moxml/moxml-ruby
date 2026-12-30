@@ -8,7 +8,7 @@ module Moxml
     # clear_native_memo!), unlike element names that can change via
     # native adoption; the memo removes an adapter read per access.
     def name
-      @name ||= adapter.attribute_name(@native)
+      @name ||= adapter.attribute_name(native)
     end
 
     # The namespace-qualified spelling of the attribute's name
@@ -17,7 +17,7 @@ module Moxml
     # (the snapshot's, the binding's), not a re-composition, so
     # undeclared-prefix lenient documents still resolve.
     def qualified_name
-      @qualified_name ||= adapter.attribute_qualified_name(@native)
+      @qualified_name ||= adapter.attribute_qualified_name(native)
     end
 
     def name=(new_name)
@@ -26,7 +26,7 @@ module Moxml
       # object for value-object adapters (leptris).
       context.bump_namespace_scope_generation
       @name = nil
-      @native = adapter.set_attribute_name(@native, new_name)
+      @native = adapter.set_attribute_name(native, new_name)
     end
 
     # Returns the primary identifier for this attribute (its name)
@@ -59,7 +59,7 @@ module Moxml
         @value_gen = generation
       end
       @value ||= begin
-        val = @native.value.to_s
+        val = native.value.to_s
         parent = @parent_node
         if parent.nil? || parent.entity_bearing?
           adapter.restore_entities(val, parent&.entity_marker_key)
@@ -76,7 +76,7 @@ module Moxml
     # document through the builder faces — a built document carries no
     # key and accepts the process key — still restores there.
     def raw_value
-      value = @native.value
+      value = native.value
       parent = @parent_node
       return value unless parent&.entity_bearing?
 
@@ -92,7 +92,7 @@ module Moxml
         @parent_node&.invalidate_attribute_value_cache!
       end
       @value = nil
-      adapter.set_attribute_value(@native, new_value)
+      adapter.set_attribute_value(native, new_value)
     end
 
     # XPath conversion compatibility - attributes need .text method
@@ -107,10 +107,10 @@ module Moxml
     # native.
     def namespace
       generation = context.namespace_scope_generation
-      if !@namespace_native.equal?(@native) || @namespace_gen != generation
-        @namespace_native = @native
+      if !@namespace_native.equal?(native) || @namespace_gen != generation
+        @namespace_native = native
         @namespace_gen = generation
-        ns = adapter.namespace(@native)
+        ns = adapter.namespace(native)
         @namespace = ns && Wrappers::Namespace.new(ns, context)
       end
       @namespace
@@ -121,11 +121,11 @@ module Moxml
       # The memo retires here, not on the scope clock: in-place
       # adapters rebind the SAME native without a generation bump.
       @namespace_native = nil
-      @native = adapter.set_namespace(@native, ns&.native)
+      @native = adapter.set_namespace(native, ns&.native)
     end
 
     def element
-      native_elem = adapter.attribute_element(@native)
+      native_elem = adapter.attribute_element(native)
       native_elem && Moxml::Node.wrap(native_elem, context)
     end
 
@@ -159,7 +159,7 @@ module Moxml
       # attribute native, and post-removal reads are use-after-free.
       name = self.name
       declaration = name == "xmlns" || name.start_with?("xmlns:")
-      adapter.remove_attribute_native(@native)
+      adapter.remove_attribute_native(native)
       if @parent_node.is_a?(Moxml::Element)
         if declaration
           @parent_node.invalidate_attribute_cache!

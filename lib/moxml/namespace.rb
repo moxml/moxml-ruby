@@ -5,11 +5,11 @@ module Moxml
     include Node
 
     def prefix
-      adapter.namespace_prefix(@native)
+      adapter.namespace_prefix(native)
     end
 
     def uri
-      adapter.namespace_uri(@native)
+      adapter.namespace_uri(native)
     end
 
     # The element whose namespace axis carries this node (the XPath
