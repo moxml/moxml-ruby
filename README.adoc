@@ -958,6 +958,7 @@ adapter support matrix, memory bound and output contract.
 * link:docs/signature/encryption.md[XML Encryption 1.1]
 * link:docs/signature/xades.md[XAdES baseline profiles]
 * link:docs/signature/runtime-coverage.md[Cross-runtime coverage]
+* link:docs/signature/vectors.md[Signature and encryption test vectors]
 * link:examples/signature/[Runnable examples]
 
 == Working with documents
