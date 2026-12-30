@@ -323,6 +323,10 @@ module Moxml
         el.namespace = { prefix => uri }
         el
       end
+
+      # Shared with Moxml::Encryption: ds:KeyValue / ds:X509Data are
+      # identical across the XML Security standards.
+      public :build_key_value, :build_x509_data
     end
   end
 end
