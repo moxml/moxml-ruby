@@ -62,31 +62,40 @@ module Moxml
     NAME_START_CLASS = "#{NCSTART_RANGES}:".freeze
     NAME_CHAR_CLASS = "#{NCCHAR_RANGES}:".freeze
 
-    NAME_SCAN = /[#{NAME_START_CLASS}][#{NAME_CHAR_CLASS}]*/
-    NMTOKEN_SCAN = /[#{NAME_CHAR_CLASS}]+/
-    NCNAME_RE = /\A[#{NCSTART_RANGES}][#{NCCHAR_RANGES}]*\z/
-    QNAME_RE = Regexp.new(
+    # Pattern sources, not Regexp objects: a Regexp constant is not
+    # shareable across Ractors on older Rubies, and routing the source
+    # through RactorLocal.regexp gives each Ractor its own compiled
+    # object (#781/#914). Every source is frozen so the constants stay
+    # Ractor-shareable on Ruby 3.4/4.0+.
+    NAME_SCAN_SOURCE = "[#{NAME_START_CLASS}][#{NAME_CHAR_CLASS}]*".freeze
+    NMTOKEN_SCAN_SOURCE = "[#{NAME_CHAR_CLASS}]+".freeze
+    NCNAME_SOURCE = "\\A[#{NCSTART_RANGES}][#{NCCHAR_RANGES}]*\\z".freeze
+    QNAME_SOURCE =
       "\\A[#{NCSTART_RANGES}][#{NCCHAR_RANGES}]*" \
-      "(?::[#{NCSTART_RANGES}][#{NCCHAR_RANGES}]*)?\\z",
-    )
+      "(?::[#{NCSTART_RANGES}][#{NCCHAR_RANGES}]*)?\\z".freeze
 
     # XML 1.0 [2] Char and XML 1.1 Char minus the literal restricted
     # characters (#x1-#x8, #xB, #xC, #xE-#x1F, #x7F-#x84, #x86-#x9F).
     # CR is already line-end normalized; #x85 NEL and #x2028 LS are
     # normalized too in XML 1.1, so the legal literal set below is the
     # same shape with the XML 1.1 control ranges excluded.
-    ILLEGAL_CHAR_10 = /[^\u0009\u000A\u000D\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/
-    ILLEGAL_CHAR_11 = /[^\u0009\u000A\u000D\u0020-\u007E\u00A0-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/
+    ILLEGAL_CHAR_10_SOURCE =
+      "[^\\u0009\\u000A\\u000D\\u0020-\\uD7FF\\uE000-\\uFFFD" \
+      "\\u{10000}-\\u{10FFFF}]"
+    ILLEGAL_CHAR_11_SOURCE =
+      "[^\\u0009\\u000A\\u000D\\u0020-\\u007E\\u00A0-\\uD7FF" \
+      "\\uE000-\\uFFFD\\u{10000}-\\u{10FFFF}]"
 
-    S_RE = /[ \t\r\n]+/
-    ENCODING_NAME_RE = /\A[A-Za-z][A-Za-z0-9._-]*\z/
-    VERSION_NUM_RE = /\A\d+\.\d+\z/
-    PUBID_RE = /\A[ \r\na-zA-Z0-9'()+,.\/:=?;!*#@$_%-]*\z/
+    S_SOURCE = "[ \\t\\r\\n]+"
+    ENCODING_NAME_SOURCE = "\\A[A-Za-z][A-Za-z0-9._-]*\\z"
+    VERSION_NUM_SOURCE = "\\A\\d+\\.\\d+\\z"
+    PUBID_SOURCE =
+      %q{\A[ \r\na-zA-Z0-9'()+,.\/:=?;!*#@$_%-]*\z}
 
-    BINARY_ENCODING_SNIFF_RE =
-      Regexp.new('<\?xml[^>]*?\bencoding\s*=\s*(["\'])([^"\']*)\1',
-                 Regexp::NOENCODING)
-    VERSION_SNIFF_RE = /\A<\?xml\s+version\s*=\s*(?:"([^"]*)"|'([^']*)')/
+    BINARY_ENCODING_SNIFF_SOURCE =
+      %q{<\?xml[^>]*?\bencoding\s*=\s*(["'])([^"']*)\1}
+    VERSION_SNIFF_SOURCE =
+      %q{\A<\?xml\s+version\s*=\s*(?:"([^"]*)"|'([^']*)')}
 
     BUILTIN_ENTITIES = {
       "amp" => "&", "lt" => "<", "gt" => ">", "quot" => "\"",
@@ -152,17 +161,20 @@ module Moxml
         new(xml, **options).check!
       end
 
-      # Per-Ractor Regexp table (#781): every pattern the validator
-      # runs is prepared through Moxml::RactorLocal.regexp so a worker
-      # Ractor on Ruby < 4.0 runs its own copy. Built once per Ractor
-      # and frozen; reads are plain Hash lookups at parse time.
+      # Per-Ractor Regexp table (#781/#914): every pattern the validator
+      # runs is compiled through Moxml::RactorLocal.regexp from a frozen
+      # source String, so a worker Ractor never reads a shared Regexp
+      # constant and every Regexp is its own copy on Ruby < 4.0. The
+      # table is built inside RactorLocal.fetch and made shareable so a
+      # worker built under concurrent Ractors safely owns its copy.
       def routed_regexps
         if Moxml::RactorLocal.available?
           Moxml::RactorLocal.fetch(ROUTED_REGEXPS_KEY) do
-            build_routed_regexps
+            Moxml::RactorLocal.shareable(build_routed_regexps)
           end
         else
-          @routed_regexps ||= build_routed_regexps
+          @routed_regexps ||=
+            Moxml::RactorLocal.shareable(build_routed_regexps)
         end
       end
 
@@ -170,70 +182,74 @@ module Moxml
 
       def build_routed_regexps
         {
-          name_scan: Moxml::RactorLocal.regexp(NAME_SCAN),
-          nmtoken_scan: Moxml::RactorLocal.regexp(NMTOKEN_SCAN),
-          ncname: Moxml::RactorLocal.regexp(NCNAME_RE),
-          qname: Moxml::RactorLocal.regexp(QNAME_RE),
-          illegal10: Moxml::RactorLocal.regexp(ILLEGAL_CHAR_10),
-          illegal11: Moxml::RactorLocal.regexp(ILLEGAL_CHAR_11),
-          s: Moxml::RactorLocal.regexp(S_RE),
-          encoding_name: Moxml::RactorLocal.regexp(ENCODING_NAME_RE),
-          version_num: Moxml::RactorLocal.regexp(VERSION_NUM_RE),
-          pubid: Moxml::RactorLocal.regexp(PUBID_RE),
-          binary_encoding_sniff:
-            Moxml::RactorLocal.regexp(BINARY_ENCODING_SNIFF_RE),
-          version_sniff: Moxml::RactorLocal.regexp(VERSION_SNIFF_RE),
-          nel_ls: Moxml::RactorLocal.regexp(/[\u0085\u2028]/),
-          line_end11: Moxml::RactorLocal.regexp(/\r\n?|\u0085|\u2028/),
-          line_end10: Moxml::RactorLocal.regexp(/\r\n?/),
-          simple_version: Moxml::RactorLocal.regexp(/\A1\.\d+\z/),
-          attval_dq_chunk: Moxml::RactorLocal.regexp(/[^<&"]+/),
-          attval_sq_chunk: Moxml::RactorLocal.regexp(/[^<&']+/),
-          attr_text_chunk: Moxml::RactorLocal.regexp(/[^<&]+/),
-          eval_dq_chunk: Moxml::RactorLocal.regexp(/[^%&"]+/),
-          eval_sq_chunk: Moxml::RactorLocal.regexp(/[^%&']+/),
-          text_chunk: Moxml::RactorLocal.regexp(/[^<&]+/),
-          tokenized_type: Moxml::RactorLocal.regexp(
-            /CDATA|IDREFS|IDREF|ID|ENTITIES|ENTITY|NMTOKENS|NMTOKEN|NOTATION/,
+          name_scan: Moxml::RactorLocal.regexp(NAME_SCAN_SOURCE),
+          nmtoken_scan: Moxml::RactorLocal.regexp(NMTOKEN_SCAN_SOURCE),
+          ncname: Moxml::RactorLocal.regexp(NCNAME_SOURCE),
+          qname: Moxml::RactorLocal.regexp(QNAME_SOURCE),
+          illegal10: Moxml::RactorLocal.regexp(ILLEGAL_CHAR_10_SOURCE),
+          illegal11: Moxml::RactorLocal.regexp(ILLEGAL_CHAR_11_SOURCE),
+          s: Moxml::RactorLocal.regexp(S_SOURCE),
+          encoding_name: Moxml::RactorLocal.regexp(ENCODING_NAME_SOURCE),
+          version_num: Moxml::RactorLocal.regexp(VERSION_NUM_SOURCE),
+          pubid: Moxml::RactorLocal.regexp(PUBID_SOURCE),
+          binary_encoding_sniff: Moxml::RactorLocal.regexp(
+            BINARY_ENCODING_SNIFF_SOURCE, Regexp::NOENCODING
           ),
-          lt: Moxml::RactorLocal.regexp(/</),
-          percent: Moxml::RactorLocal.regexp(/%/),
-          pi_end: Moxml::RactorLocal.regexp(/\?>/),
-          quote: Moxml::RactorLocal.regexp(/["']/),
-          not_dq: Moxml::RactorLocal.regexp(/[^"]*/),
-          not_sq: Moxml::RactorLocal.regexp(/[^']*/),
-          eq: Moxml::RactorLocal.regexp(/=/),
-          comment_marker: Moxml::RactorLocal.regexp(/--/),
-          gt: Moxml::RactorLocal.regexp(/>/),
-          cdata_end: Moxml::RactorLocal.regexp(/\]\]>/),
-          selfclose: Moxml::RactorLocal.regexp(%r{/>}),
-          amp: Moxml::RactorLocal.regexp(/&/),
-          hash: Moxml::RactorLocal.regexp(/#/),
-          collapse_spaces: Moxml::RactorLocal.regexp(/ +/),
-          leading_space: Moxml::RactorLocal.regexp(/\A /),
-          trailing_space: Moxml::RactorLocal.regexp(/ \z/),
-          hex_prefix: Moxml::RactorLocal.regexp(/x/),
-          hex_digits: Moxml::RactorLocal.regexp(/[0-9a-fA-F]+/),
-          digits: Moxml::RactorLocal.regexp(/[0-9]+/),
-          semicolon: Moxml::RactorLocal.regexp(/;/),
-          lbracket: Moxml::RactorLocal.regexp(/\[/),
-          rbracket: Moxml::RactorLocal.regexp(/\]/),
-          system_kw: Moxml::RactorLocal.regexp(/SYSTEM/),
-          public_kw: Moxml::RactorLocal.regexp(/PUBLIC/),
-          empty_kw: Moxml::RactorLocal.regexp(/EMPTY/),
-          any_kw: Moxml::RactorLocal.regexp(/ANY/),
-          lparen: Moxml::RactorLocal.regexp(/\(/),
-          rparen: Moxml::RactorLocal.regexp(/\)/),
-          bar: Moxml::RactorLocal.regexp(/\|/),
-          star: Moxml::RactorLocal.regexp(/\*/),
-          comma: Moxml::RactorLocal.regexp(/,/),
-          occurrence: Moxml::RactorLocal.regexp(/[?*+]/),
-          required_kw: Moxml::RactorLocal.regexp(/#REQUIRED/),
-          implied_kw: Moxml::RactorLocal.regexp(/#IMPLIED/),
-          fixed_kw: Moxml::RactorLocal.regexp(/#FIXED/),
-          ndata_kw: Moxml::RactorLocal.regexp(/NDATA/),
+          version_sniff: Moxml::RactorLocal.regexp(VERSION_SNIFF_SOURCE),
+          nel_ls: Moxml::RactorLocal.regexp("[\\u0085\\u2028]"),
+          line_end11: Moxml::RactorLocal.regexp(
+            "\\r\\n?|\\u0085|\\u2028",
+          ),
+          line_end10: Moxml::RactorLocal.regexp("\\r\\n?"),
+          simple_version: Moxml::RactorLocal.regexp("\\A1\\.\\d+\\z"),
+          attval_dq_chunk: Moxml::RactorLocal.regexp("[^<&\"]+"),
+          attval_sq_chunk: Moxml::RactorLocal.regexp("[^<&']+"),
+          attr_text_chunk: Moxml::RactorLocal.regexp("[^<&]+"),
+          eval_dq_chunk: Moxml::RactorLocal.regexp("[^%&\"]+"),
+          eval_sq_chunk: Moxml::RactorLocal.regexp("[^%&']+"),
+          text_chunk: Moxml::RactorLocal.regexp("[^<&]+"),
+          tokenized_type: Moxml::RactorLocal.regexp(
+            "CDATA|IDREFS|IDREF|ID|ENTITIES|ENTITY|NMTOKENS|NMTOKEN|" \
+            "NOTATION",
+          ),
+          lt: Moxml::RactorLocal.regexp("<"),
+          percent: Moxml::RactorLocal.regexp("%"),
+          pi_end: Moxml::RactorLocal.regexp("\\?>"),
+          quote: Moxml::RactorLocal.regexp("[\"']"),
+          not_dq: Moxml::RactorLocal.regexp("[^\"]*"),
+          not_sq: Moxml::RactorLocal.regexp("[^']*"),
+          eq: Moxml::RactorLocal.regexp("="),
+          comment_marker: Moxml::RactorLocal.regexp("--"),
+          gt: Moxml::RactorLocal.regexp(">"),
+          cdata_end: Moxml::RactorLocal.regexp("\\]\\]>"),
+          selfclose: Moxml::RactorLocal.regexp("/>"),
+          amp: Moxml::RactorLocal.regexp("&"),
+          hash: Moxml::RactorLocal.regexp("#"),
+          collapse_spaces: Moxml::RactorLocal.regexp(" +"),
+          leading_space: Moxml::RactorLocal.regexp("\\A "),
+          trailing_space: Moxml::RactorLocal.regexp(" \\z"),
+          hex_prefix: Moxml::RactorLocal.regexp("x"),
+          hex_digits: Moxml::RactorLocal.regexp("[0-9a-fA-F]+"),
+          digits: Moxml::RactorLocal.regexp("[0-9]+"),
+          semicolon: Moxml::RactorLocal.regexp(";"),
+          lbracket: Moxml::RactorLocal.regexp("\\["),
+          rbracket: Moxml::RactorLocal.regexp("\\]"),
+          system_kw: Moxml::RactorLocal.regexp("SYSTEM"),
+          public_kw: Moxml::RactorLocal.regexp("PUBLIC"),
+          empty_kw: Moxml::RactorLocal.regexp("EMPTY"),
+          any_kw: Moxml::RactorLocal.regexp("ANY"),
+          lparen: Moxml::RactorLocal.regexp("\\("),
+          rparen: Moxml::RactorLocal.regexp("\\)"),
+          bar: Moxml::RactorLocal.regexp("\\|"),
+          star: Moxml::RactorLocal.regexp("\\*"),
+          comma: Moxml::RactorLocal.regexp(","),
+          occurrence: Moxml::RactorLocal.regexp("[?*+]"),
+          required_kw: Moxml::RactorLocal.regexp("#REQUIRED"),
+          implied_kw: Moxml::RactorLocal.regexp("#IMPLIED"),
+          fixed_kw: Moxml::RactorLocal.regexp("#FIXED"),
+          ndata_kw: Moxml::RactorLocal.regexp("NDATA"),
           builtin_ref: Moxml::RactorLocal.regexp(
-            /(?:amp|lt|gt|quot|apos);/,
+            "(?:amp|lt|gt|quot|apos);",
           ),
         }.freeze
       end
