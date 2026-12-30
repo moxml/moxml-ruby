@@ -65,6 +65,19 @@ module Moxml
       materialize
     end
 
+    # Certificate passthrough (leptris-ruby#808): the materialized
+    # rows carry the binding's BulkIdentityRows marker exactly when
+    # every row is a born-primed registered-klass identity wrapper
+    # (no synthetic attribute/sequence rows). NodeSet keys its
+    # prewrapped row path on the marker so the iterate-every-result
+    # lane skips the per-row wrap prime. Forces the mint — only called
+    # from iteration paths that materialize anyway (#size/#empty? stay
+    # on the live result handle).
+    def bulk_identity_rows?
+      rows = materialize
+      rows.respond_to?(:bulk_identity_rows?) && rows.bulk_identity_rows?
+    end
+
     def self.finalizer(address)
       proc do
         ::Leptris::XML::FFI.leptris_xpath_result_free(

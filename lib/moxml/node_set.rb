@@ -84,13 +84,20 @@ module Moxml
     def each(&block)
       return to_enum(:each) unless block
 
-      if @prewrapped
+      if @prewrapped || identity_prewrapped?
         gen = @context.children_generation
         if @nodes && @adopted_gen == gen
           @nodes.each(&block)
           return self
         end
         rows = @nodes || @lazy
+        if @parent_node.nil? && identity_rows?(rows)
+          # Born-primed identity rows: @context/@adapter are set in C
+          # and @native is self, so adoption is a no-op — yield the
+          # rows directly (#808).
+          rows.each(&block)
+          return self
+        end
         len = @nodes&.length
         all_direct = !@nodes.nil?
         rows.each do |node|
@@ -124,11 +131,13 @@ module Moxml
         actual = index.negative? ? native_size + index : index
         return nil unless actual >= 0 && actual < native_size
 
-        if @prewrapped
+        if @prewrapped || identity_prewrapped?
           node = (@nodes || @lazy)[actual]
           if @nodes && @adopted_gen == @context.children_generation
             return node
           end
+
+          return node if @parent_node.nil? && identity_rows?(@nodes || @lazy)
 
           return adopt_prewrapped(node)
         end
@@ -260,11 +269,15 @@ module Moxml
     end
 
     def to_a
-      if @prewrapped
+      if @prewrapped || identity_prewrapped?
         gen = @context.children_generation
         return @nodes.dup if @nodes && @adopted_gen == gen
 
         rows = @nodes || @lazy
+        if @parent_node.nil? && identity_rows?(rows)
+          return rows.to_a.dup
+        end
+
         len = @nodes&.length
         all_direct = !@nodes.nil?
         result = Array.new(native_size)
@@ -402,6 +415,23 @@ module Moxml
 
     def native_size
       @nodes ? @nodes.size : @lazy.length
+    end
+
+    # The born-primed row fast path (leptris-ruby#808): a result set
+    # whose rows carry the BulkIdentityRows certificate (the leptris
+    # bulk XPath mint's all-identity result) needs no per-row wrap:
+    # each row is already a contract-carrying Moxml::Node, so the
+    # prewrapped adoption path serves it. Only the never-wrapped
+    # state qualifies — a set with a wrapper buffer (a pushed wrapper
+    # via #<<, a wrapped: reorder) keeps the buffer-aware path.
+    def identity_prewrapped?
+      return false unless @wrapped.nil?
+
+      identity_rows?(@nodes || @lazy)
+    end
+
+    def identity_rows?(rows)
+      rows.respond_to?(:bulk_identity_rows?) && rows.bulk_identity_rows?
     end
 
     def wrap_with_parent(native_node)
