@@ -75,6 +75,11 @@ RSpec.describe "metamorphic properties (generated, seeded)" do
     c14n = Moxml::C14n::Inclusive10.new
     cases.each do |input|
       next unless input.well_formed
+      # D-26: the generated named reference (&copy;) is undeclared;
+      # C14N resolves entity references and refuses undefined ones
+      # explicitly (entity_expansion_spec), so there is no canonical
+      # form to be idempotent over.
+      next if input.features.include?(:entity_reference)
 
       once = c14n.canonicalize(input.xml)
       expect(c14n.canonicalize(once)).to eq(once),

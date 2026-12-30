@@ -97,9 +97,9 @@ RSpec.describe "Moxml::C14n internal-DTD entity expansion" do
   end
 
   it "expands entity references alongside character references in namespace URIs" do
-    # The libxml adapter's namespace-attribute normalization corrupts
-    # `&#38;` in xmlns values independently of entities (its own
-    # pre-existing quirk); the other adapters keep the corpus form.
+    # The deprecated libxml adapter's namespace-attribute normalization
+    # corrupts `&#38;` in xmlns values independently of entities (a
+    # libxml-only quirk); the other adapters keep the corpus form.
     xml = %(<!DOCTYPE doc [<!ENTITY e "-">]><doc><e xmlns="foo:x&#38;x&amp;x&apos;x&e;x"/></doc>)
     expected = %(<doc><e xmlns="foo:x&amp;x&amp;x'x-x"></e></doc>)
 
