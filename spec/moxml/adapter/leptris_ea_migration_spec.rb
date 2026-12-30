@@ -25,8 +25,11 @@ RSpec.describe "leptris ea-migration findings (#582)" do
   end
 
   describe "bug 2: namespaced attribute surface" do
+    # The fixture writes an undeclared xmi: prefix to pin the attribute
+    # name surface (#582); the strict lane rejects unbound prefixes, so
+    # these parse through the recover lane.
     it "answers string bracket access with the named attribute" do
-      doc = ctx.parse('<a id="1" xmi:id="X1" xmi:idref="R9"/>')
+      doc = ctx.parse('<a id="1" xmi:id="X1" xmi:idref="R9"/>', strict: false)
 
       expect(doc.root.attributes["xmi:idref"].value).to eq("R9")
       expect(doc.root.attributes["id"].value).to eq("1")
@@ -34,7 +37,9 @@ RSpec.describe "leptris ea-migration findings (#582)" do
 
     it "answers string bracket access on both adapter lanes identically" do
       %i[leptris nokogiri].each do |engine|
-        doc = Moxml.new(engine).parse('<a id="1" xmi:id="X1" xmi:idref="R9"/>')
+        doc = Moxml.new(engine).parse(
+          '<a id="1" xmi:id="X1" xmi:idref="R9"/>', strict: false
+        )
 
         expect(doc.root.attributes["xmi:idref"].value).to eq("R9")
       end

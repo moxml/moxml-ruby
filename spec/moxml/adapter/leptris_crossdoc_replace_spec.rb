@@ -20,7 +20,8 @@ RSpec.describe "leptris cross-document replace survival" do
       '<use xlink:href="#a"/><use href="#b"/></svg></root>',
     )
     scratch = context.parse(
-      "<svg xmlns=\"http://www.w3.org/2000/svg\" id=\"fresh\">" \
+      '<svg xmlns="http://www.w3.org/2000/svg" ' \
+      'xmlns:xlink="http://www.w3.org/1999/xlink" id="fresh">' \
       "<use xlink:href=\"#fx\"/><use href=\"#b\"/></svg>",
     )
     olds = host.root.children.select { |c| c.name == "svg" }

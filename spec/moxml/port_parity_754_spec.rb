@@ -184,12 +184,12 @@ RSpec.describe "port parity: attribute cache, children=, namespaces, XPath" do
       expect(doc.root.to_xml).to eq("<r><a><b>x</b></a></r>")
     end
 
-    it "preserves a bare ampersand in recover and strict modes" do
+    it "preserves a bare ampersand in recover mode and rejects it in strict mode" do
       recover_doc = context.parse("<r>a & b</r>", strict: false)
-      strict_doc = context.parse("<r>a & b</r>", strict: true)
 
       expect(recover_doc.root.text).to eq("a & b")
-      expect(strict_doc.root.text).to eq("a & b")
+      expect { context.parse("<r>a & b</r>", strict: true) }
+        .to raise_error(Moxml::ParseError, /expected entity name/)
     end
 
     it "refuses content after the root element in recover mode" do
@@ -206,15 +206,19 @@ RSpec.describe "port parity: attribute cache, children=, namespaces, XPath" do
     # Well-formed input never contains a bare `&`: the escaping pass
     # stays a single probe instead of walking the document (the walk
     # cost ~1s per 400KB of entity-bearing XML in the relaton crawls).
-    it "does not walk well-formed, entity-bearing input" do
+    # The strict lane validates well-formedness before this pass (#914),
+    # so the probe is pinned on the recover lane.
+    it "does not walk well-formed, entity-bearing input in recover mode" do
       record = '<record id="%d"><name>Alpha &amp; Beta</name>' \
                "<note>see &lt;http://example.org/x&gt;</note></record>"
       xml = +"<registry>"
       2000.times { |i| xml << format(record, i) }
       xml << "</registry>"
-      context.parse(xml)
+      context.parse(xml, strict: false)
 
-      allocations = AllocationHelper.count_allocations { context.parse(xml) }
+      allocations = AllocationHelper.count_allocations do
+        context.parse(xml, strict: false)
+      end
 
       expect(allocations).to be < 2_000
     end
@@ -229,7 +233,7 @@ RSpec.describe "port parity: attribute cache, children=, namespaces, XPath" do
       xml << "</registry>"
 
       doc = nil
-      seconds = Benchmark.realtime { doc = context.parse(xml) }
+      seconds = Benchmark.realtime { doc = context.parse(xml, strict: false) }
 
       expect(doc.root.at("./*").text).to eq("A & B")
       # ~0.17s measured; the bound leaves ~30x headroom on slow runners.
