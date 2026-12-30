@@ -190,12 +190,12 @@ module Moxml
         end
 
         # WHATWG fragment parsing with a context element (issue
-        # #353, the parse_html_fragment contract): body context by
-        # default; table contexts (td/th/tr/tbody/thead/tfoot/
-        # caption/colgroup/table) where the adapter's engine
-        # carries them. Returns the adapter's native fragment for
-        # HtmlFragment to wrap.
-        def parse_html_fragment(_html, _context_tag = :body, _context = nil)
+        # #353, the parse_html_fragment contract): the context tag
+        # (HTML or "svg <tag>"/"math <tag>" foreign context) and the
+        # scripting flag drive the tree construction. Returns the
+        # adapter's native fragment for HtmlFragment to wrap.
+        def parse_html_fragment(_html, _context_tag = :body, _context = nil,
+                                scripting: false) # rubocop:disable Lint/UnusedMethodArgument
           raise Moxml::AdapterError.new(
             "HTML fragment parsing is not supported by the #{name.split('::').last} adapter",
             adapter: name, operation: "parse_html_fragment",

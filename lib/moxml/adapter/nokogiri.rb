@@ -8,6 +8,19 @@ module Moxml
       # libxslt-backed XSLT 1.0 (Moxml::XSLT contract).
       XSLT_SUPPORTED = true
 
+      XHTML_NAMESPACE = Moxml::HtmlFragmentContext::XHTML_NAMESPACE
+
+      # Gumbo's scripting-flag option (Nokogiri >= 1.19): parse
+      # noscript content as raw text.
+      NOKOGIRI_NOSCRIPT_OPTION = begin
+        ::Nokogiri::HTML5.parse(
+          "<noscript></noscript>", parse_noscript_content_as_text: true
+        )
+        true
+      rescue StandardError
+        false
+      end
+
       # XSD over libxml2 (issue #362.2): structured #362
       # ValidationError entries — libxml2 carries line/column in
       # the message ("L:C: SEV: ..."), which the mapping lifts.
@@ -180,7 +193,7 @@ module Moxml
         # html/head/body structure, void elements, lowercased names,
         # the HTML named-entity table. Recovery is inherent —
         # malformed input never raises.
-        def parse_html(html, _options = {}, _context = nil)
+        def parse_html(html, options = {}, _context = nil)
           html_string = html.is_a?(IO) || html.is_a?(StringIO) ? html.read : html.to_s
           # #364: preserve-input-only — libxml2's HTML parser
           # synthesizes an HTML 4.0 doctype when the input has none
@@ -191,6 +204,14 @@ module Moxml
           had_doctype = html_string.match?(
             Moxml::RactorLocal.regexp(/\A(\xEF\xBB\xBF|\s|<\?xml[^>]*\?>)*<!DOCTYPE/i),
           )
+          if options[:scripting] == true
+            raise Moxml::AdapterError.new(
+              "the scripting flag is not supported by the nokogiri HTML4 lane " \
+              "(libxml2 has no HTML5 noscript raw-text mode); use a leptris " \
+              "context or parse_html_fragment",
+              adapter: name, operation: "parse_html",
+            )
+          end
           native_doc = ::Nokogiri::HTML(html_string, &:huge)
           if !had_doctype &&
               (dtd = native_doc.children.find { |n| n.is_a?(::Nokogiri::XML::DTD) })
@@ -229,16 +250,87 @@ module Moxml
 
         # WHATWG fragment parse through Nokogiri::HTML5.fragment
         # (issue #353) — the same tree construction the leptris
-        # lane composes over its WHATWG engine.
-        def parse_html_fragment(html, context_tag = :body, _context = nil)
-          unless context_tag == :body
-            raise Moxml::AdapterError.new(
-              "nokogiri fragment contexts beyond :body are not supported " \
-              "(got #{context_tag.inspect})",
-              adapter: name, operation: "parse_html_fragment",
+        # lane composes over its WHATWG engine. Nokogiri's HTML5
+        # fragment accepts a context element (including foreign
+        # svg/math elements), so every fragment context resolves to
+        # a real context element; scripting uses Gumbo's
+        # parse_noscript_content_as_text option (#915).
+        def parse_html_fragment(html, context_tag = :body, _context = nil,
+                                scripting: false)
+          context = Moxml::HtmlFragmentContext.parse(context_tag, adapter: name)
+          options = {}
+          if scripting
+            unless NOKOGIRI_NOSCRIPT_OPTION
+              raise Moxml::AdapterError.new(
+                "scripting flag requires Nokogiri >= 1.19 " \
+                "(got #{::Nokogiri::VERSION})",
+                adapter: name, operation: "parse_html_fragment",
+              )
+            end
+            options[:parse_noscript_content_as_text] = true
+          end
+          if context.html? && context.tag == "body"
+            return ::Nokogiri::HTML5.fragment(html, **options)
+          end
+
+          node = html_context_element(context)
+          ::Nokogiri::HTML5.fragment(html, context: node, **options)
+        rescue ::ArgumentError => e
+          raise Moxml::AdapterError.new(e.message,
+                                        adapter: name,
+                                        operation: "parse_html_fragment")
+        end
+
+        TABLE_CONTEXT_SKELETONS = {
+          "table" => "<table></table>",
+          "tbody" => "<table><tbody></tbody></table>",
+          "thead" => "<table><thead></thead></table>",
+          "tfoot" => "<table><tfoot></tfoot></table>",
+          "tr" => "<table><tbody><tr></tr></tbody></table>",
+          "td" => "<table><tbody><tr><td></td></tr></tbody></table>",
+          "th" => "<table><tbody><tr><th></th></tr></tbody></table>",
+          "caption" => "<table><caption></caption></table>",
+          "colgroup" => "<table><colgroup></colgroup></table>",
+        }.freeze
+
+        # Builds a context element (tag and namespace) for
+        # Nokogiri::HTML5.fragment's :context option.
+        def html_context_element(context)
+          if context.foreign?
+            root = context.svg? ? "svg" : "math"
+            skeleton = if context.tag.casecmp(root).zero?
+                         "<#{root}></#{root}>"
+                       else
+                         "<#{root}><#{context.tag}></#{context.tag}></#{root}>"
+                       end
+            document = ::Nokogiri::HTML5.parse(skeleton)
+            return find_nokogiri_element(
+              document, context.tag, namespace: context.namespace_uri
             )
           end
-          ::Nokogiri::HTML5.fragment(html)
+
+          tag = context.tag
+          skeleton = case tag
+                     when "head" then "<html><head></head><body></body></html>"
+                     when "frameset" then "<!DOCTYPE html><html><head></head><frameset></frameset></html>"
+                     else TABLE_CONTEXT_SKELETONS.fetch(tag, "<#{tag}></#{tag}>")
+                     end
+          document = ::Nokogiri::HTML5.parse(skeleton)
+          find_nokogiri_element(document, tag, namespace: nil)
+        end
+
+        def find_nokogiri_element(document, tag, namespace:)
+          document.traverse do |node|
+            next unless node.element?
+            next unless node.name.casecmp(tag).zero?
+
+            href = node.namespace&.href
+            return node if namespace.nil? ? href.nil? || href == XHTML_NAMESPACE : href == namespace
+          end
+          raise Moxml::AdapterError.new(
+            "could not build a Nokogiri context element for <#{tag}>",
+            adapter: name, operation: "parse_html_fragment",
+          )
         end
 
         def fragment_children(native_fragment)

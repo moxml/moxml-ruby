@@ -291,32 +291,37 @@ module Moxml
     # Tolerant HTML5 (WHATWG) parsing into the standard DOM: implied
     # end tags, void elements, case-insensitive lowercased names, the
     # HTML named-entity table, synthesized html/head/body. Pass
-    # mode: :html4 for the libxml2/Nokogiri compatibility shape.
-    # Supported by adapters with an engine HTML mode (leptris >=
-    # 1.9.80, nokogiri); others raise Moxml::AdapterError.
+    # mode: :html4 for the libxml2/Nokogiri compatibility shape and
+    # scripting: true to evaluate the scripting flag (noscript
+    # content parsed as raw text). Supported by adapters with an
+    # engine HTML mode (leptris >= 1.9.80, nokogiri); others raise
+    # Moxml::AdapterError.
     def parse_html(html, options = {})
       config.adapter.parse_html(html, options, self)
     end
 
     # WHATWG fragment parse (issue #353): the parsed top-level
-    # nodes with fragment semantics — the context element's
-    # insertion mode governs tree construction (:body default keeps
-    # head-swept elements at fragment top level; the table
-    # contexts take the in-table rules). Returns an
-    # Moxml::HtmlFragment whose #children are the moxml-wrapped
-    # top-level nodes.
+    # nodes with fragment semantics — the context element governs
+    # tokenizer state, insertion mode and foreign-content integration
+    # points (:body default). Returns an Moxml::HtmlFragment whose
+    # #children are the moxml-wrapped top-level nodes.
     #
     # @param html [String, IO] the fragment source
-    # @param context_tag [Symbol] :body (default) or a table
-    #   context (:td, :th, :tr, :tbody, :thead, :tfoot, :caption,
-    #   :colgroup, :table)
+    # @param context_tag [String, Symbol] the context element: an
+    #   HTML tag name (:body, :td, :"select", ...) or a foreign
+    #   context in html5lib's "svg <tag>" / "math <tag>" form
+    #   (e.g. "svg path", "math mtext", "svg foreignObject")
+    # @param scripting [Boolean] evaluate the scripting flag (parse
+    #   `noscript` content as raw text)
     # @return [Moxml::HtmlFragment]
     # @raise [Moxml::AdapterError] on adapters without fragment
-    #   support or an unknown context tag
-    def parse_html_fragment(html, context_tag: :body)
+    #   support or an unknown context namespace
+    def parse_html_fragment(html, context_tag: :body, scripting: false)
       html_string = html.is_a?(IO) || html.is_a?(StringIO) ? html.read : html.to_s
       HtmlFragment.new(
-        config.adapter.parse_html_fragment(html_string, context_tag, self),
+        config.adapter.parse_html_fragment(
+          html_string, context_tag, self, scripting: scripting
+        ),
         self,
       )
     end
