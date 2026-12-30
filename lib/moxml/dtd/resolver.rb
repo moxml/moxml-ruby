@@ -44,8 +44,8 @@ module Moxml
       def resolve_path(system_id, base_uri)
         id = system_id
         if id.start_with?("file://")
-          id = percent_decode(id.sub(%r{\Afile://(?:localhost)?}, ""))
-        elsif id.match?(/\A[a-zA-Z][a-zA-Z0-9+.-]*:/)
+          id = percent_decode(id.sub(Moxml::RactorLocal.regexp(%r{\Afile://(?:localhost)?}), ""))
+        elsif id.match?(Moxml::RactorLocal.regexp(/\A[a-zA-Z][a-zA-Z0-9+.-]*:/))
           return nil
         end
         return id if id.start_with?("/")
@@ -59,8 +59,8 @@ module Moxml
 
         base = base_uri.to_s
         if base.start_with?("file://")
-          base = percent_decode(base.sub(%r{\Afile://(?:localhost)?}, ""))
-        elsif base.match?(/\A[a-zA-Z][a-zA-Z0-9+.-]*:/)
+          base = percent_decode(base.sub(Moxml::RactorLocal.regexp(%r{\Afile://(?:localhost)?}), ""))
+        elsif base.match?(Moxml::RactorLocal.regexp(/\A[a-zA-Z][a-zA-Z0-9+.-]*:/))
           return Dir.pwd
         end
         absolute = File.expand_path(base)
@@ -68,7 +68,7 @@ module Moxml
       end
 
       def percent_decode(text)
-        decoded = text.gsub(/%([0-9A-Fa-f]{2})/) do
+        decoded = text.gsub(Moxml::RactorLocal.regexp(/%([0-9A-Fa-f]{2})/)) do
           Regexp.last_match(1).to_i(16).chr
         end
         decoded.force_encoding(Encoding::UTF_8)

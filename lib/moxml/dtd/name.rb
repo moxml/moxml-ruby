@@ -56,7 +56,7 @@ module Moxml
         return false if value.start_with?(" ") || value.end_with?(" ")
         return false if value.include?("  ")
 
-        tokens = value.split(/ /, -1)
+        tokens = value.split(Moxml::RactorLocal.regexp(/ /), -1)
         !tokens.empty? && tokens.all? do |token|
           single ? ncname?(token) : name?(token)
         end
@@ -67,7 +67,7 @@ module Moxml
         return false if value.start_with?(" ") || value.end_with?(" ")
         return false if value.include?("  ")
 
-        tokens = value.split(/ /, -1)
+        tokens = value.split(Moxml::RactorLocal.regexp(/ /), -1)
         !tokens.empty? && tokens.all? { |token| nmtoken?(token) }
       end
     end
