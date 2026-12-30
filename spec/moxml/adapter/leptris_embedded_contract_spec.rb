@@ -151,8 +151,12 @@ RSpec.describe "leptris embedded wrapper contract (leptris-ruby#808)" do
     allocated = GC.stat(:total_allocated_objects) - before
 
     # 901 wrappers + 501 child arrays + 501 NodeSets + ~500 text
-    # strings + parse/root overhead = 2,661 measured. A regression to
-    # per-wrapper Ruby ivar tables adds ~1,800 hidden field objects.
-    expect(allocated).to be < 3_000
+    # strings + parse/root overhead = 2,431 measured on macOS/Linux.
+    # Windows measures ~4,240 for the same walk (Ruby 3.3 and 4.1);
+    # a regression to per-wrapper Ruby ivar tables adds ~1,800 hidden
+    # field objects on every platform, so keep that headroom above the
+    # platform baseline.
+    limit = Gem.win_platform? ? 5_000 : 3_000
+    expect(allocated).to be < limit
   end
 end
