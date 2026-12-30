@@ -14,10 +14,27 @@ require "spec_helper"
 # serves. This spec pins the outcome: once the consumer drops its
 # documents and releases the context, nothing of them stays.
 RSpec.describe "leptris parsed-document retention (#1352)" do
+  # Collect until the live count stops dropping: a conservative stack
+  # scan can postpone a collection by a cycle, and Windows Ruby 3.3 lags
+  # by 1-2 objects after a single GC.start (moxml-ruby#911). The stack
+  # scrub overwrites dead frames' slots the collector still scans.
   def live(klass)
-    GC.start
-    GC.start
-    ObjectSpace.each_object(klass).count
+    count = nil
+    8.times do
+      scrub_stack
+      GC.start(full_mark: true, immediate_sweep: true)
+      current = ObjectSpace.each_object(klass).count
+      return current if count && current >= count
+
+      count = current
+    end
+    count
+  end
+
+  def scrub_stack(depth = 256)
+    return if depth.zero?
+
+    scrub_stack(depth - 1)
   end
 
   let(:ctx) { Moxml.new(:leptris) }
@@ -30,25 +47,27 @@ RSpec.describe "leptris parsed-document retention (#1352)" do
     # baseline, not an absolute zero — other live documents in the
     # process (other examples') are not this example's business.
     ctx.parse(body)
-    GC.start
-    GC.start
     baseline_docs = live(Leptris::XML::Document)
     baseline_elements = live(Leptris::XML::Element)
 
     3.times do
-      documents = Array.new(3) { ctx.parse(body) }
-      # Bridged nodes, as a consumer's hydrator mints them; each one
-      # answers its owning document (the memoized path).
-      bridged = documents.flat_map { |doc| doc.root.children.map(&:native) }
-        .map { |native| Moxml::Node.wrap(native, ctx) }
-      bridged.each(&:document)
-      expect(live(Leptris::XML::Document)).to be > baseline_docs
+      # The cycle runs in a Fiber that terminates before the example
+      # collects: its stack (the locals that carried the documents and
+      # the bridged wrappers) is freed with it, so a conservative stack
+      # scan cannot resurrect a document the consumer dropped.
+      Fiber.new do
+        documents = Array.new(3) { ctx.parse(body) }
+        # Bridged nodes, as a consumer's hydrator mints them; each one
+        # answers its owning document (the memoized path).
+        bridged = documents.flat_map { |doc| doc.root.children.map(&:native) }
+          .map { |native| Moxml::Node.wrap(native, ctx) }
+        bridged.each(&:document)
+        expect(live(Leptris::XML::Document)).to be > baseline_docs
 
-      bridged.clear
-      documents.clear
-      ctx.release
-      GC.start
-      GC.start
+        bridged.clear
+        documents.clear
+        ctx.release
+      end.resume
 
       expect(live(Leptris::XML::Document)).to be <= baseline_docs
       expect(live(Leptris::XML::Element)).to be <= baseline_elements

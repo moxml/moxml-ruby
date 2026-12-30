@@ -176,11 +176,16 @@ RSpec.describe Moxml::Context do
     it "lets a registered native go once the context releases it" do
       skip "requires a strong-registry engine" if Moxml::Context::WEAK_WRAPPERS
 
-      register_pair(context)
-      collect
-      expect(live_payloads).to eq(2)
+      # Registration and release run on a Fiber that terminates before
+      # the example collects, so its dead stack slots cannot pin a
+      # payload past the release (the #801 pattern below).
+      Fiber.new do
+        register_pair(context)
+        collect
+        expect(live_payloads).to eq(2)
 
-      context.release
+        context.release
+      end.resume
       collect_until_gone
       expect(live_payloads).to eq(0)
     end

@@ -42,8 +42,10 @@ module Moxml
 
     # Document-derived wrapper state (the entity-marker verdict) flows
     # parent -> child during prewrapped traversal; adapters that keep
-    # no per-wrapper document state carry nothing.
-    def inherit_document_state(_parent); end
+    # no per-wrapper document state carry nothing. The optional stamp
+    # is the parent's resolved state, hoisted by the traversal so a
+    # child does not re-resolve it per node.
+    def inherit_document_state(_parent, _stamp = nil); end
 
     # The stamp a prewrapped child copies from its parent during
     # adoption. Adapters that cache the verdict on their own nodes

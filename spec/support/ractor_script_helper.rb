@@ -17,12 +17,24 @@ module RactorScriptHelper
   # combined stdout/stderr. The script signals success by printing
   # "RACTOR_OK"; anything else (an abort, a Ruby bug, a failed check)
   # shows up in the returned output for the example to report.
+  #
+  # Ruby 3.3 on Windows intermittently aborts the child with "[BUG]
+  # Segmentation fault" before the script prints anything (moxml-ruby#910).
+  # A child that died without result is retried once; a crash that
+  # repeats still surfaces its output.
   def run_ractor_script(script)
-    IO.popen(
-      [RbConfig.ruby, "-e", script],
-      err: %i[child out],
-      "RUBYOPT" => "-rbundler/setup",
-      &:read
-    )
+    2.times do |attempt|
+      out = IO.popen(
+        [RbConfig.ruby, "-e", script],
+        err: %i[child out],
+        "RUBYOPT" => "-rbundler/setup",
+        &:read
+      )
+      return out unless attempt.zero? && ruby_crash?(out)
+    end
+  end
+
+  def ruby_crash?(out)
+    out.include?("[BUG]") && !out.include?("RACTOR_OK")
   end
 end

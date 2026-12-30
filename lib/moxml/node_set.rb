@@ -98,10 +98,12 @@ module Moxml
           rows.each(&block)
           return self
         end
+        parent_stamp = hoisted_parent_stamp
+        adapter = Moxml::Node.adapter(@context)
         len = @nodes&.length
         all_direct = !@nodes.nil?
         rows.each do |node|
-          adopted = adopt_prewrapped(node)
+          adopted = adopt_prewrapped(node, adapter, parent_stamp)
           all_direct = false unless adopted.equal?(node)
           yield adopted
         end
@@ -278,12 +280,14 @@ module Moxml
           return rows.to_a.dup
         end
 
+        parent_stamp = hoisted_parent_stamp
+        adapter = Moxml::Node.adapter(@context)
         len = @nodes&.length
         all_direct = !@nodes.nil?
         result = Array.new(native_size)
         i = 0
         rows.each do |node|
-          adopted = adopt_prewrapped(node)
+          adopted = adopt_prewrapped(node, adapter, parent_stamp)
           all_direct = false unless adopted.equal?(node)
           result[i] = adopted
           i += 1
@@ -453,16 +457,31 @@ module Moxml
     # the stamp per visit was two ivar writes per node per walk
     # (the warm-walk profile's dominant frames). A generation
     # advance drops the memo, and the re-primed rows adopt fresh.
-    def adopt_prewrapped(node)
+    # The parent's resolved document-state stamp, hoisted out of the
+    # per-child adoption loop: every child of a prewrapped set shares
+    # the same parent document, so the parent's stamp is resolved
+    # once per traversal instead of once per node (leptris-ruby#808).
+    # nil when there is no parent or the parent is a plain wrapper
+    # (no leptris Identity stamp protocol): the child then resolves
+    # its own state.
+    def hoisted_parent_stamp
+      parent = @parent_node
+      return nil unless parent
+
+      parent.respond_to?(:doc_state_stamp) ? parent.doc_state_stamp : nil
+    end
+
+    def adopt_prewrapped(node, adapter = nil, parent_stamp = nil)
       unless node.is_a?(Moxml::Node)
         node = Moxml::Node.wrap(node, @context)
       end
       unless node.instance_variable_defined?(:@context)
-        node.prime_contract(node, @context, Moxml::Node.adapter(@context))
+        adapter ||= Moxml::Node.adapter(@context)
+        node.prime_contract(node, @context, adapter)
       end
       if @parent_node && !node.parent_node.equal?(@parent_node)
         node.parent_node = @parent_node
-        node.inherit_document_state(@parent_node)
+        node.inherit_document_state(@parent_node, parent_stamp)
       end
       node
     end
