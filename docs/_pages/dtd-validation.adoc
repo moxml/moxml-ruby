@@ -1,0 +1,132 @@
+---
+title: DTD validation
+nav_order: 14
+---
+
+== DTD validation
+
+=== Purpose
+
+Moxml ships a pure-Ruby XML 1.0 DTD parser and validating engine with
+`xmllint --valid` parity. Validation is opt-in: parsing stays unchanged,
+and a document is checked against its `DOCTYPE` only when you ask.
+
+The engine validates both the internal subset and the external
+`SYSTEM`/`PUBLIC` subset (resolved relative to the document's base URI),
+together with the document instance:
+
+* Content models: `EMPTY`, `ANY`, mixed content, element-only content,
+  sequences and choices with `?`, `*` and `+`, deterministic content
+  models (Unique Particle Attribution), and undeclared elements.
+* Attributes: `CDATA`, `ID`, `IDREF`/`IDREFS`, `ENTITY`/`ENTITIES`,
+  `NMTOKEN`/`NMTOKENS`, `NOTATION`, enumerations, `#REQUIRED`,
+  `#IMPLIED`, `#FIXED`, defaults, ID uniqueness, IDREF resolution,
+  validity of declared defaults, and XML 1.0 attribute-value
+  normalization.
+* DTD syntax and validity constraints: declaration grammar, duplicate
+  declarations, circular entity references, parameter entities,
+  conditional sections (`INCLUDE`/`IGNORE`), internal versus external
+  subsets, and `standalone` constraints.
+
+Validation works from the source text retained by `Moxml.parse`, so raw
+attribute values, character-reference provenance (for example literal
+whitespace versus `&#32;`), and XML 1.1 line ends are exact. Documents
+constructed or mutated through the DOM API are validated from the active
+adapter's tree instead.
+
+=== API
+
+[source,ruby]
+----
+doc = Moxml.parse(File.read("invoice.xml"), base_uri: "/path/to/invoice.xml")
+
+doc.dtd_valid?          # => true or false
+doc.dtd_errors          # => [] or [Moxml::DTD::ValidationError, ...]
+doc.validate_dtd!       # => self when valid; raises ValidationError otherwise
+doc.validate(:dtd)      # => same findings array as dtd_errors
+
+# Module-level equivalents
+Moxml::DTD.valid?(doc)
+Moxml::DTD.validate(doc)
+----
+
+A document with no `DOCTYPE` declaration is not DTD-valid: validation
+reports `no DTD found`, matching `xmllint --valid`.
+
+`validate_dtd!` raises `Moxml::DTD::ValidationError`, a subclass of
+`Moxml::ValidationError`. The raised error aggregates every finding in
+its `findings` array; the top-level accessors (`message`, `code`, `line`,
+`column`, `path`, `element`, `file`) describe the first finding.
+
+=== Findings and diagnostics
+
+Each finding is an `Moxml::DTD::ValidationError` with:
+
+* `code` — `MOXML_DTD_SYNTAX_ERROR` or `MOXML_DTD_VALIDITY_ERROR`.
+* `message` — a human-readable description.
+* `line` / `column` — 1-based source position when the source is
+  available (`nil` for DOM-only documents).
+* `path` / `element` — the element path and name the finding refers to.
+* `file` — the source file or DTD resource, when known.
+* `to_diagnostic` — the declared Precono diagnostic for routing through
+  `Moxml::Diagnostics`.
+
+Both codes are declared in `lib/moxml/diagnostics/profile.json` with
+error severity.
+
+=== Options
+
+Every entry point accepts the same keyword options:
+
+[source,ruby]
+----
+doc.dtd_errors(
+  base_uri: "/path/to/document.xml", # override the document base URI
+  resolver: ->(system_id, public_id, base_uri) { ... },
+  materialize_defaults: true         # or apply_defaults: true
+)
+----
+
+* `base_uri:` — overrides `document.base_uri` when resolving relative
+  system identifiers.
+* `resolver:` — a callable receiving `(system_id, public_id, base_uri)`
+  and returning `[content, base_uri]`, a content string, or `nil`.
+  Without it, only local files are resolved (including `file://` URIs);
+  network schemes are never fetched.
+* `materialize_defaults:` / `apply_defaults:` — materializes declared
+  default and `#FIXED` attribute values onto the tree before validating.
+
+=== Materializing defaults
+
+DTD attribute defaults are not written onto the DOM during parsing. To
+apply them explicitly, call `apply_dtd_defaults!` (which returns the
+document) or `Moxml::DTD.apply_defaults(doc)` (which returns the number
+of attributes added):
+
+[source,ruby]
+----
+doc.apply_dtd_defaults!                    # => doc
+Moxml::DTD.apply_defaults(doc)             # => number of attributes added
+doc.dtd_valid?                             # validation includes applied defaults
+----
+
+Calling `apply_dtd_defaults!` mutates the document's elements in place;
+`materialize_defaults: true` on a validation call does the same before
+validating.
+
+=== Standalone documents and external resources
+
+When the XML declaration says `standalone="yes"`, the engine enforces
+the standalone document-type constraints: references to external
+general entities from content or attribute values are rejected, as are
+whitespace characters whose provenance depends on the external subset.
+External parsed entities and external parameter entities are loaded
+through the local resolver when referenced unless standalone forbids
+them.
+
+=== Limits
+
+Parameter-entity and entity expansion is bounded (nesting depth and
+total expansion size), and recursive entity declarations are rejected,
+so hostile DTDs terminate with findings rather than exhausting the
+process.

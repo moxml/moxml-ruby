@@ -46,6 +46,9 @@ The seam between the wrapper layer and engine adapters — method groups, capabi
 link:xpath-2[XPath 2.0 and 3.1]::
 The opt-in XPath 2.0/3.1 lane of the reference engine — sequences, FLWOR, maps, arrays and JSON.
 
+link:dtd-validation[DTD validation]::
+Pure-Ruby DTD validation: content models, attributes, entity and parameter-entity handling, and diagnostics.
+
 link:error-handling[Error handling]::
 Comprehensive guide to Moxml's error classes and debugging.
 
