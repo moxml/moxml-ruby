@@ -5,7 +5,7 @@ module Moxml
     include Node
 
     def target
-      adapter.processing_instruction_target(@native)
+      adapter.processing_instruction_target(native)
     end
 
     # A PI's DOM name is its target (Nokogiri semantics); defined
@@ -15,7 +15,7 @@ module Moxml
     end
 
     def target=(new_target)
-      adapter.set_node_name(@native, new_target.to_s)
+      adapter.set_node_name(native, new_target.to_s)
     end
 
     # Returns the primary identifier for this processing instruction (its target)
@@ -25,11 +25,11 @@ module Moxml
     end
 
     def content
-      adapter.processing_instruction_content(@native)
+      adapter.processing_instruction_content(native)
     end
 
     def content=(new_content)
-      adapter.set_processing_instruction_content(@native, new_content.to_s)
+      adapter.set_processing_instruction_content(native, new_content.to_s)
     end
   end
 end

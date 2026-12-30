@@ -9,12 +9,12 @@ module Moxml
       # The adapter read is an FFI call plus (on several adapters) a
       # defensive string copy; names only change through name= and
       # native adoption, both of which clear this.
-      @name ||= adapter.node_name(@native)
+      @name ||= adapter.node_name(native)
     end
 
     def name=(value)
       @name = nil
-      adapter.set_node_name(@native, value)
+      adapter.set_node_name(native, value)
     end
 
     # Returns the primary identifier for this element (its tag name)
@@ -73,7 +73,7 @@ module Moxml
         # memo (as Element#text) — the adapter-level probe walks to
         # the document and the attachment store on every read, which
         # dominated the fast path.
-        value = adapter.bare_attr_value(@native, key)
+        value = adapter.bare_attr_value(native, key)
         return adapter.restore_entities(value, entity_marker_key) if value.is_a?(String) && entity_bearing?
 
         return value
@@ -129,7 +129,7 @@ module Moxml
       generation = attribute_value_generation
       @attribute_pairs = nil if @attribute_pairs_gen != generation
       @attribute_pairs_gen = generation
-      @attribute_pairs ||= adapter.attribute_pairs(@native)
+      @attribute_pairs ||= adapter.attribute_pairs(native)
     end
 
     # Create an element with attributes and attach it under this
@@ -140,13 +140,13 @@ module Moxml
     # add_child, minus two crossings and the intermediate churn.
     def add_element(name, attrs = {})
       # TODO.sota/04: one crossing when the binding serves it.
-      native_child = adapter.add_element_full(@native, name, attrs)
+      native_child = adapter.add_element_full(native, name, attrs)
       if native_child
         attach_built_child(native_child)
         return Moxml::Node.wrap_with(native_child, context, adapter)
       end
       native_child = adapter.create_element_with_attrs(
-        @native, name, attrs
+        native, name, attrs
       )
       if native_child
         attach_built_child(native_child)
@@ -182,11 +182,11 @@ module Moxml
       # per item.
       @attributes ||= begin
         ctx = context
-        wrapped = adapter.wrapped_attributes(@native, ctx)
+        wrapped = adapter.wrapped_attributes(native, ctx)
         if wrapped
           NodeSet.new(wrapped, ctx, self, prewrapped: true)
         else
-          NodeSet.new(adapter.attributes(@native), ctx, self)
+          NodeSet.new(adapter.attributes(native), ctx, self)
         end
       end
     end
@@ -207,7 +207,7 @@ module Moxml
     def elements
       @elements = nil if @elements_gen != context.children_generation
       @elements_gen = context.children_generation
-      @elements ||= NodeSet.new(adapter.element_children(@native), context, self,
+      @elements ||= NodeSet.new(adapter.element_children(native), context, self,
                                 prewrapped: adapter.element_children_prewrapped?)
     end
     alias element_children elements
@@ -237,7 +237,7 @@ module Moxml
                 else
                   raise ArgumentError, "children= accepts String, Node, or Array"
                 end
-      adapter.replace_children(@native, natives)
+      adapter.replace_children(native, natives)
       @text = nil
       context.bump_children_generation
       invalidate_children_cache!
@@ -252,7 +252,7 @@ module Moxml
     # where the large-document memory went.
     def parse_host_wrapper(markup, **options)
       wrapper = context.parse_fragment(
-        markup, host: adapter.document(@native), **options
+        markup, host: adapter.document(native), **options
       ).first
       wrapper ? wrapper.children.to_a : []
     end
@@ -272,9 +272,9 @@ module Moxml
       docs.delete_if { |d| d.equal?(document) }
       return if docs.empty?
 
-      existing = adapter.attachments.get(@native, :children_source_docs)
+      existing = adapter.attachments.get(native, :children_source_docs)
       merged = existing ? (existing + docs).uniq : docs
-      adapter.attachments.set(@native, :children_source_docs, merged)
+      adapter.attachments.set(native, :children_source_docs, merged)
     end
 
     # Removes the attribute named by XML-correct resolution — a
@@ -342,7 +342,7 @@ module Moxml
       prefix = nil if prefix.to_s.empty?
       return self unless declared_namespace(prefix)
 
-      adapter.remove_namespace_definition(@native, prefix)
+      adapter.remove_namespace_definition(native, prefix)
       invalidate_namespace_cache!
       self
     end
@@ -359,7 +359,7 @@ module Moxml
       generation = context.namespace_scope_generation
       if @namespace_gen != generation
         @namespace_gen = generation
-        ns = adapter.namespace(@native)
+        ns = adapter.namespace(native)
         @namespace = ns && owned_namespace(ns)
       end
       @namespace
@@ -370,9 +370,9 @@ module Moxml
     def namespace=(ns_or_hash)
       if ns_or_hash.is_a?(Hash)
         prefix, uri = ns_or_hash.to_a.first
-        adapter.set_namespace(@native, declare_namespace(prefix, uri))
+        adapter.set_namespace(native, declare_namespace(prefix, uri))
       else
-        adapter.set_namespace(@native, ns_or_hash&.native)
+        adapter.set_namespace(native, ns_or_hash&.native)
       end
       invalidate_namespace_cache!
     end
@@ -405,7 +405,7 @@ module Moxml
     def namespace_definitions
       return @namespace_definitions unless @namespace_definitions.nil?
 
-      @namespace_definitions = adapter.namespace_definitions(@native).map do |ns|
+      @namespace_definitions = adapter.namespace_definitions(native).map do |ns|
         owned_namespace(ns)
       end
     end
@@ -414,7 +414,7 @@ module Moxml
     # pairs (nil prefix = default namespace) — not the inherited
     # scope. The shape materialize records carry (issue #138).
     def declared_namespaces
-      adapter.namespace_definitions(@native).map do |ns|
+      adapter.namespace_definitions(native).map do |ns|
         wrapper = owned_namespace(ns)
         [wrapper.prefix, wrapper.uri]
       end
@@ -425,7 +425,7 @@ module Moxml
     def in_scope_namespaces
       generation = context.namespace_scope_generation
       if @in_scope_namespaces.nil? || @in_scope_generation != generation
-        @in_scope_namespaces = adapter.in_scope_namespaces(@native).map do |ns|
+        @in_scope_namespaces = adapter.in_scope_namespaces(native).map do |ns|
           owned_namespace(ns)
         end
         @in_scope_generation = generation
@@ -448,7 +448,7 @@ module Moxml
       @text = nil if @text_gen != context.children_generation
       @text_gen = context.children_generation
       @text ||= begin
-        val = adapter.text_content(@native)
+        val = adapter.text_content(native)
         # Entity-free documents (the common case) skip the marker
         # restore scans entirely — the per-wrapper entity_bearing?
         # memo rides the adapter's serialize generation.
@@ -463,7 +463,7 @@ module Moxml
       # A text write replaces the whole child list; the generation
       # bump also retires @elements/@children memos across wrappers.
       context.bump_children_generation
-      adapter.set_text_content(@native, normalize_xml_value(content))
+      adapter.set_text_content(native, normalize_xml_value(content))
       invalidate_children_cache!
     end
 
@@ -486,11 +486,11 @@ module Moxml
     # Returns inner text without entity marker restoration.
     # Used internally when raw content with markers is needed (e.g., for DOM construction).
     def raw_inner_text
-      adapter.inner_text(@native)
+      adapter.inner_text(native)
     end
 
     def inner_xml
-      adapter.inner_xml(@native)
+      adapter.inner_xml(native)
     end
 
     def inner_xml=(xml)
@@ -504,7 +504,7 @@ module Moxml
       # children= does (moxml#310) — text and elements memos across
       # wrappers recompute on next read.
       context.bump_children_generation
-      adapter.replace_children(@native, nodes.map(&:native))
+      adapter.replace_children(native, nodes.map(&:native))
       invalidate_children_cache!
     end
 
@@ -640,13 +640,13 @@ module Moxml
       # scope generation only while scopes are active, and this write's
       # bump must fan out to every wrapper's memoized scope reads.
       context.mark_namespaces_active!
-      created = adapter.create_namespace(@native, prefix, uri,
+      created = adapter.create_namespace(native, prefix, uri,
                                          namespace_validation_mode: context.config.namespace_validation_mode)
       # A default declaration reaches the unprefixed elements already
       # below, exactly as a node attached under it is bound (#655) —
       # on the engines whose link does not follow the declaration.
       if prefix.nil? && !adapter.namespace_resolves_runtime_declarations?
-        adapter.rebind_default_subtree(@native, created)
+        adapter.rebind_default_subtree(native, created)
       end
       created
     rescue ValidationError => e
@@ -659,7 +659,7 @@ module Moxml
     # namespace) as a Namespace wrapper, or nil. Read off the adapter,
     # not the memo: the declaration memo lags this very write.
     def declared_namespace(prefix)
-      adapter.namespace_definitions(@native).each do |native|
+      adapter.namespace_definitions(native).each do |native|
         wrapper = owned_namespace(native)
         return wrapper if wrapper.prefix.to_s == prefix.to_s
       end

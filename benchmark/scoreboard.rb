@@ -65,12 +65,6 @@ module Scoreboard
       "runner-window variance (2026-10-26/27: 6.17x-8.48x across runs)",
     "walk+read (warm)" =>
       "runner-window variance (2026-10-26/27: 0.54x-0.76x across runs)",
-    "walk+read (cold)" =>
-      "permanent trade #834: per-node wrapper mint + GC churn (engine " \
-      "children mint; ask leptris-ruby#808)",
-    "children recursion (cold)" =>
-      "permanent trade #834: per-node wrapper mint + GC churn (engine " \
-      "children mint; ask leptris-ruby#808)",
     "build add_element" =>
       "permanent trade #834: engine add_element_full construction " \
       "crossing (59% of the build; 0.82x-0.91x across runs)",
@@ -517,11 +511,9 @@ module Scoreboard
     lines << ""
     lines << "*Parity rows* must stay at or above the 0.95 measurement " \
              "floor. *Structural rows* are measured and trend-locked " \
-             "(10% regression tolerance); the rows below parity are a " \
-             "decided permanent trade (moxml-ruby#834) — the per-node / " \
-             "per-result wrapper mint (leptris C mint; ask " \
-             "leptris-ruby#808), not evaluator work. *Data API* rows " \
-             "are informational."
+             "(10% regression tolerance); the rows still below parity " \
+             "are a decided permanent trade (moxml-ruby#834), not " \
+             "evaluator work. *Data API* rows are informational."
     lines << ""
     block = "#{ADOC_BEGIN}\n#{lines.join("\n")}#{ADOC_END}"
     File.write(ADOC_PATH, text.sub(pattern, block))
@@ -540,9 +532,10 @@ module Scoreboard
       markdown_table(results),
       "",
       "Parity rows are the commitment (0.95 measurement floor); " \
-      "structural rows are tracked (10% regression tolerance) — rows " \
-      "below parity are a decided permanent trade (wrapper mint; " \
-      "moxml-ruby#834), documented in `benchmark/README.md`.",
+      "structural rows are tracked (10% regression tolerance) — " \
+      "remaining rows below parity are a decided permanent trade " \
+      "(wrapper mint; moxml-ruby#834), documented in " \
+      "`benchmark/README.md`.",
     ]
     File.write(MARKDOWN_PATH, "#{lines.join("\n")}\n")
     warn "scoreboard: wrote #{MARKDOWN_PATH}"

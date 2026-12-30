@@ -5,11 +5,11 @@ module Moxml
     include Node
 
     def content
-      adapter.cdata_content(@native)
+      adapter.cdata_content(native)
     end
 
     def content=(text)
-      adapter.set_cdata_content(@native, normalize_xml_value(text))
+      adapter.set_cdata_content(native, normalize_xml_value(text))
     end
 
     # See Moxml::Text#text — Node#text's base is "" for non-elements.

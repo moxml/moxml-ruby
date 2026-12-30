@@ -65,22 +65,21 @@ SCORE_LOCK=1 SCORE_BASELINE=benchmark/scoreboard.json \
 
 Rows with a tracked upstream regression or a decided permanent trade
 are logged as paused and do not fail the lock (`KNOWN_REGRESSIONS` in
-`scoreboard.rb`); they stay measured and published. The structural
-rows below parity are a decided permanent trade (moxml-ruby#834): the
-mechanism is the per-node / per-result wrapper mint, not evaluator
-work.
+`scoreboard.rb`); they stay measured and published. The remaining
+structural rows below parity are a decided permanent trade
+(moxml-ruby#834): the mechanism is the per-node / per-result wrapper
+mint, not evaluator work.
 
-- `walk+read (cold)` / `children recursion (cold)`: every node the
-  facade hands a consumer is a contract-carrying wrapper with its own
-  identity/invalidation state (the leptris C mint allocates the
-  wrapper; the first `prime_contract` write allocates its ivar table),
-  while nokogiri hands out thin handles. StackProf on the cold walk:
-  54% `Leptris::XML::NativeNode#children` (engine mint), 29.5%
-  `NodeSet#adopt_prewrapped` + `prime_contract`, 99.95% of CPU samples
-  in GC marking/sweeping — GC/churn-bound. The engine asks
-  leptris-ruby#527/#622 answered (hot C readers, klass-injected mint,
-  set-attribute) and lifted the parity rows; a non-allocating wrapper
-  or GC-surviving bulk mint is tracked at leptris-ruby#808.
+- `walk+read (cold)` / `children recursion (cold)`: resolved
+  (leptris-ruby#808): the cold-walk wrapper state (native self,
+  context, adapter, parent link, document-state stamp, children memo
+  and generation) now lives in native struct slots instead of a
+  per-wrapper Ruby ivar table, `children`/`text` run on the C hot
+  faces with bulk slot adoption, and the prewrapped `NodeSet#each`
+  serves the adopted rows directly in C. Measured 1.00x / 1.23x
+  against nokogiri on the 300-record catalog (allocs 7,232 / 5,732 vs
+  7,513 / 7,213); the rows left the pause list and now fail the lock
+  on a real regression.
 - `xpath //field (each)`: the NodeSet machinery itself is at parity or
   better (iterating a materialized set ~55 us vs nokogiri ~90 us; a
   fresh lazy `xpath` eval is 3x nokogiri's). The gap is the per-result

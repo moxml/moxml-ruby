@@ -30,12 +30,12 @@ module Moxml
     # The backing read, no marker handling; the native lanes override
     # it with the C face.
     def backing_content
-      adapter.text_content(@native)
+      adapter.text_content(native)
     end
 
     def content=(text)
       @content = nil
-      adapter.set_text_content(@native, normalize_xml_value(text))
+      adapter.set_text_content(native, normalize_xml_value(text))
     end
 
     def to_s

@@ -127,6 +127,11 @@ module Moxml
       self
     end
 
+    # Ruby contract preserved for the C fast-path `each` installed by
+    # the leptris adapter (leptris-ruby#808): every non-fast shape
+    # forwards here with the caller's block intact.
+    alias_method :__each_ruby, :each
+
     def [](index)
       case index
       when Integer
@@ -475,7 +480,7 @@ module Moxml
       unless node.is_a?(Moxml::Node)
         node = Moxml::Node.wrap(node, @context)
       end
-      unless node.instance_variable_defined?(:@context)
+      unless node.primed?
         adapter ||= Moxml::Node.adapter(@context)
         node.prime_contract(node, @context, adapter)
       end

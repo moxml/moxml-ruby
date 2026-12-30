@@ -15,7 +15,29 @@ module Moxml
 
     RESERVED_NAMESPACE_PREFIXES = %w[xml xmlns].freeze
 
-    attr_reader :native, :context
+    # Readers as methods (not attr_reader): the leptris Identity
+    # wrapper classes store the contract state in embedded native
+    # slots (leptris-ruby#808) and override these readers, so the
+    # shared behavior below reaches the slot through the method.
+    def native
+      @native
+    end
+
+    # Writer paired with #native: the leptris Identity classes override
+    # it with the embedded native slot (leptris-ruby#808).
+    def native=(new_native)
+      @native = new_native
+    end
+
+    def context
+      @context
+    end
+
+    # True once the contract state is primed (the leptris Identity
+    # classes override this with their embedded-slot check).
+    def primed?
+      instance_variable_defined?(:@context)
+    end
 
     # adapter/node_type are primed by Node.wrap, which resolves both
     # before choosing the wrapper class — a fresh wrapper would
@@ -57,16 +79,17 @@ module Moxml
     end
 
     def refresh_native!(new_native)
-      unless new_native.equal?(@native)
+      unless new_native.equal?(native)
         # Cache-stable binding nodes carry the wrapper in an ivar
         # (see Node.wrap_with) — re-point it there; other natives
         # ride the context map.
-        if @native.instance_variable_defined?(:@moxml_wrapper)
-          @native.instance_variable_set(:@moxml_wrapper, nil)
+        old = native
+        if old.instance_variable_defined?(:@moxml_wrapper)
+          old.instance_variable_set(:@moxml_wrapper, nil)
         else
-          context.unregister_wrapper(@native)
+          context.unregister_wrapper(old)
         end
-        @native = new_native
+        self.native = new_native
         if new_native.instance_variable_defined?(:@c_address)
           new_native.instance_variable_set(:@moxml_wrapper, self)
         else
@@ -78,21 +101,26 @@ module Moxml
     end
 
     # Wrapper-local memos derived from the native (name, attribute
-    # reads) die with the native they were computed from.
+    # reads) die with the native they were computed from. Guarded
+    # writes: a nil write on an unset ivar materializes the table
+    # (an allocation on embedded-slot wrappers that carry no ivars).
     def clear_native_memo!
-      @name = nil
-      @attribute_cache = nil
-      @entity_bearing_gen = nil
-      @parent = nil
-      @parent_gen = nil
-      @next_sibling = nil
-      @next_sibling_gen = nil
-      @previous_sibling = nil
-      @previous_sibling_gen = nil
+      @name = nil unless @name.nil?
+      @attribute_cache = nil unless @attribute_cache.nil?
+      @entity_bearing_gen = nil if defined?(@entity_bearing_gen)
+      @entity_bearing = nil if defined?(@entity_bearing)
+      @parent = nil if defined?(@parent)
+      @parent_gen = nil if defined?(@parent_gen)
+      @next_sibling = nil if defined?(@next_sibling)
+      @next_sibling_gen = nil if defined?(@next_sibling_gen)
+      @previous_sibling = nil if defined?(@previous_sibling)
+      @previous_sibling_gen = nil if defined?(@previous_sibling_gen)
+      @text = nil if defined?(@text)
+      @text_gen = nil if defined?(@text_gen)
     end
 
     def document
-      Moxml::Node.wrap(adapter.document(@native), context)
+      Moxml::Node.wrap(adapter.document(native), context)
     end
 
     def parent
@@ -104,35 +132,67 @@ module Moxml
       gen = context.children_generation
       if @parent_gen != gen
         @parent_gen = gen
-        native = adapter.parent(@native)
-        @parent = native && Moxml::Node.wrap(native, context)
+        parent_native = adapter.parent(native)
+        @parent = parent_native && Moxml::Node.wrap(parent_native, context)
       end
       @parent
     end
 
-    def children
+    # Children-memo accessors: plain wrappers keep the memo in ivars;
+    # the leptris Identity classes override these with embedded native
+    # slots so the cold walk allocates no ivar table (leptris-ruby#808).
+    def children_memo
+      @children
+    end
+
+    def children_memo=(value)
+      @children = value
+    end
+
+    def children_memo_clear
+      @children = nil unless @children.nil?
+    end
+
+    def children_gen
+      @children_gen
+    end
+
+    def children_gen=(value)
+      @children_gen = value
+    end
+
+    # The generic adapter-crossing children resolution: every wrapper
+    # kind (and the entity-bearing / non-Identity fallback of the
+    # leptris hot children face, leptris-ruby#808) reaches it.
+    def __generic_children
       # Generation-checked memo: mutations bump the context counter, so
       # this self-invalidates even when the same logical node is served
       # by multiple wrapper representations (native vs binding duality).
-      @children = nil if @children_gen != context.children_generation
-      @children_gen = context.children_generation
-      @children ||= begin
-        # The wrapper's entity memo picks the adapter read: the plain
-        # one-positional-argument #children for marker-free nodes, or
-        # the companion #children_with_entity_bearing for marker-bearing
-        # ones. Both adapter entry points take exactly one positional
-        # argument, so downstream one-argument #children overrides
-        # keep working whatever the entity state (issue #218,
-        # metanorma/metanorma#1828).
-        natives = if entity_bearing?
-                    adapter.children_with_entity_bearing(@native)
-                  else
-                    adapter.children(@native)
-                  end
-        natives = natives.map { adapter.patch_node(_1, @native) } if adapter.patches_children?
-        NodeSet.new(natives, context, self)
+      gen = context.children_generation
+      if children_gen != gen
+        children_memo_clear
+        self.children_gen = gen
       end
+      memo = children_memo
+      return memo if memo
+
+      # The wrapper's entity memo picks the adapter read: the plain
+      # one-positional-argument #children for marker-free nodes, or
+      # the companion #children_with_entity_bearing for marker-bearing
+      # ones. Both adapter entry points take exactly one positional
+      # argument, so downstream one-argument #children overrides
+      # keep working whatever the entity state (issue #218,
+      # metanorma/metanorma#1828).
+      natives = if entity_bearing?
+                  adapter.children_with_entity_bearing(native)
+                else
+                  adapter.children(native)
+                end
+      natives = natives.map { adapter.patch_node(_1, native) } if adapter.patches_children?
+      self.children_memo = NodeSet.new(natives, context, self)
     end
+
+    alias_method :children, :__generic_children
 
     def next_sibling
       # Same clock as parent: sibling links are the parent's child
@@ -140,7 +200,7 @@ module Moxml
       gen = context.children_generation
       if @next_sibling_gen != gen
         @next_sibling_gen = gen
-        native = adapter.next_sibling(@native)
+        native = adapter.next_sibling(self.native)
         @next_sibling = native && Moxml::Node.wrap(native, context)
       end
       @next_sibling
@@ -150,7 +210,7 @@ module Moxml
       gen = context.children_generation
       if @previous_sibling_gen != gen
         @previous_sibling_gen = gen
-        native = adapter.previous_sibling(@native)
+        native = adapter.previous_sibling(self.native)
         @previous_sibling = native && Moxml::Node.wrap(native, context)
       end
       @previous_sibling
@@ -296,7 +356,7 @@ module Moxml
       # fragment is born in the host's pool, so attaching it is a
       # same-document move instead of a cross-document adoption that
       # retains the source document for the host's life.
-      host = adapter.document(@native)
+      host = adapter.document(native)
       return context.parse_fragment(markup, host: host).to_a if declarations.empty?
 
       wrapper = context.parse_fragment(
@@ -351,7 +411,7 @@ module Moxml
       end
       adopt_moved_marker_keys(node)
       a = adapter
-      inserted = a.add_child(@native, node.native)
+      inserted = a.add_child(native, node.native)
       if a.add_child_returns_native? && inserted &&
           !inserted.equal?(node.native)
         node.refresh_native!(inserted)
@@ -359,7 +419,7 @@ module Moxml
       # Refresh native in case adapter changed identity (e.g., LibXML
       # doc.root=); stable-identity adapters skip the round trip.
       unless a.native_identity_stable?
-        refreshed = adapter.actual_native(node.native, @native)
+        refreshed = adapter.actual_native(node.native, native)
         node.refresh_native!(refreshed) if refreshed && refreshed != node.native
       end
       # The wrapper-side parent link rides the adapter's capability
@@ -381,7 +441,7 @@ module Moxml
       context.bump_children_generation
       node = prepare_node(node)
       absorb_namespace_activity(node)
-      inserted = adapter.add_previous_sibling(@native, node.native)
+      inserted = adapter.add_previous_sibling(native, node.native)
       refresh_inserted_native(node, inserted)
       # Invalidate the parent's memoized children list. The wrapper-side
       # @parent_node link is only set when this node was yielded through a
@@ -431,16 +491,16 @@ module Moxml
       # (add_child sets it); the adapter resolution covers
       # link-less wrappers (at()-resolved nodes), whose parents are
       # canonical since #313.
-      return self if @parent_node.nil? && parent.nil?
+      return self if parent_node.nil? && parent.nil?
 
       context.bump_children_generation
       invalidate_parent_children_cache!
-      adapter.remove(@native)
+      adapter.remove(native)
       # The wrapper-side parent link dies with the attach — leaving it
       # stale makes a later #remove's guard trust a parent that no
       # longer exists and push an already-detached node into the
       # engine (leptris: "Not found").
-      @parent_node = nil
+      self.parent_node = nil
       @parent = nil if defined?(@parent)
       @next_sibling = nil if defined?(@next_sibling)
       @previous_sibling = nil if defined?(@previous_sibling)
@@ -477,10 +537,10 @@ module Moxml
       node = prepare_node(node)
       absorb_namespace_activity(node)
       invalidate_parent_children_cache!
-      adapter.replace(@native, node.native)
+      adapter.replace(native, node.native)
       # Self is detached by the replace — drop the stale parent link
       # (see #remove).
-      @parent_node = nil
+      self.parent_node = nil
       @parent = nil if defined?(@parent)
       @next_sibling = nil if defined?(@next_sibling)
       @previous_sibling = nil if defined?(@previous_sibling)
@@ -545,7 +605,7 @@ module Moxml
                             merged
                           end
 
-      result = adapter.serialize(@native, serialize_options)
+      result = adapter.serialize(native, serialize_options)
       result = apply_line_ending(result, serialize_options[:line_ending])
 
       # Restore entity markers to named entity references; skipped
@@ -578,12 +638,12 @@ module Moxml
         @entity_bearing
       else
         @entity_bearing_gen = gen
-        @entity_bearing = adapter.entity_bearing?(@native)
+        @entity_bearing = adapter.entity_bearing?(native)
       end
     end
 
     def xpath(expression, namespaces = {})
-      result = adapter.xpath(@native, expression, namespaces,
+      result = adapter.xpath(native, expression, namespaces,
                              context: context)
       # Adapter contract: Array<native> | LazyNodeSet | scalar.
       # Scalars (count(), string-length(), booleans) pass through
@@ -632,7 +692,7 @@ module Moxml
     # Document#at_xpath).
     def at_xpath(expression, namespaces = {})
       if adapter.native_at_xpath?
-        result = adapter.at_xpath(@native, expression, namespaces)
+        result = adapter.at_xpath(native, expression, namespaces)
         return result if scalar_result?(result)
 
         return Moxml::Node.wrap(result, context)
@@ -666,8 +726,8 @@ module Moxml
     # doc.css("p, b")); the comma list is one XPath union (moxml#861).
     def css(*expressions)
       NodeSet.new(
-        adapter.xpath(@native, Css.to_xpath(expressions.join(", "),
-                                            absolute: document?),
+        adapter.xpath(native, Css.to_xpath(expressions.join(", "),
+                                           absolute: document?),
                       context: context),
         context,
       )
@@ -675,7 +735,7 @@ module Moxml
 
     def at_css(*expressions)
       Node.wrap(
-        adapter.at_xpath(@native,
+        adapter.at_xpath(native,
                          Css.to_xpath(expressions.join(", "),
                                       absolute: document?)),
         context,
@@ -778,7 +838,7 @@ module Moxml
     def namespace
       return nil unless element?
 
-      ns = adapter.namespace(@native)
+      ns = adapter.namespace(native)
       ns && owned_namespace(ns)
     end
 
@@ -787,7 +847,7 @@ module Moxml
     def namespaces
       return [] unless element?
 
-      adapter.namespace_definitions(@native).map { |ns| owned_namespace(ns) }
+      adapter.namespace_definitions(native).map { |ns| owned_namespace(ns) }
     end
 
     # Nokogiri parity: every node answers #attributes — an empty
@@ -804,7 +864,7 @@ module Moxml
     # adapter delegates to the engine's native document face (its
     # element-level declaration removal is unavailable — #653).
     def remove_namespaces!
-      if adapter.native_remove_namespaces(@native)
+      if adapter.native_remove_namespaces(native)
         traverse do |node|
           node.invalidate_namespace_cache! if node.element?
         end
@@ -851,7 +911,7 @@ module Moxml
 
       # Adapters with a C-side subtree walk take it in one
       # dispatch; the recursive children walk stays the fallback.
-      return if adapter.walk_descendants(@native, context, &block)
+      return if adapter.walk_descendants(native, context, &block)
 
       children.each do |child|
         yield child
@@ -931,7 +991,7 @@ module Moxml
       # same_node? (not native.equal?): one engine can hand out two
       # wrapper classes over the same node (native layer + binding —
       # moxml#863), so the identity is the adapter's.
-      index = siblings.index { |child| adapter.same_node?(child.native, @native) }
+      index = siblings.index { |child| adapter.same_node?(child.native, native) }
       return NodeSet.new([], context) if index.nil?
 
       NodeSet.new(siblings[(index + 1)..].map(&:native), context)
@@ -945,7 +1005,7 @@ module Moxml
       return NodeSet.new([], context) unless parent
 
       siblings = parent.children.to_a
-      index = siblings.index { |child| adapter.same_node?(child.native, @native) }
+      index = siblings.index { |child| adapter.same_node?(child.native, native) }
       return NodeSet.new([], context) if index.nil?
 
       NodeSet.new(siblings[0...index].map(&:native), context)
@@ -988,7 +1048,7 @@ module Moxml
 
     # Deep copy of the node (both dup and clone create deep copies for XML nodes)
     def dup
-      Moxml::Node.wrap(adapter.duplicate_node(@native), context)
+      Moxml::Node.wrap(adapter.duplicate_node(native), context)
     end
 
     # Deliberately identical to #dup: a deep structural copy is the
@@ -1034,7 +1094,7 @@ module Moxml
     #
     # @return [Integer, nil]
     def line_number
-      adapter.line_number(@native)
+      adapter.line_number(native)
     end
 
     # {line, col_start, col_end} where the engine exposes source
@@ -1042,7 +1102,7 @@ module Moxml
     # answer zeros upstream — distinguishable from nil by callers
     # that care.
     def source_position
-      adapter.source_position(@native)
+      adapter.source_position(native)
     end
 
     # Source byte offset of this node's markup (`<` of its start tag)
@@ -1051,7 +1111,7 @@ module Moxml
     #
     # @return [Integer, nil]
     def byte_offset
-      adapter.byte_offset(@native)
+      adapter.byte_offset(native)
     end
 
     # Complete source byte span of this node as { start:, end: } when
@@ -1062,7 +1122,7 @@ module Moxml
     #
     # @return [Hash, nil]
     def source_span
-      adapter.source_span(@native)
+      adapter.source_span(native)
     end
 
     # Content-defined Merkle digest of this subtree (issue #173,
@@ -1074,7 +1134,7 @@ module Moxml
     #
     # @return [Integer, nil]
     def digest(drop_ws_text: false)
-      adapter.digest(@native, drop_ws_text: drop_ws_text)
+      adapter.digest(native, drop_ws_text: drop_ws_text)
     end
 
     def outer_xml
@@ -1110,7 +1170,7 @@ module Moxml
       # native read layer hand out two wrapper classes over one C
       # node, and raw native == is false across that seam.
       other.is_a?(Moxml::Node) &&
-        adapter.same_node?(@native, other.native)
+        adapter.same_node?(native, other.native)
     end
 
     def element?; node_type_cached == :element; end
@@ -1138,7 +1198,7 @@ module Moxml
     end
 
     def node_type_cached
-      @node_type_cached ||= adapter.node_type(@native)
+      @node_type_cached ||= adapter.node_type(native)
     end
     private :node_type_cached
 
@@ -1157,7 +1217,15 @@ module Moxml
     # Internal: Set the parent node for cache invalidation tracking.
     # Called by NodeSet, Document, Element when establishing parent-child
     # relationships. Public to allow cross-class usage within Moxml internals.
-    attr_accessor :parent_node
+    # Readers as methods: the leptris Identity classes carry the link in
+    # an embedded native slot (leptris-ruby#808).
+    def parent_node
+      @parent_node
+    end
+
+    def parent_node=(node)
+      @parent_node = node
+    end
 
     # A namespace wrapper owned by this node. The XPath data model
     # gives each element its own namespace nodes while adapters share
@@ -1198,7 +1266,7 @@ module Moxml
     # several documents (parses and created documents alike).
     def adopt_moved_marker_keys(node)
       dest_doc = begin
-        adapter.document(@native)
+        adapter.document(native)
       rescue StandardError
         nil
       end
@@ -1218,13 +1286,13 @@ module Moxml
       # Only nil an EXISTING memo: nil-assignment materializes an
       # unset ivar (object-shape transition), and the builder hot
       # path invalidates parents whose children memo was never read.
-      @children = nil unless @children.nil?
+      children_memo_clear
     end
 
     # Invalidate parent's cached children when this node
     # is removed/replaced from its parent's child list.
     def invalidate_parent_children_cache!
-      @parent_node&.invalidate_children_cache!
+      parent_node&.invalidate_children_cache!
     end
 
     private
@@ -1292,7 +1360,7 @@ module Moxml
     # scratch document per text and hands the attach a cross-document
     # move. Nil for a detached node.
     def text_owner_document
-      adapter.document(@native)
+      adapter.document(native)
     rescue StandardError
       nil
     end
@@ -1303,7 +1371,7 @@ module Moxml
       return options.fetch(:declaration, false) unless is_a?(Document)
 
       # For Document nodes, delegate to adapter for native state check
-      adapter.has_declaration?(@native, self)
+      adapter.has_declaration?(native, self)
     end
 
     def apply_line_ending(xml, line_ending)
@@ -1472,8 +1540,8 @@ module Moxml
       # The C mint leaves the node un-primed (@context unset) — prime
       # on first wrap. Conditionally: an already-primed identity (a
       # walked node) must not lose @parent_node to a re-prime.
-      if node.is_a?(Node) && node.instance_variable_get(:@native).equal?(node)
-        node.prime_contract(node, context, adapter) unless node.instance_variable_defined?(:@context)
+      if node.is_a?(Node) && node.native.equal?(node)
+        node.prime_contract(node, context, adapter) unless node.primed?
         return node
       end
 
@@ -1514,7 +1582,7 @@ module Moxml
         # later wrap through the fast path above.
         if extended.equal?(node) && extended.is_a?(Node)
           extended.prime_contract(extended, context, adapter, type) unless
-            extended.instance_variable_defined?(:@context)
+            extended.primed?
           return extended
         end
 
