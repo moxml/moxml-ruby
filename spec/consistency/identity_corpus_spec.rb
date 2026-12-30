@@ -80,10 +80,10 @@ RSpec.describe "identity corpus (moxml#878)" do
     failures = []
     roundtrip_rows.each do |row|
       got = Moxml.new.parse(row["input"]).root.to_xml(indent: 0)
-      next if got == row["output"]
-
-      failures << "#{row['id']}: got #{got.inspect}, " \
-                  "want #{row['output'].inspect}"
+      unless got == row["output"]
+        failures << "#{row['id']}: got #{got.inspect}, " \
+                    "want #{row['output'].inspect}"
+      end
     rescue StandardError => e
       failures << "#{row['id']}: errored #{e.class}: #{e.message.lines.first}"
     end
@@ -96,10 +96,10 @@ RSpec.describe "identity corpus (moxml#878)" do
     xpath_rows.each do |row|
       doc = Moxml.new.parse(row["xml"])
       got = xpath_answer(doc.xpath(row["expression"]))
-      next if got == row["result"]
-
-      failures << "#{row['id']}: got #{got.inspect}, " \
-                  "want #{row['result'].inspect}"
+      unless got == row["result"]
+        failures << "#{row['id']}: got #{got.inspect}, " \
+                    "want #{row['result'].inspect}"
+      end
     rescue StandardError => e
       failures << "#{row['id']}: errored #{e.class}: #{e.message.lines.first}"
     end
@@ -119,10 +119,10 @@ RSpec.describe "identity corpus (moxml#878)" do
                     "want #{row['canonical'].inspect}"
       end
       digest = Digest::SHA256.hexdigest(canonical)
-      next if digest == row["digest"]
-
-      failures << "#{row['id']}: digest got #{digest.inspect}, " \
-                  "want #{row['digest'].inspect}"
+      unless digest == row["digest"]
+        failures << "#{row['id']}: digest got #{digest.inspect}, " \
+                    "want #{row['digest'].inspect}"
+      end
     rescue StandardError => e
       failures << "#{row['id']}: errored #{e.class}: #{e.message.lines.first}"
     end
@@ -138,10 +138,10 @@ RSpec.describe "identity corpus (moxml#878)" do
                   "want code #{row['code']}"
     rescue Moxml::ParseError => e
       got = Moxml::IdentityCases.error_code(e.message)
-      next if got == row["code"]
-
-      failures << "#{row['id']}: got code #{got}, " \
-                  "want #{row['code']} (#{e.message.lines.first})"
+      unless got == row["code"]
+        failures << "#{row['id']}: got code #{got}, " \
+                    "want #{row['code']} (#{e.message.lines.first})"
+      end
     end
     IdentityCorpusResults.record("error_taxonomy", failures)
     expect(failures).to be_empty,
@@ -159,11 +159,11 @@ RSpec.describe "identity corpus (moxml#878)" do
                     "#{observation['elements'].inspect}, " \
                     "want #{row['elements'].inspect}"
       end
-      next if observation["attributes"] == row["attributes"]
-
-      failures << "#{row['id']}: attributes got " \
-                  "#{observation['attributes'].inspect}, " \
-                  "want #{row['attributes'].inspect}"
+      unless observation["attributes"] == row["attributes"]
+        failures << "#{row['id']}: attributes got " \
+                    "#{observation['attributes'].inspect}, " \
+                    "want #{row['attributes'].inspect}"
+      end
     rescue StandardError => e
       failures << "#{row['id']}: errored #{e.class}: #{e.message.lines.first}"
     end
