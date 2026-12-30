@@ -13,7 +13,7 @@ RSpec.describe Moxml::Document do
   def with_leptris
     ctx = Moxml.new(:leptris)
     yield ctx
-  rescue StandardError, LoadError
+  rescue Moxml::AdapterError, LoadError
     skip "leptris adapter unavailable"
   end
 
@@ -25,9 +25,9 @@ RSpec.describe Moxml::Document do
 
   it "surfaces duplicate-attribute recoveries with kind and message" do
     with_leptris do |ctx|
-      doc = ctx.parse(%(<r a="1" a="2"/>), recover: true) ||
-        ctx.parse(%(<r a="1" a="2"/>))
-      next skip "engine recovered without diagnostics" if doc.nil?
+      # The recover lane is strict: false; a strict parse rejects
+      # duplicate attributes outright (engine 1.10.27 WFC).
+      doc = ctx.parse(%(<r a="1" a="2"/>), strict: false)
 
       diags = doc.parse_diagnostics
       expect(diags).not_to be_empty

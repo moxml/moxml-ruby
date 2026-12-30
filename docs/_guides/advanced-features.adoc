@@ -84,8 +84,10 @@ doc = Moxml.new.parse(xml, skip_dup_detection: true)
 doc = Moxml.new.parse(xml, skip_source_positions: true)
 ----
 
-Without the flags, a duplicate attribute records a recover diagnostic in
-`doc.parse_diagnostics` and parses with the first value.
+Without the flags, a strict parse rejects duplicate attributes (a
+well-formedness error, matching libxml2) and a recover parse
+(`strict: false`) records a recover diagnostic in `doc.parse_diagnostics`
+and parses with the first value.
 
 See also:
 
