@@ -103,9 +103,30 @@ doc.xpath("//li").map(&:text)   # => ["a", "b"]
 
 Implied end tags, void elements, lowercased names, boolean
 attributes, and HTML named entities decode at parse; serialization
-is XML-shaped. See the leptris adapter page for the semantics
-matrix. On leptris >= 1.9.105 every HTML operation — including
-entity-laden pages — measures 2.5-4x faster than Nokogiri.
+is XML-shaped. Pass `scripting: true` to parse `noscript` content as
+raw text. See the leptris adapter page for the semantics matrix and
+the WHATWG input preparation (newline normalisation, U+0000
+handling, text coalescing). On leptris >= 1.9.105 every HTML
+operation — including entity-laden pages — measures 2.5-4x faster
+than Nokogiri.
+
+=== HTML fragments — `parse_html_fragment`
+
+`Context#parse_html_fragment(html, context_tag: :body, scripting: false)`
+runs a WHATWG fragment parse under a context element and returns an
+`Moxml::HtmlFragment` (top-level nodes in tree order, `#to_html`):
+
+[source,ruby]
+----
+frag = context.parse_html_fragment("<td>cell</td>", context_tag: :tr)
+frag.children.map(&:name)                                # => ["td"]
+frag = context.parse_html_fragment("<g></g>", context_tag: "svg svg")
+frag.children.first.namespace_uri                        # => "http://www.w3.org/2000/svg"
+----
+
+Contexts cover any HTML tag name and foreign `svg <tag>` / `math <tag>`
+integration-point contexts; `scripting: true` applies the scripting
+flag (noscript raw text).
 
 == Pretty-print parity (issue #129)
 
