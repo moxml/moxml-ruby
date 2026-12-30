@@ -128,6 +128,34 @@ RSpec.describe Moxml::NodeSet do
       expect(set[0].name).to eq("b")
       expect(set[0].parent_node).to equal(plain)
     end
+
+    it "inherits keep-entity-refs state down a prewrapped walk" do
+      # The document-level keep-entity-refs verdict rides the stamp
+      # handed parent -> child during adoption (leptris-ruby#808):
+      # a nested child must still take the split path and expose its
+      # EntityReference rows.
+      keep = Moxml.new(:leptris) { |c| c.entity_mode = :keep }
+      doc = keep.parse(
+        '<!DOCTYPE root [<!ENTITY nbsp "&#160;">]><root><a><b>x&nbsp;y</b></a></root>',
+      )
+      b = doc.root.children.to_a.first.children.to_a.first
+      kids = b.children.to_a
+      expect(kids.map(&:node_type)).to eq(%i[text entity_reference text])
+      expect(kids[1].name).to eq("nbsp")
+      expect(kids.map(&:text)).to eq(["x", "", "y"])
+    end
+
+    it "resolves keep-entity-refs state itself under a plain wrapper parent" do
+      keep = Moxml.new(:leptris) { |c| c.entity_mode = :keep }
+      doc = keep.parse(
+        '<!DOCTYPE root [<!ENTITY nbsp "&#160;">]><root><a><b>x&nbsp;y</b></a></root>',
+      )
+      b = doc.root.children.to_a.first.children.to_a.first
+      plain = Moxml::Wrappers::Element.new(b.native, keep)
+      set = described_class.new([b], keep, plain, prewrapped: true)
+      kids = set[0].children.to_a
+      expect(kids.map(&:node_type)).to eq(%i[text entity_reference text])
+    end
   end
 
   describe "Nokogiri query helpers (#713)" do
