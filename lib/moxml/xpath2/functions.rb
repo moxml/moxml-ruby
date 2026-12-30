@@ -13,7 +13,36 @@ module Moxml
     module Functions
       XML_NAMESPACE = "http://www.w3.org/XML/1998/namespace"
 
+      BUILTIN_FUNCTION_NAMES = %w[
+        true false not boolean position last current-dateTime current-date
+        current-time implicit-timezone exists empty count string data concat
+        string-join string-length normalize-space upper-case lower-case
+        translate contains starts-with ends-with substring-before
+        substring-after substring matches replace tokenize number abs floor
+        ceiling round round-half-to-even min max sum avg distinct-values
+        index-of insert-before remove reverse subsequence unordered
+        zero-or-one one-or-more exactly-one head tail deep-equal root
+        base-uri document-uri name local-name namespace-uri node-name lang
+        year-from-date month-from-date day-from-date timezone-from-date
+        year-from-dateTime month-from-dateTime day-from-dateTime
+        hours-from-dateTime minutes-from-dateTime seconds-from-dateTime
+        timezone-from-dateTime hours-from-time minutes-from-time
+        seconds-from-time timezone-from-time years-from-duration
+        months-from-duration days-from-duration hours-from-duration
+        minutes-from-duration seconds-from-duration local-name-from-QName
+        namespace-uri-from-QName dateTime parse-json for-each filter
+        fold-left fold-right function-arity apply error format-number
+        format-date format-dateTime format-time compare codepoint-equal
+        codepoints-to-string string-to-codepoints encode-for-uri iri-to-uri
+        escape-html-uri resolve-uri static-base-uri default-collation
+        in-scope-prefixes namespace-uri-for-prefix nilled
+      ].freeze
+
       module_function
+
+      def known_builtin?(local_name)
+        BUILTIN_FUNCTION_NAMES.include?(local_name)
+      end
 
       def call(name, args, ctx)
         prefix, local = split_name(name)
@@ -27,9 +56,7 @@ module Moxml
         when "array"
           call_array(local, args, ctx)
         else
-          XPath2.function_error(
-            name, "XPST0017: unknown function #{name}()"
-          )
+          call_extension(name, args, ctx)
         end
       end
 
@@ -289,11 +316,56 @@ module Moxml
           fn_apply(args, ctx)
         when "error"
           fn_error(args)
+        when "format-number"
+          fn_format_number(args, ctx)
+        when "format-date"
+          fn_format_date(args, ctx, :date)
+        when "format-dateTime"
+          fn_format_date(args, ctx, :dateTime)
+        when "format-time"
+          fn_format_date(args, ctx, :time)
+        when "compare"
+          fn_compare(args)
+        when "codepoint-equal"
+          fn_codepoint_equal(args)
+        when "codepoints-to-string"
+          fn_codepoints_to_string(args)
+        when "string-to-codepoints"
+          fn_string_to_codepoints(args)
+        when "encode-for-uri"
+          fn_encode_uri(args, :uri)
+        when "iri-to-uri"
+          fn_encode_uri(args, :iri)
+        when "escape-html-uri"
+          fn_encode_uri(args, :html)
+        when "resolve-uri"
+          fn_resolve_uri(args, ctx)
+        when "static-base-uri"
+          fn_static_base_uri(args, ctx)
+        when "default-collation"
+          arity!("default-collation", args, 0)
+          [Atomic.new(:string, DEFAULT_COLLATION)]
+        when "in-scope-prefixes"
+          fn_in_scope_prefixes(args)
+        when "namespace-uri-for-prefix"
+          fn_namespace_uri_for_prefix(args)
+        when "nilled"
+          fn_nilled(args)
         else
-          XPath2.function_error(
-            name, "XPST0017: unknown function #{name}()"
-          )
+          call_extension(name, args, ctx)
         end
+      end
+
+      # Dispatch a function outside the built-in library to the host
+      # language's resolver (XSLT functions, xsl:function), raising the
+      # standard unknown-function error when nothing resolves it.
+      def call_extension(name, args, ctx)
+        result = ctx.interpreter.call_extension_function(name, args, ctx)
+        return result unless result.nil?
+
+        XPath2.function_error(
+          name, "XPST0017: unknown function #{name}()"
+        )
       end
 
       # --- Argument helpers ------------------------------------------
@@ -1121,6 +1193,247 @@ module Moxml
         function = function_arg(args[0], "apply function")
         array = array_arg(args[1], "apply arguments")
         ctx.interpreter.invoke_function(function, array.raw_members, ctx)
+      end
+
+      DEFAULT_COLLATION =
+        "http://www.w3.org/2005/xpath-functions/collation/codepoint"
+
+      def fn_compare(args)
+        arity!("compare", args, 2, 3)
+        left = Values.single_item(args[0], "compare first argument")
+        right = Values.single_item(args[1], "compare second argument")
+        if left.nil? || right.nil?
+          return [] if left.nil? && right.nil?
+
+          result = left.nil? ? -1 : 1
+          return [Atomic.new(:integer, result)]
+        end
+        left = Values.atomize_item(left)
+        right = Values.atomize_item(right)
+        left = Atomic.cast(left, :string) if left.type == :untypedAtomic
+        right = Atomic.cast(right, :string) if right.type == :untypedAtomic
+        unless left.string_like? && right.string_like?
+          raise XPath2.evaluation_error("XPTY0004",
+                                        "compare expects string arguments")
+        end
+        [Atomic.new(:integer, left.to_s <=> right.to_s)]
+      end
+
+      def fn_codepoint_equal(args)
+        arity!("codepoint-equal", args, 2)
+        left = Values.single_item(args[0], "codepoint-equal first argument")
+        right = Values.single_item(args[1], "codepoint-equal second argument")
+        return [] if left.nil? || right.nil?
+
+        [Atomic.new(:boolean, string_arg([left]) == string_arg([right]))]
+      end
+
+      def fn_codepoints_to_string(args)
+        arity!("codepoints-to-string", args, 1)
+        values = Values.atomize(args[0]).map do |atomic|
+          atomic = Atomic.cast(atomic, :integer) if atomic.type == :untypedAtomic
+          unless atomic.type == :integer
+            raise XPath2.evaluation_error("XPTY0004",
+                                          "codepoints-to-string expects integers")
+          end
+          atomic.value
+        end
+        [Atomic.new(:string, values.pack("U*"))]
+      rescue RangeError, ArgumentError => e
+        raise XPath2.evaluation_error("FOCH0001",
+                                      "invalid codepoint: #{e.message}")
+      end
+
+      def fn_string_to_codepoints(args)
+        arity!("string-to-codepoints", args, 1)
+        text = string_arg(args[0])
+        text.each_char.map { |char| Atomic.new(:integer, char.ord) }
+      end
+
+      UNRESERVED_URI = /[A-Za-z0-9\-_.~]/
+
+      def fn_encode_uri(args, mode)
+        arity!("encode-#{mode}", args, 1)
+        text = string_arg(args[0])
+        out = +""
+        text.each_char do |char|
+          byte = char.b
+          out << if mode == :uri
+                   if char.match?(UNRESERVED_URI)
+                     char
+                   else
+                     percent_encode(char)
+                   end
+                 elsif mode == :iri
+                   if char.ord.between?(33, 126) && !'<>"{}|\\^`'.include?(char)
+                     char
+                   else
+                     percent_encode(char)
+                   end
+                 elsif char.ord.between?(32, 126)
+                   char
+                 else
+                   percent_encode(char)
+                 end
+          byte
+        end
+        [Atomic.new(:string, out)]
+      end
+
+      def percent_encode(char)
+        char.bytes.map { |byte| format("%%%02X", byte) }.join
+      end
+
+      def fn_resolve_uri(args, ctx)
+        arity!("resolve-uri", args, 1, 2)
+        relative = string_arg(args[0], "resolve-uri relative")
+        base = if args.size == 2
+                 string_arg(args[1], "resolve-uri base")
+               else
+                 ctx.interpreter.base_uri.to_s
+               end
+        if base.empty?
+          raise XPath2.evaluation_error("FONS0005",
+                                        "resolve-uri has no base URI")
+        end
+        [Atomic.new(:anyURI, join_uri(base, relative))]
+      end
+
+      def join_uri(base, relative)
+        return relative if relative.match?(/\A[a-z][a-z0-9+.-]*:/i)
+
+        if base.match?(/\A[a-z][a-z0-9+.-]*:/i)
+          require "uri"
+          begin
+            ::URI.join(base, relative).to_s
+          rescue ::URI::Error
+            "#{base.sub(%r{[^/]*\z}, '')}#{relative}"
+          end
+        else
+          File.expand_path(relative, File.dirname(base))
+        end
+      end
+
+      def fn_static_base_uri(args, ctx)
+        arity!("static-base-uri", args, 0)
+        base = ctx.interpreter.base_uri
+        base ? [Atomic.new(:anyURI, base.to_s)] : []
+      end
+
+      def fn_in_scope_prefixes(args)
+        arity!("in-scope-prefixes", args, 1)
+        item = Values.single_item(args[0], "in-scope-prefixes element")
+        return [] if item.nil?
+        unless item.is_a?(Moxml::Element)
+          raise XPath2.evaluation_error("XPTY0004",
+                                        "in-scope-prefixes expects an element")
+        end
+
+        prefixes = item.namespaces.map do |namespace|
+          prefix = namespace.prefix.to_s
+          prefix = "" if namespace.default?
+          Atomic.new(:string, prefix)
+        end
+        prefixes << Atomic.new(:string, "xml") unless prefixes.any? { |p| p.value == "xml" }
+        prefixes
+      end
+
+      def fn_namespace_uri_for_prefix(args)
+        arity!("namespace-uri-for-prefix", args, 2)
+        prefix = args[0].empty? ? "" : string_arg(args[0], "prefix")
+        item = Values.single_item(args[1], "namespace-uri-for-prefix element")
+        return [] if item.nil?
+        unless item.is_a?(Moxml::Element)
+          raise XPath2.evaluation_error(
+            "XPTY0004", "namespace-uri-for-prefix expects an element"
+          )
+        end
+
+        found = item.namespaces.find do |namespace|
+          namespace_prefix = namespace.default? ? "" : namespace.prefix.to_s
+          namespace_prefix == prefix
+        end
+        found ? [Atomic.new(:anyURI, found.uri.to_s)] : []
+      end
+
+      def fn_nilled(args)
+        arity!("nilled", args, 1)
+        item = Values.single_item(args[0], "nilled argument")
+        return [] if item.nil?
+        unless item.is_a?(Moxml::Element)
+          raise XPath2.evaluation_error("XPTY0004", "nilled expects an element")
+        end
+
+        [Atomic.new(:boolean, false)]
+      end
+
+      def fn_format_number(args, ctx)
+        arity!("format-number", args, 2, 3)
+        item = Values.single_item(args[0], "format-number value")
+        value = item.nil? ? Float::NAN : format_number_value(Values.atomize_item(item))
+        picture = required_string(args[1], "format-number picture")
+        format = if args.size == 3
+                   name = required_string(args[2], "decimal format name")
+                   found = ctx.interpreter.decimal_format(name)
+                   if found.nil?
+                     XPath2.function_error(
+                       "format-number",
+                       "FODF1280: unknown decimal format #{name.inspect}",
+                     )
+                   end
+                   found
+                 else
+                   ctx.interpreter.decimal_format("")
+                 end
+        [Atomic.new(:string, Format.format_number(value, picture, format))]
+      end
+
+      def format_number_value(atomic)
+        case atomic.type
+        when :integer, :decimal then atomic.value.to_r
+        when :double, :float then atomic.value
+        when :boolean then atomic.value ? Rational(1) : Rational(0)
+        when :string, :untypedAtomic, :anyURI
+          parse_format_number_string(atomic.value.to_s.strip)
+        else Float::NAN
+        end
+      end
+
+      def parse_format_number_string(text)
+        return Float::NAN if text.empty?
+
+        Rational(text)
+      rescue ArgumentError, ZeroDivisionError
+        begin
+          Float(text)
+        rescue ArgumentError
+          Float::NAN
+        end
+      end
+
+      def fn_format_date(args, _ctx, kind)
+        arity!("format-date", args, 2, 5)
+        atomic = Values.as_optional_atomic(args[0], "format-date argument")
+        return [] if atomic.nil?
+
+        expected = case kind
+                   when :date then :date
+                   when :time then :time
+                   else :dateTime
+                   end
+        atomic = Atomic.cast(atomic, expected) if %i[untypedAtomic string].include?(atomic.type)
+        unless atomic.type == expected ||
+            (expected == :dateTime && atomic.type == :date) ||
+            (expected == :date && atomic.type == :dateTime) ||
+            (expected == :time && atomic.type == :dateTime)
+          raise XPath2.evaluation_error(
+            "XPTY0004",
+            "format-#{kind} expects xs:#{expected}, got xs:#{atomic.type}",
+          )
+        end
+        picture = required_string(args[1], "format-#{kind} picture")
+        [Atomic.new(:string,
+                    Format.format_date(atomic.value, picture, kind))]
       end
 
       def fn_error(args)

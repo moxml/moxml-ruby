@@ -36,26 +36,50 @@ module Moxml
       XML_NAMESPACE = "http://www.w3.org/XML/1998/namespace"
 
       attr_reader :version, :namespaces, :current_datetime,
-                  :implicit_timezone
+                  :implicit_timezone, :function_resolver, :decimal_formats,
+                  :base_uri
 
       def initialize(version: XPath2::DEFAULT_VERSION, namespaces: {},
-                     variables: {}, current_datetime: nil)
+                     variables: {}, current_datetime: nil,
+                     function_resolver: nil, decimal_formats: nil,
+                     base_uri: nil)
         @version = version.to_f
         @namespaces = namespaces || {}
         @variables = variables || {}
         @current_datetime = current_datetime || ::DateTime.now
         @implicit_timezone = timezone_offset(@current_datetime)
+        @function_resolver = function_resolver
+        @decimal_formats = decimal_formats || {}
+        @base_uri = base_uri
       end
 
-      def evaluate(ast, context_node)
+      def evaluate(ast, context_node, variables: @variables, position: 1,
+                   size: 1)
         context = EvalContext.new(
           item: context_node,
-          position: 1,
-          size: 1,
-          variables: @variables,
+          position: position,
+          size: size,
+          variables: variables,
           interpreter: self,
         )
         eval_node(ast, context)
+      end
+
+      # Consult the host language's function resolver (XSLT functions,
+      # user-defined xsl:function). A resolver returns a raw sequence
+      # or nil when it does not know the function. Called by
+      # {Functions} for functions outside the built-in library.
+      def call_extension_function(name, args, ctx)
+        resolver = @function_resolver
+        return nil if resolver.nil?
+
+        resolver.call(name, args, ctx)
+      end
+
+      # Named/unnamed decimal format supplied by the host language
+      # (xsl:decimal-format); "" is the unnamed default.
+      def decimal_format(name)
+        @decimal_formats[name]
       end
 
       def eval_node(ast, ctx)
