@@ -14,6 +14,8 @@ module Moxml
     # percent-escape the disallowed US-ASCII and non-ASCII characters.
     module URIUtils
       SCHEME_RE = /\A[A-Za-z][A-Za-z0-9+.-]*:/
+      DRIVE_PATH_RE = /\A[A-Za-z]:[\\\/]/
+      NETWORK_SCHEMES = %w[http https].freeze
       DISALLOWED_ASCII_BYTES = [
         0x22, 0x3C, 0x3E, 0x5C, 0x5E, 0x60, 0x7B, 0x7C, 0x7D
       ].freeze
@@ -27,12 +29,30 @@ module Moxml
       module_function
 
       # True when +value+ starts with a URI scheme (including "file:").
+      # A Windows drive-letter path ("D:/..." / "D:\...") is a
+      # filesystem path, not a URI scheme.
       def has_scheme?(value)
-        Moxml::RactorLocal.regexp(SCHEME_RE).match?(value.to_s)
+        str = value.to_s
+        return false if drive_path?(str)
+
+        Moxml::RactorLocal.regexp(SCHEME_RE).match?(str)
+      end
+
+      def drive_path?(value)
+        Moxml::RactorLocal.regexp(DRIVE_PATH_RE).match?(value.to_s)
       end
 
       def file_uri?(value)
         value.to_s.match?(Moxml::RactorLocal.regexp(/\Afile:/i))
+      end
+
+      def network_uri?(value)
+        str = value.to_s
+        return false if drive_path?(str)
+
+        match = Moxml::RactorLocal.regexp(SCHEME_RE).match(str)
+        !match.nil? &&
+          NETWORK_SCHEMES.include?(match[0].chomp(":").downcase)
       end
 
       def absolute_reference?(value)
@@ -139,7 +159,8 @@ module Moxml
         str = base.to_s
         return str if has_scheme?(str)
 
-        trailing = str.end_with?("/", File::SEPARATOR)
+        trailing = str.end_with?("/") ||
+          (!File::ALT_SEPARATOR.nil? && str.end_with?(File::ALT_SEPARATOR))
         abs = File.expand_path(str)
         uri = path_to_file_uri(abs)
         if (trailing || File.directory?(abs)) && !uri.end_with?("/")
@@ -319,6 +340,7 @@ module Moxml
                    end
         rel = Pathname.new(target_path)
           .relative_path_from(Pathname.new(base_dir.chomp("/"))).to_s
+        rel = rel.tr("\\", "/")
         rel = "#{rel}/" if trailing && !rel.end_with?("/")
         escape_path(rel)
       rescue StandardError

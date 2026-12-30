@@ -2,6 +2,7 @@
 
 require "spec_helper"
 require "fileutils"
+require "socket"
 require "tmpdir"
 
 # Processing model §XML catalogs (OASIS XML Catalogs 1.1) (normative): catalog resolution wired
@@ -30,6 +31,41 @@ RSpec.describe "catalog resolution integration" do
       #{entries}
       </catalog>
     XML
+  end
+
+  def with_http_server(routes)
+    server = TCPServer.new("127.0.0.1", 0)
+    port = server.addr[1]
+    thread = Thread.new do
+      loop do
+        client = server.accept
+        request = client.gets.to_s
+        while (line = client.gets) && line != "\r\n"
+          # Drain the request headers.
+        end
+        body = routes[request.split[1]]
+        if body
+          client.write(
+            "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n" \
+            "Content-Length: #{body.bytesize}\r\nConnection: close\r\n\r\n" \
+            "#{body}",
+          )
+        else
+          client.write(
+            "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n" \
+            "Connection: close\r\n\r\n",
+          )
+        end
+        client.close
+      rescue IOError, SystemCallError
+        break
+      end
+    end
+    yield "http://127.0.0.1:#{port}"
+  ensure
+    server&.close
+    thread&.kill
+    thread&.join(1)
   end
 
   def adapters
@@ -199,6 +235,42 @@ RSpec.describe "catalog resolution integration" do
       expect(document.entities["env"]).to eq("from-env")
     ensure
       ENV["XML_CATALOG_FILES"] = saved
+    end
+
+    it "refuses local resources named by a remote DTD" do
+      secret = write("secret.txt", "top-secret")
+      routes = {
+        "/evil.dtd" => %(<!ENTITY secret SYSTEM "#{file_uri(secret)}">),
+      }
+      with_http_server(routes) do |base|
+        resolver = Moxml::Catalog::Resolver.new(
+          catalogs: [], no_network: false, allow_local_files: true,
+        )
+        expect do
+          Moxml::Reference.parse(
+            %(<!DOCTYPE r SYSTEM "#{base}/evil.dtd"><r>&secret;</r>),
+            resolver: resolver,
+          )
+        end.to raise_error(Moxml::CatalogError) { |error|
+          expect(error.reason).to eq(:local_file_disabled)
+        }
+      end
+    end
+
+    it "resolves relative entity references in a remote DTD" do
+      routes = {
+        "/dtd/remote.dtd" => '<!ENTITY remote SYSTEM "part.ent">',
+        "/dtd/part.ent" => "from-remote",
+      }
+      with_http_server(routes) do |base|
+        resolver = Moxml::Catalog::Resolver.new(catalogs: [],
+                                                no_network: false)
+        document = Moxml::Reference.parse(
+          %(<!DOCTYPE r SYSTEM "#{base}/dtd/remote.dtd"><r>&remote;</r>),
+          resolver: resolver,
+        )
+        expect(Moxml::Reference.to_xml(document)).to include("from-remote")
+      end
     end
   end
 

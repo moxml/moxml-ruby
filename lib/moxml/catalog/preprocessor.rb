@@ -14,6 +14,11 @@ module Moxml
     # document are resolved and spliced with loop and size bounds;
     # parameter entities inside the DTD (- including external modules)
     # are expanded with the same guards.
+    #
+    # Content fetched from a network location is untrusted with respect
+    # to the local filesystem: its declarations are kept separate from
+    # local declarations, and a remote system identifier may only
+    # resolve to another network location (never a local file).
     class Preprocessor
       MAX_DEPTH = 16
       MAX_EXPANDED_BYTES = 1_048_576
@@ -38,6 +43,10 @@ module Moxml
         @parameter_entities = {}
         @external_entities = {}
         @new_external_decls = []
+        @remote_entities = {}
+        @remote_parameter_entities = {}
+        @remote_external_entities = {}
+        @remote_new_external_decls = []
         @expanded_bytes = 0
         @expanding_entities = []
         @expanding_parameters = []
@@ -50,21 +59,20 @@ module Moxml
 
         has_external_id = !doctype.system_id.nil? ||
           !doctype.public_id.nil?
-        if has_external_id
-          content, location = load_external_subset(doctype)
-          scan_dtd(content, location, external: true)
-        end
+        load_external_subset(doctype) if has_external_id
 
         body = source[doctype.end_offset..].to_s
-        expanded_body = if @external_entities.empty?
+        expanded_body = if @external_entities.empty? &&
+            @remote_external_entities.empty?
                           body
                         else
                           expand_body_entities(body)
                         end
 
-        appended = @new_external_decls.map do |(name, declaration)|
-          serialize_declaration(name, declaration)
-        end.join("\n")
+        appended = (@new_external_decls + @remote_new_external_decls)
+          .map do |(name, declaration)|
+            serialize_declaration(name, declaration)
+          end.join("\n")
 
         result = if has_external_id || !appended.empty?
                    merged = merge_internal_subset(internal, appended)
@@ -226,7 +234,13 @@ module Moxml
             uri: doctype.system_id, reason: :unresolved_dtd,
           )
         end
-        [read_location(location, "external DTD subset"), location]
+        if URIUtils.network_uri?(location)
+          content = read_remote_location(location, "external DTD subset")
+          scan_remote_dtd(content, location, depth: 0)
+        else
+          content = read_local_location(location, "external DTD subset")
+          scan_dtd(content, location, external: true)
+        end
       end
 
       def resolve_location(public_id, system_id, base)
@@ -244,8 +258,17 @@ module Moxml
         fetchable_location(absolute)
       end
 
-      def read_location(location, label)
-        @resolver.read(location)
+      def read_local_location(location, label)
+        @resolver.read_local(location)
+      rescue CatalogError => e
+        raise CatalogError.new(
+          "cannot read #{label} #{location}: #{e.message}",
+          uri: location, reason: e.reason || :resource_error,
+        )
+      end
+
+      def read_remote_location(location, label)
+        @resolver.read_remote(location)
       rescue CatalogError => e
         raise CatalogError.new(
           "cannot read #{label} #{location}: #{e.message}",
@@ -284,7 +307,57 @@ module Moxml
             end
           elsif source[pos, 2] == "<!" &&
               entity_declaration_at?(source, pos)
-            pos = parse_entity_declaration(source, pos, base, external)
+            name, declaration, parameter, end_pos =
+              parse_entity_declaration(source, pos, base)
+            record_entity(name, declaration, parameter, external) if name
+            pos = end_pos
+          elsif source[pos, 2] == "<!"
+            pos = skip_declaration(source, pos + 2)
+          else
+            pos += 1
+          end
+        end
+      end
+
+      # Remote content is scanned into separate entity tables so a
+      # network-fetched DTD can never route a later read to a local
+      # file. The scan mirrors +scan_dtd+ by design: sharing the local
+      # tables would mix trusted and untrusted declarations.
+      def scan_remote_dtd(text, base, depth: 0)
+        if depth > MAX_DEPTH
+          raise CatalogError.new(
+            "DTD parameter entity nesting limit exceeded",
+            reason: :resource_error,
+          )
+        end
+        source = text.to_s
+        pos = 0
+        length = source.length
+        while pos < length
+          if source[pos, 4] == "<!--"
+            close = source.index("-->", pos + 4)
+            pos = close ? close + 3 : length
+          elsif source[pos, 2] == "<?"
+            close = source.index("?>", pos + 2)
+            pos = close ? close + 2 : length
+          elsif source[pos, 3] == "<!["
+            pos = scan_remote_conditional(source, pos, base, depth)
+          elsif source[pos] == "%"
+            match = source[pos..].match(Moxml::RactorLocal.regexp(
+                                          /\A%([A-Za-z_:][A-Za-z0-9_.:-]*);/,
+                                        ))
+            if match
+              expand_remote_parameter_entity(match[1], base, depth)
+              pos += match[0].length
+            else
+              pos += 1
+            end
+          elsif source[pos, 2] == "<!" &&
+              entity_declaration_at?(source, pos)
+            name, declaration, parameter, end_pos =
+              parse_entity_declaration(source, pos, base)
+            record_remote_entity(name, declaration, parameter) if name
+            pos = end_pos
           elsif source[pos, 2] == "<!"
             pos = skip_declaration(source, pos + 2)
           else
@@ -337,6 +410,42 @@ module Moxml
         end_pos + 3
       end
 
+      def scan_remote_conditional(source, pos, base, depth)
+        cursor = skip_whitespace(source, pos + 3)
+        keyword_start = cursor
+        if source[cursor] == "%"
+          match = source[cursor..].match(Moxml::RactorLocal.regexp(
+                                           /\A%([A-Za-z_:][A-Za-z0-9_.:-]*);/,
+                                         ))
+          keyword = nil
+          cursor_after = cursor
+          if match
+            pe = @remote_parameter_entities[match[1]] ||
+              @parameter_entities[match[1]]
+            keyword = pe[:value].to_s.strip.upcase if pe &&
+              pe[:kind] == :internal
+            cursor_after = cursor + match[0].length
+          end
+        else
+          cursor += 1 while cursor < source.length &&
+              source[cursor].match?(Moxml::RactorLocal.regexp(/[A-Za-z]/))
+          keyword = source[keyword_start...cursor].upcase
+          cursor_after = cursor
+        end
+        cursor = skip_whitespace(source, cursor_after)
+        return skip_declaration(source, pos + 3) unless source[cursor] == "["
+
+        content_start = cursor + 1
+        end_pos = find_conditional_end(source, content_start)
+        return source.length unless end_pos
+
+        if keyword == "INCLUDE"
+          scan_remote_dtd(source[content_start...end_pos], base,
+                          depth: depth)
+        end
+        end_pos + 3
+      end
+
       def find_conditional_end(source, pos)
         depth = 1
         while pos < source.length
@@ -355,7 +464,7 @@ module Moxml
         nil
       end
 
-      def parse_entity_declaration(source, start, base, external)
+      def parse_entity_declaration(source, start, base)
         pos = start + 8
         pos = skip_whitespace(source, pos)
         parameter = source[pos] == "%"
@@ -368,22 +477,22 @@ module Moxml
           pos += 1
         end
         name = source[name_start...pos]
-        return skip_declaration(source, start + 2) if name.empty?
+        if name.empty?
+          return [nil, nil, false, skip_declaration(source, start + 2)]
+        end
 
         pos = skip_whitespace(source, pos)
         if ['"', "'"].include?(source[pos])
           value, pos = read_literal(source, pos)
           end_pos = skip_declaration(source, pos)
           declaration = { kind: :internal, value: value, base: base }
-          record_entity(name, declaration, parameter, external)
         elsif keyword_at?(source, pos, "SYSTEM") ||
             keyword_at?(source, pos, "PUBLIC")
           declaration, end_pos = parse_external_id(source, pos, base)
-          record_entity(name, declaration, parameter, external)
         else
-          end_pos = skip_declaration(source, pos)
+          return [nil, nil, false, skip_declaration(source, pos)]
         end
-        end_pos
+        [name, declaration, parameter, end_pos]
       end
 
       def parse_external_id(source, pos, base)
@@ -412,16 +521,37 @@ module Moxml
 
       def record_entity(name, declaration, parameter, external)
         if parameter
-          @parameter_entities[name] ||= declaration
+          return if @parameter_entities.key?(name) ||
+            @remote_parameter_entities.key?(name)
+
+          @parameter_entities[name] = declaration
           return
         end
-        return if @entities.key?(name)
+        return if @entities.key?(name) || @remote_entities.key?(name)
 
         @entities[name] = declaration
         if declaration[:kind] == :internal
           @new_external_decls << [name, declaration] if external
         elsif !declaration[:unparsed]
           @external_entities[name] = declaration
+        end
+      end
+
+      def record_remote_entity(name, declaration, parameter)
+        if parameter
+          return if @parameter_entities.key?(name) ||
+            @remote_parameter_entities.key?(name)
+
+          @remote_parameter_entities[name] = declaration
+          return
+        end
+        return if @entities.key?(name) || @remote_entities.key?(name)
+
+        @remote_entities[name] = declaration
+        if declaration[:kind] == :internal
+          @remote_new_external_decls << [name, declaration]
+        elsif !declaration[:unparsed]
+          @remote_external_entities[name] = declaration
         end
       end
 
@@ -459,9 +589,46 @@ module Moxml
                      external: external, depth: depth + 1)
           else
             location = entity_location(declaration)
-            content = read_location(location, "parameter entity %#{name};")
-            scan_dtd(content, location, external: external,
-                                        depth: depth + 1)
+            if URIUtils.network_uri?(location)
+              content = read_remote_location(
+                location, "parameter entity %#{name};"
+              )
+              scan_remote_dtd(content, location, depth: depth + 1)
+            else
+              content = read_local_location(
+                location, "parameter entity %#{name};"
+              )
+              scan_dtd(content, location, external: external,
+                                          depth: depth + 1)
+            end
+          end
+        ensure
+          @expanding_parameters.pop
+        end
+      end
+
+      def expand_remote_parameter_entity(name, base, depth)
+        declaration = @remote_parameter_entities[name] ||
+          @parameter_entities[name]
+        return if declaration.nil?
+        if @expanding_parameters.include?(name)
+          raise CatalogError.new(
+            "recursive parameter entity %#{name};",
+            reason: :resource_error,
+          )
+        end
+
+        @expanding_parameters.push(name)
+        begin
+          if declaration[:kind] == :internal
+            scan_remote_dtd(declaration[:value].to_s,
+                            declaration[:base] || base, depth: depth + 1)
+          else
+            location = remote_entity_location(declaration)
+            content = read_remote_location(
+              location, "parameter entity %#{name};"
+            )
+            scan_remote_dtd(content, location, depth: depth + 1)
           end
         ensure
           @expanding_parameters.pop
@@ -523,18 +690,24 @@ module Moxml
 
         name = source[(pos + 1)...semi]
         return nil unless name.match?(Moxml::RactorLocal.regexp(ENTITY_NAME_RE))
-        return nil unless @external_entities.key?(name)
+        return nil unless @external_entities.key?(name) ||
+          @remote_external_entities.key?(name)
 
         { text: expand_entity(name, depth), finish: semi + 1 }
       end
 
       def expand_entity(name, depth)
-        if depth > MAX_DEPTH
-          raise CatalogError.new(
-            "external entity nesting limit exceeded",
-            reason: :resource_error,
-          )
+        if @external_entities.key?(name)
+          expand_local_entity(name, depth)
+        elsif @remote_external_entities.key?(name)
+          expand_remote_entity(name, depth)
+        else
+          "&#{name};"
         end
+      end
+
+      def expand_local_entity(name, depth)
+        check_entity_depth!(depth)
         declaration = @external_entities[name]
         return "&#{name};" unless declaration
         if @expanding_entities.include?(name)
@@ -545,7 +718,33 @@ module Moxml
         end
 
         location = entity_location(declaration)
-        content = read_location(location, "external entity &#{name};")
+        content = if URIUtils.network_uri?(location)
+                    read_remote_location(location,
+                                         "external entity &#{name};")
+                  else
+                    read_local_location(location,
+                                        "external entity &#{name};")
+                  end
+        expand_entity_content(name, content, depth)
+      end
+
+      def expand_remote_entity(name, depth)
+        check_entity_depth!(depth)
+        declaration = @remote_external_entities[name]
+        return "&#{name};" unless declaration
+        if @expanding_entities.include?(name)
+          raise CatalogError.new(
+            "recursive external entity &#{name};",
+            reason: :resource_error,
+          )
+        end
+
+        location = remote_entity_location(declaration)
+        content = read_remote_location(location, "external entity &#{name};")
+        expand_entity_content(name, content, depth)
+      end
+
+      def expand_entity_content(name, content, depth)
         @expanded_bytes += content.bytesize
         if @expanded_bytes > MAX_EXPANDED_BYTES
           raise CatalogError.new(
@@ -560,6 +759,15 @@ module Moxml
         ensure
           @expanding_entities.pop
         end
+      end
+
+      def check_entity_depth!(depth)
+        return unless depth > MAX_DEPTH
+
+        raise CatalogError.new(
+          "external entity nesting limit exceeded",
+          reason: :resource_error,
+        )
       end
 
       def entity_location(declaration)
@@ -592,12 +800,53 @@ module Moxml
         location
       end
 
+      def remote_entity_location(declaration)
+        system_id = declaration[:system_id]
+        public_id = declaration[:public_id]
+        mapped = @resolver.resolve_external(public_id: public_id,
+                                            system_id: system_id)
+        return mapped if mapped && URIUtils.network_uri?(mapped)
+
+        raise remote_local_access_error(mapped, system_id) if mapped
+        if system_id.nil? || system_id.empty?
+          raise CatalogError.new(
+            "cannot resolve external entity (public: #{public_id.inspect})",
+            reason: :resource_error,
+          )
+        end
+
+        base = declaration[:base]
+        absolute = base ? URIUtils.resolve(system_id, base) : system_id
+        if base && absolute && absolute != system_id
+          mapped_abs = @resolver.resolve_external(public_id: public_id,
+                                                  system_id: absolute)
+          if mapped_abs
+            return mapped_abs if URIUtils.network_uri?(mapped_abs)
+
+            raise remote_local_access_error(mapped_abs, system_id)
+          end
+        end
+        unless URIUtils.network_uri?(absolute)
+          raise remote_local_access_error(absolute, system_id)
+        end
+
+        absolute
+      end
+
+      def remote_local_access_error(location, system_id)
+        CatalogError.new(
+          "remote content may not resolve local resource " \
+          "#{location.inspect} (system: #{system_id.inspect})",
+          uri: system_id, reason: :local_file_disabled,
+        )
+      end
+
       # Only file and http(s) locations can be read; an unmapped URN
       # or other scheme is an unresolved reference.
       def fetchable_location(location)
         return nil if location.nil?
         return location if URIUtils.file_uri?(location)
-        return location if location.match?(Moxml::RactorLocal.regexp(/\Ahttps?:/i))
+        return location if URIUtils.network_uri?(location)
 
         return nil if URIUtils.has_scheme?(location)
 
