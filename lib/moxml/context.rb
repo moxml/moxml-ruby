@@ -432,7 +432,7 @@ module Moxml
         )
         return Moxml::XSD::Schema.new(
           handle, self, source, path: path.to_s,
-          schema_version: version, refuted_engine_error: refuted
+                                schema_version: version, refuted_engine_error: refuted
         )
       end
 
@@ -443,14 +443,14 @@ module Moxml
           end
           source = prepared.root_source
           refuted = Moxml::XSD.check_compile!(
-            self, source, handle: handle, path: prepared.root_path,
-                          schema_version: version
+            self, File.read(prepared.root_path), handle: handle,
+                                                 path: prepared.root_path, schema_version: version
           )
           schema_path = File.exist?(path.to_s) ? path.to_s : nil
           schema_path ||= Catalog::URIUtils.to_path(prepared.root_location)
           Moxml::XSD::Schema.new(
             handle, self, source, path: schema_path,
-            schema_version: version, refuted_engine_error: refuted
+                                  schema_version: version, refuted_engine_error: refuted
           )
         end
     end
@@ -487,7 +487,7 @@ module Moxml
         )
         return Moxml::XSD::Schema.new(
           handle, self, source, self_contained: false,
-          schema_version: version, refuted_engine_error: refuted
+                                schema_version: version, refuted_engine_error: refuted
         )
       end
 
@@ -503,7 +503,7 @@ module Moxml
           )
           Moxml::XSD::Schema.new(
             handle, self, source, self_contained: false,
-            schema_version: version, refuted_engine_error: refuted
+                                  schema_version: version, refuted_engine_error: refuted
           )
         end
     end
