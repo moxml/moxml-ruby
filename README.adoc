@@ -76,10 +76,13 @@ requires leptris >= 1.9.420.3 (see version table below).
 
 === Underlying library versions
 
-Moxml declares no runtime gem dependencies: you bundle the adapter
-gem(s) you want. Each adapter carries the version floor it is built
-and tested against — older versions are untested and the leptris
-adapter refuses to load below its floor.
+Moxml declares no XML-adapter runtime dependency: you bundle the
+adapter gem(s) you want. The gemspec declares the base runtime
+dependencies (`rexml`, `precono`, and the format engines `yeptris` and
+`teptris` — see link:docs/_pages/format-faces.adoc[Format faces]).
+Each adapter carries the version floor it is built and tested against
+— older versions are untested and the leptris adapter refuses to load
+below its floor.
 
 [cols="2,3,5"]
 |===
@@ -114,7 +117,7 @@ pair serves; cross-import schema sets (`Context#xsd_set`) ride the
 compile_set face (1.9.386.0 ✓, the floor now requires it).
 |===
 
-NOTE: moxml's dev Gemfile pins `leptris ~> 1.10.11` (the tested pair; the gemspec itself declares one runtime dependency, `rexml` — see the REXML row, #669). The adapter enforces the floor at load.
+NOTE: moxml's dev Gemfile pins `leptris ~> 1.10.11` (the tested pair; the gemspec declares `rexml` — see the REXML row, #669 — plus `precono` and the lazily loaded format engines `yeptris` and `teptris`). The adapter enforces the floor at load.
 `libxml-ruby >= 5.0` and `nokogiri ~> 1.18` — the CI matrix tests
 exactly those floors. The floors are
 bounded by the matrix's Ruby floor: libxml-ruby 6.0 and nokogiri 1.19
@@ -1142,6 +1145,53 @@ puts handler.books.inspect
 ----
 
 For complete SAX documentation including all handler types, event methods, adapter support, and best practices, see link:docs/_guides/sax-parsing.adoc[SAX Parsing Guide].
+
+== Format faces (YAML, JSON, TOML)
+
+Alongside XML/HTML, the processing model carries the engine-family
+interface for three data formats: YAML 1.2 and JSON over the
+https://github.com/moxml/yeptris[yeptris] engine, and TOML 1.1 over
+https://github.com/moxml/teptris[teptris]. The faces mirror the
+moxml-rs (`moxml::yaml` / `moxml::json` / `moxml::toml`) and moxml-ts
+(`parseYaml` / `parseYamlAll` / `serializeYaml` / `parseJson` /
+`serializeJson` / `parseToml` / `serializeToml`) interfaces. Both
+engines are declared gemspec dependencies and are required lazily on
+the first face call — `require "moxml"` never loads either engine.
+
+[source,ruby]
+----
+Moxml.parse_yaml("name: Ada\nitems:\n  - one\n")
+# => {"name" => "Ada", "items" => ["one"]}
+Moxml.parse_yaml_all("---\na: 1\n---\nb: 2\n")
+# => [{"a" => 1}, {"b" => 2}]
+Moxml.serialize_yaml({"name" => "Ada"})
+# => "name: Ada\n"
+
+Moxml.parse_json('{"name":"Ada","n":1}')
+# => {"name" => "Ada", "n" => 1}
+Moxml.serialize_json({"name" => "Ada", "n" => 1})
+# => "{\"name\":\"Ada\",\"n\":1}"
+
+Moxml.parse_toml("title = 'Example'\n[server]\nport = 8080\n")
+# => {"title" => "Example", "server" => {"port" => 8080}}
+Moxml.serialize_toml({"title" => "Example"})
+# => "title = 'Example'\n"
+----
+
+The module faces are `Moxml::YAML` (`parse`, `parse_stream`,
+`serialize`, `document`), `Moxml::JSON` (`parse`, `serialize`,
+`serialize_with` for pretty output) and `Moxml::TOML` (`parse`,
+`serialize`, `serialize_json`, `document`). Values are plain Ruby
+objects; TOML datetimes materialize as `Time` / `Date` / local-time
+`String` per the engine contract. Parse failures raise
+`Moxml::FormatParseError` (a `Moxml::ParseError` subclass carrying
+`#format` plus the engine's `line`/`column`/`offset`); serialization
+refusals raise `Moxml::FormatSerializationError`.
+`Moxml::Formats.capabilities` reports the faces
+(`{ yaml: true, json: true, toml: true }`).
+
+For the full API, error contract and cross-runtime parity table, see
+link:docs/_pages/format-faces.adoc[Format faces].
 
 == XML objects and their methods
 

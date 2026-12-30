@@ -24,7 +24,54 @@ module Moxml
       msg += "\n  Line: #{@line}" if @line
       msg += "\n  Column: #{@column}" if @column
       msg += "\n  Source: #{@source.inspect}" if @source
-      msg += "\n  Hint: Check XML syntax and ensure all tags are properly closed"
+      msg += "\n  Hint: #{hint}"
+      msg
+    end
+
+    # The guidance #to_s appends; format faces override it to name
+    # their own syntax.
+    def hint
+      "Check XML syntax and ensure all tags are properly closed"
+    end
+  end
+
+  # Error raised when parsing a data format (YAML, JSON or TOML)
+  # fails (moxml#941, moxml#942). A ParseError, so one rescue covers
+  # XML and the format faces; +format+ names the face (:yaml, :json,
+  # :toml) and the position fields carry the engine's report where the
+  # engine has one: YAML reports line/column, JSON reports the byte
+  # offset (line/column are derived from it), TOML reports
+  # line/column plus the byte span's start as offset.
+  class FormatParseError < ParseError
+    attr_reader :format
+
+    def initialize(message, format:, line: nil, column: nil,
+                   source: nil, offset: nil)
+      @format = format
+      super(message, line: line, column: column, source: source,
+                     offset: offset)
+    end
+
+    def hint
+      "Check #{@format.to_s.upcase} syntax and ensure the document " \
+        "is well formed"
+    end
+  end
+
+  # Error raised when serializing a value to YAML, JSON or TOML fails:
+  # an unsupported value, a cycle, a non-table TOML root, or an
+  # encoding the engine refuses. +format+ names the face.
+  class FormatSerializationError < Error
+    attr_reader :format
+
+    def initialize(message, format: nil)
+      @format = format
+      super(message)
+    end
+
+    def to_s
+      msg = super
+      msg += "\n  Format: #{@format.to_s.upcase}" if @format
       msg
     end
   end

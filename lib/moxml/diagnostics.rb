@@ -33,7 +33,7 @@ module Moxml
     SOURCE = "moxml"
 
     PROFILE = Precono::DeepFreeze.call(
-      JSON.parse(
+      ::JSON.parse(
         File.read(File.expand_path("diagnostics/profile.json", __dir__)),
       ),
     )

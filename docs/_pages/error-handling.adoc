@@ -18,11 +18,13 @@ All Moxml errors inherit from `Moxml::Error`:
 ----
 Moxml::Error (< StandardError)
 ├── ParseError              # XML parsing failures
+│   └── FormatParseError    # YAML/JSON/TOML parsing failures
 ├── XPathError              # XPath expression errors
 ├── ValidationError         # XML validation failures
 ├── NamespaceError          # Namespace-related errors
 ├── AdapterError            # Adapter loading/operation errors
 ├── SerializationError      # XML serialization failures
+├── FormatSerializationError # YAML/JSON/TOML serialization failures
 ├── DocumentStructureError  # Invalid document structure
 ├── AttributeError          # Attribute operation errors
 └── NotImplementedError     # Unimplemented adapter features
@@ -49,6 +51,24 @@ end
 * `line` - Line number where error occurred
 * `column` - Column number where error occurred
 * `source` - Excerpt of problematic XML
+
+=== FormatParseError and FormatSerializationError
+
+The YAML, JSON and TOML format faces raise `Moxml::FormatParseError` (a
+`Moxml::ParseError` subclass) on parse failures and
+`Moxml::FormatSerializationError` (a `Moxml::Error`) on serialization
+failures. Both carry `#format` (`:yaml`, `:json` or `:toml`); a parse
+error carries the position fields the engine reports (`line`, `column`
+and `offset` — see link:format-faces[Format faces]).
+
+[source,ruby]
+----
+begin
+  Moxml.parse_toml("a = \n")
+rescue Moxml::ParseError => e
+  puts "#{e.format}: #{e.message} at #{e.line}:#{e.column} (offset #{e.offset})"
+end
+----
 
 === XPathError
 

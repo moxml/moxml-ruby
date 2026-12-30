@@ -181,7 +181,7 @@ module Moxml
         # the standard library keeps `require "moxml"` from loading the
         # optional native engine (this file is resolved at load time so a
         # worker on Ruby < 3.4 can use entities).
-        JSON.parse(data)["characters"]
+        ::JSON.parse(data)["characters"]
       rescue StandardError => e
         raise EntityDataError, "Failed to load entity definitions: #{e.message}"
       end
