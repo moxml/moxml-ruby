@@ -35,7 +35,7 @@ module Moxml
 
       def parse_internal_subset(text, location: nil, base_uri: nil, file: nil)
         loc = location || Location.new(line: 1, column: 1, file: file)
-        normalized = text.to_s.gsub(/\r\n?/, "\n")
+        normalized = text.to_s.gsub(Moxml::RactorLocal.regexp(/\r\n?/), "\n")
         @reader.push(
           normalized, external: false, base_uri: base_uri,
                       file: loc.file || file, line: loc.line || 1,
@@ -47,7 +47,7 @@ module Moxml
       end
 
       def parse_external_subset(text, base_uri: nil, file: nil)
-        normalized = text.to_s.gsub(/\r\n?/, "\n")
+        normalized = text.to_s.gsub(Moxml::RactorLocal.regexp(/\r\n?/), "\n")
         @reader.push(
           normalized, external: true, base_uri: base_uri, file: file,
                       line: 1, column: 1, kind: :external_subset
@@ -1236,12 +1236,12 @@ module Moxml
       def decode_charref(reference)
         if reference.start_with?("#x")
           digits = reference[2..]
-          return nil unless digits&.match?(/\A[0-9a-fA-F]+\z/)
+          return nil unless digits&.match?(Moxml::RactorLocal.regexp(/\A[0-9a-fA-F]+\z/))
 
           code = digits.to_i(16)
         elsif reference.start_with?("#")
           digits = reference[1..]
-          return nil unless digits&.match?(/\A[0-9]+\z/)
+          return nil unless digits&.match?(Moxml::RactorLocal.regexp(/\A[0-9]+\z/))
 
           code = digits.to_i
         else

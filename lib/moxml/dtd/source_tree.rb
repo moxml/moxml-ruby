@@ -244,7 +244,7 @@ module Moxml
             content = @src[@pos...close]
             @pos = close + 2
             loc = location(start)
-            return [PiToken.new(target: content.to_s.split(/\s/, 2).first,
+            return [PiToken.new(target: content.to_s.split(Moxml::RactorLocal.regexp(/\s/), 2).first,
                                 content: content, line: loc.line,
                                 column: loc.column, file: loc.file)]
           end
@@ -499,13 +499,13 @@ module Moxml
         def decode_reference(reference)
           if reference.start_with?("#x")
             digits = reference[2..]
-            return [nil, nil] unless digits&.match?(/\A[0-9a-fA-F]+\z/)
+            return [nil, nil] unless digits&.match?(Moxml::RactorLocal.regexp(/\A[0-9a-fA-F]+\z/))
 
             code = digits.to_i(16)
             decode_codepoint(code, :charref)
           elsif reference.start_with?("#")
             digits = reference[1..]
-            return [nil, nil] unless digits&.match?(/\A[0-9]+\z/)
+            return [nil, nil] unless digits&.match?(Moxml::RactorLocal.regexp(/\A[0-9]+\z/))
 
             code = digits.to_i
             decode_codepoint(code, :charref)

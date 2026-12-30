@@ -246,7 +246,7 @@ module Moxml
       end
 
       def comparable_value(value)
-        value.gsub(/[ \t\r\n\u0085\u2028]+/, " ").strip
+        value.gsub(Moxml::RactorLocal.regexp(/[ \t\r\n\u0085\u2028]+/), " ").strip
       end
 
       # Attribute names/values including namespace declarations, which
@@ -337,7 +337,7 @@ module Moxml
           build_dom_element(node)
         when :text
           content = node.text.to_s
-          content = content.gsub(/\u0085|\u2028/, "\n") if @version == "1.1"
+          content = content.gsub(Moxml::RactorLocal.regexp(/\u0085|\u2028/), "\n") if @version == "1.1"
           content.empty? ? nil : SourceTree::TextToken.new(content: content)
         when :cdata
           content = node.respond_to?(:text) ? node.text.to_s : node.content.to_s
@@ -824,9 +824,9 @@ module Moxml
 
       def decoded_basic_value(value)
         if @version == "1.1"
-          value.gsub(/[\t\r\n\u0085\u2028]/, " ")
+          value.gsub(Moxml::RactorLocal.regexp(/[\t\r\n\u0085\u2028]/), " ")
         else
-          value.gsub(/[\t\r\n]/, " ")
+          value.gsub(Moxml::RactorLocal.regexp(/[\t\r\n]/), " ")
         end
       end
 
@@ -940,12 +940,12 @@ module Moxml
       def decode_charref_value(reference)
         if reference.start_with?("#x")
           digits = reference[2..]
-          return nil unless digits&.match?(/\A[0-9a-fA-F]+\z/)
+          return nil unless digits&.match?(Moxml::RactorLocal.regexp(/\A[0-9a-fA-F]+\z/))
 
           code = digits.to_i(16)
         elsif reference.start_with?("#")
           digits = reference[1..]
-          return nil unless digits&.match?(/\A[0-9]+\z/)
+          return nil unless digits&.match?(Moxml::RactorLocal.regexp(/\A[0-9]+\z/))
 
           code = digits.to_i
         else
@@ -995,7 +995,7 @@ module Moxml
           @idrefs << { value: value, attdef: adef, location: location,
                        path: path, list: false }
         when :idrefs
-          tokens = value.split(/ /, -1)
+          tokens = value.split(Moxml::RactorLocal.regexp(/ /), -1)
           valid = !value.empty? && tokens.all? do |token|
             NameProduction.ncname?(token)
           end
@@ -1011,7 +1011,7 @@ module Moxml
           validate_entity_attribute(element, adef, value, location, path,
                                     list: false)
         when :entities
-          tokens = value.split(/ /, -1)
+          tokens = value.split(Moxml::RactorLocal.regexp(/ /), -1)
           valid = !value.empty? && tokens.all? do |token|
             NameProduction.name?(token)
           end
