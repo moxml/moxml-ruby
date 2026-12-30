@@ -75,6 +75,29 @@ RSpec.describe Moxml::Entity do
       end
     end
 
+    it "yields a document key only when it mints a marker" do
+      calls = 0
+      provided = lambda do
+        calls += 1
+        "doc-key"
+      end
+      processed, marked = described_class.preprocess_with_marker_flag(
+        "<a>plain &amp; text</a>", &provided
+      )
+      expect(processed).to eq("<a>plain &amp; text</a>")
+      expect(marked).to be(false)
+      expect(calls).to be_zero
+
+      processed, marked = described_class.preprocess_with_marker_flag(
+        "<a>&copy;</a>", &provided
+      )
+      expect(calls).to eq(1)
+      expect(marked).to be(true)
+      expect(processed).to eq(
+        "<a>#{described_class.reference_marker('copy', 'doc-key')}</a>",
+      )
+    end
+
     it "marks entities between and after literal constructs" do
       processed, marked = described_class.preprocess_with_marker_flag(
         '<a b="&reg;"><![CDATA[&trade;]]>&copy;<!--&trade;-->&nbsp;&amp;</a>',

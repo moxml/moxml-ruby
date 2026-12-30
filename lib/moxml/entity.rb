@@ -217,6 +217,11 @@ module Moxml
       # binding loads lazily, so the probe is resolved on first use.
       return [str, false] unless nonstandard_entity?(str)
 
+      # A document key is only needed when a marker is actually minted:
+      # callers that own a per-document key pass a block so entity-free
+      # payloads (the vast majority of parses) do not read the OS
+      # entropy pool for a key nothing uses.
+      key = yield if key.nil? && block_given?
       processed = markup ? mark_markup_entities(str, key) : mark_entities(str, key)
       processed == str ? [str, false] : [processed, true]
     end

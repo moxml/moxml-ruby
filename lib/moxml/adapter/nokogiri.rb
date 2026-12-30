@@ -146,9 +146,11 @@ module Moxml
         end
 
         def parse(xml, options = {}, _context = nil)
-          marker_key = Entity.mint_key
+          marker_key = nil
           processed_xml, entity_markers =
-            Entity.preprocess_with_marker_flag(xml, key: marker_key)
+            Entity.preprocess_with_marker_flag(xml) do
+              marker_key = Entity.mint_key
+            end
 
           # preprocess_entities always returns UTF-8, so tell Nokogiri to
           # parse as UTF-8 regardless of any original encoding option.

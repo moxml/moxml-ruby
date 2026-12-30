@@ -201,11 +201,11 @@ module Moxml
           # Preprocess entities before parsing.
           # This converts the string to UTF-8; LibXML will use the encoding
           # parameter or XML declaration for byte interpretation. The
-          # markers are keyed to this document (#835).
-          marker_key = Entity.mint_key
+          # markers are keyed to this document (#835) when any are minted.
+          marker_key = nil
           xml_string, entity_markers = Entity.preprocess_with_marker_flag(
-            xml_string, rewrite_encoding: true, key: marker_key
-          )
+            xml_string, rewrite_encoding: true
+          ) { marker_key = Entity.mint_key }
 
           # Extract DOCTYPE before parsing. Locate the literal first:
           # a plain memscan keeps doctype-less documents (the common

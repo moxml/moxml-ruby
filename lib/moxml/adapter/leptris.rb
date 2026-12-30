@@ -1167,7 +1167,8 @@ module Moxml
               end
 
               def entity_marker_key
-                return @entity_marker_key if defined?(@entity_marker_key)
+                return @entity_marker_key if defined?(@entity_marker_key) &&
+                  @entity_marker_key
 
                 doc = native_document
                 @entity_marker_key =
@@ -2972,8 +2973,9 @@ module Moxml
             if entity_mode_keep
               [xml_string, false]
             else
-              marker_key = Entity.mint_key
-              Entity.preprocess_with_marker_flag(xml_string, key: marker_key)
+              Entity.preprocess_with_marker_flag(xml_string) do
+                marker_key = Entity.mint_key
+              end
             end
           processed = escape_bare_ampersands(processed)
 
@@ -3153,9 +3155,12 @@ module Moxml
           processed, entity_markers =
             if keep_entity_refs
               [xml_string, false]
-            else
-              marker_key ||= Entity.mint_key
+            elsif marker_key
               Entity.preprocess_with_marker_flag(xml_string, key: marker_key)
+            else
+              Entity.preprocess_with_marker_flag(xml_string) do
+                marker_key = Entity.mint_key
+              end
             end
           processed = escape_bare_ampersands(processed)
           if strict && (err = strict_fragment_error(processed))
