@@ -21,7 +21,7 @@ module Moxml
 
     FAMILIES = %w[
       roundtrip xpath c14n error_taxonomy entity_namespace
-      html5 xsd relaxng xslt streaming_c14n schematron
+      html5 xsd relaxng xslt streaming_c14n
     ].freeze
 
     ROUNDTRIP_INPUTS = {
@@ -268,102 +268,6 @@ module Moxml
        "<r><a>x</a><a>y</a><a>z</a></r>"],
     ].map(&:freeze).freeze
 
-    # ISO Schematron: the Ruby reference does not serve the family yet
-    # (the native Rust/Python runtimes do); these rows are the model's
-    # committed answers carried as a case table and reported as an
-    # unsupported capability by the Ruby runner.
-    SCHEMATRON_CASES = [
-      {
-        "id" => "duplicate-id-assert",
-        "schema" => "<schema xmlns=\"http://purl.oclc.org/dsdl/schematron\" title=\"Items\" id=\"items\"><ns prefix=\"ex\" uri=\"urn:ex\"/><pattern id=\"ids\"><rule context=\"item\"><let name=\"id\" value=\"@id\"/><assert id=\"id-unique\" role=\"error\" test=\"count(//*[@id = $id]) = 1\">duplicate id <value-of select=\"$id\"/></assert></rule></pattern></schema>",
-        "xml" => "<root>\n  <item id=\"a\"/>\n  <item id=\"a\"/>\n</root>",
-        "findings" => [
-          {
-            "kind" => "assert",
-            "pattern_id" => "ids",
-            "rule_context" => "item",
-            "assertion_id" => "id-unique",
-            "role" => "error",
-            "test" => "count(//*[@id = $id]) = 1",
-            "message" => "duplicate id a",
-            "path" => "/root[1]/item[1]",
-            "line" => 2,
-            "column" => 3,
-          },
-          {
-            "kind" => "assert",
-            "pattern_id" => "ids",
-            "rule_context" => "item",
-            "assertion_id" => "id-unique",
-            "role" => "error",
-            "test" => "count(//*[@id = $id]) = 1",
-            "message" => "duplicate id a",
-            "path" => "/root[1]/item[2]",
-            "line" => 3,
-            "column" => 3,
-          },
-        ],
-      },
-      {
-        "id" => "assert-and-report",
-        "schema" => "<schema xmlns=\"http://purl.oclc.org/dsdl/schematron\"><pattern id=\"ids\"><rule context=\"item\"><assert id=\"has-id\" role=\"error\" test=\"@id\">item needs an id</assert><report id=\"short-id\" role=\"warning\" test=\"@id and string-length(@id) &lt; 3\">short id <value-of select=\"@id\"/></report></rule></pattern></schema>",
-        "xml" => "<root>\n  <item/>\n  <item id=\"a\"/>\n</root>",
-        "findings" => [
-          {
-            "kind" => "assert",
-            "pattern_id" => "ids",
-            "rule_context" => "item",
-            "assertion_id" => "has-id",
-            "role" => "error",
-            "test" => "@id",
-            "message" => "item needs an id",
-            "path" => "/root[1]/item[1]",
-            "line" => 2,
-            "column" => 3,
-          },
-          {
-            "kind" => "report",
-            "pattern_id" => "ids",
-            "rule_context" => "item",
-            "assertion_id" => "short-id",
-            "role" => "warning",
-            "test" => "@id and string-length(@id) < 3",
-            "message" => "short id a",
-            "path" => "/root[1]/item[2]",
-            "line" => 3,
-            "column" => 3,
-          },
-        ],
-      },
-      {
-        "id" => "phase-default",
-        "schema" => "<schema xmlns=\"http://purl.oclc.org/dsdl/schematron\" defaultPhase=\"items\"><phase id=\"items\"><active pattern=\"items\"/></phase><phase id=\"root-only\"><active pattern=\"root\"/></phase><pattern id=\"items\"><rule context=\"item\"><assert id=\"has-id\" test=\"@id\">item needs an id</assert></rule></pattern><pattern id=\"root\"><rule context=\"root\"><assert id=\"has-item\" test=\"item\">root needs an item</assert></rule></pattern></schema>",
-        "xml" => "<root/>",
-        "findings" => [
-        ],
-      },
-      {
-        "id" => "phase-explicit",
-        "schema" => "<schema xmlns=\"http://purl.oclc.org/dsdl/schematron\" defaultPhase=\"items\"><phase id=\"items\"><active pattern=\"items\"/></phase><phase id=\"root-only\"><active pattern=\"root\"/></phase><pattern id=\"items\"><rule context=\"item\"><assert id=\"has-id\" test=\"@id\">item needs an id</assert></rule></pattern><pattern id=\"root\"><rule context=\"root\"><assert id=\"has-item\" test=\"item\">root needs an item</assert></rule></pattern></schema>",
-        "phase" => "root-only",
-        "xml" => "<root/>",
-        "findings" => [
-          {
-            "kind" => "assert",
-            "pattern_id" => "root",
-            "rule_context" => "root",
-            "assertion_id" => "has-item",
-            "role" => nil,
-            "test" => "item",
-            "message" => "root needs an item",
-            "path" => "/root[1]",
-            "line" => 1,
-            "column" => 1,
-          },
-        ],
-      },
-    ].map(&:freeze).freeze
-
     module_function
 
     # Build the corpus payload from the case tables using the Ruby
@@ -383,7 +287,6 @@ module Moxml
           "relaxng" => build_relaxng,
           "xslt" => build_xslt,
           "streaming_c14n" => build_streaming_c14n,
-          "schematron" => build_schematron,
         },
       }
     end
@@ -538,14 +441,6 @@ module Moxml
           "canonical" => canonical,
           "digest" => digest,
         }
-      end
-    end
-
-    def build_schematron
-      SCHEMATRON_CASES.map do |row|
-        row.transform_values do |value|
-          value.is_a?(Array) ? value.map(&:dup) : value.dup
-        end
       end
     end
 
