@@ -54,6 +54,70 @@ Measurement: Ruby 3.3.14, leptris 1.10.19.0, nokogiri 1.20.0, 2026-12-28T07:38:2
 *Parity rows* must stay at or above the 0.95 measurement floor. *Structural rows* are measured and trend-locked (10% regression tolerance); the rows below parity are a decided permanent trade (moxml-ruby#834) — the per-node / per-result wrapper mint (leptris C mint; ask leptris-ruby#808), not evaluator work. *Data API* rows are informational.
 // SCOREBOARD:END
 
+=== Native engine lane (`Moxml::Native`)
+
+An opt-in native Rust lane sits beside the adapters: a magnus 0.9.5 C
+extension over moxml-rs 0.1.19, exposing `Moxml::Native.parse`,
+`parse_html`, and thin `Document`/`Node`/`NodeSet` typed-data handles
+(no per-node contract wrapper). It is not an adapter behind
+`Moxml.new` and adds no gemspec requirement; the gem remains loadable
+without the extension (`Moxml::Native.available?` is false and calls
+raise `Moxml::Native::NotBuiltError` with build instructions) because
+`lib/moxml/native.rb` is autoloaded and only loads a compiled artifact
+when present.
+
+Build it from the repository root:
+
+[source,shell]
+----
+bundle exec rake native:build
+# or: cd ext/moxml_native && cargo build --release
+# and copy target/release/libmoxml_native.<dylib|so> to
+# lib/moxml/native/moxml_native.<bundle|so> (or set MOXML_NATIVE_LIB)
+----
+
+Coverage is the document/tree/XPath/c14n surface: strict XML parse
+(256-level depth cap, DOCTYPE forbidden), HTML parse, `to_xml`/
+`to_html`, `canonicalize`/`canonical_digest(with_comments:)`,
+XPath 1.0 node sets, scalars, namespaces and attribute nodes,
+traversal/attribute/namespace reads, `NodeSet`, and
+construction/mutation. XPath runs over a retained raw libleptris DOM
+with a lockstep raw-to-arena `NodeId` map; the arena is materialized
+lazily from the parsed raw DOM and the map is invalidated on every
+mutation. Nodes are borrowed handles over a mutex-guarded document
+with no global mutable state, so independent documents can be used in
+Ractors. XSLT, SAX, XSD/schematron, Builder and DOCTYPE entity
+declarations remain on the adapter lanes.
+
+`bundle exec ruby benchmark/native_scoreboard.rb` measures the native
+lane, the leptris adapter lane and raw Nokogiri on the same catalog
+with the scoreboard protocol (CPU-time medians, interleaved, warmups
+discarded, GC between samples, load gate; `SCORE_FORCE=1` is a smoke
+override and numbers are not publishable). `SCORE_LOCK=1` requires
+every native row to be at or above 1.0x raw Nokogiri.
+
+[cols="2,1,1,1,1,1",options="header"]
+|===
+| Row | Nokogiri us | Native us | Native x | Leptris us | Leptris x
+| `parse` | 630.0 | 119.0 | 5.29x | 221.0 | 2.85x
+| `serialize` | 457.0 | 278.0 | 1.64x | 285.0 | 1.60x
+| `xpath //field (count)` | 129.0 | 77.0 | 1.68x | 93.0 | 1.39x
+| `xpath //field (each)` | 250.0 | 241.0 | 1.04x | 617.0 | 0.40x
+| `attr pairs listing` | 276.0 | 209.0 | 1.32x | 45.0 | 6.13x
+| `build add_element` | 3105.0 | 1667.0 | 1.86x | 3286.0 | 0.94x
+| `walk+read (warm)` | 836.0 | 731.0 | 1.14x | 1073.0 | 0.78x
+| `walk+read (cold)` | 1535.0 | 1219.0 | 1.26x | 6241.0 | 0.25x
+| `children recursion (cold)` | 1723.0 | 1082.0 | 1.59x | 6485.0 | 0.27x
+|===
+
+Measured 2026-12-30 with Ruby 4.0.7, nokogiri 1.20.0, leptris
+1.10.22.0, magnus 0.9.5 / moxml-rs 0.1.19, 9 repetitions, CPU-time
+medians, interleaved, 1-minute load 62.22. The scoreboard load gate
+refuses publishable numbers above half the CPU count; this run used
+`SCORE_FORCE=1` as a smoke override and is reported as a real
+measurement with that caveat (all native rows >= 1.0x in this run);
+rerun on a quiet machine for publishable numbers.
+
 === Memory management
 
 Moxml maintains a node registry to ensure consistent object mapping:

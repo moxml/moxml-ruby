@@ -1,0 +1,43 @@
+name: native
+
+# Optional leg for the Moxml::Native magnus 0.9.5 Rust engine (#881).
+# Compiles the extension and runs its specs; not a required check.
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+          bundler-cache: false
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install dependencies
+        run: bundle install
+
+      - name: Build native extension
+        run: bundle exec rake native:build
+
+      - name: Run native specs
+        env:
+          MOXML_NATIVE_SKIP_BUILD: "1"
+        run: bundle exec rspec spec/moxml/native_spec.rb spec/moxml/native_differential_spec.rb

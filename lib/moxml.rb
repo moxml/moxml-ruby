@@ -106,6 +106,7 @@ module Moxml
         # own namespace (and the Customized<Name> helpers) on the
         # main Ractor when an adapter is actually selected.
         next if path == "Moxml::Adapter"
+        next if path == "Moxml::Native"
         next if path.start_with?("Moxml::Adapter::Customized")
 
         value = begin
@@ -162,6 +163,7 @@ module Moxml
   autoload :IdentityCases, "moxml/identity_cases"
   autoload :XsdStructuralCases, "moxml/xsd_structural_cases"
   autoload :NativeAttachment, "moxml/native_attachment"
+  autoload :Native, "moxml/native"
   autoload :XmlUtils, "moxml/xml_utils"
   autoload :XmlEmitter, "moxml/xml_emitter"
   autoload :Materializer, "moxml/materializer"

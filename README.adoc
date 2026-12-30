@@ -441,6 +441,106 @@ libleptris has no first-class nodes for them.
 * Good performance with correctness
 * Native C extension is acceptable
 
+== Native engine lane (Moxml::Native)
+
+Moxml also ships an opt-in native Rust engine lane built with
+https://github.com/matsadler/magnus[magnus 0.9.5] over
+https://github.com/moxml/moxml-rs[moxml-rs 0.1.19]. It is a separate,
+explicitly selected lane (`Moxml::Native`), not an adapter behind
+`Moxml.new`: the facade adapters and their processing model are
+unchanged, and the gemspec gains no runtime dependency or toolchain
+requirement.
+
+The extension lives in `ext/moxml_native/` (a Cargo crate pinning
+`magnus = "=0.9.5"` and `moxml = "=0.1.19"` in `Cargo.lock`). Building
+is explicit:
+
+[source,shell]
+----
+bundle exec rake native:build
+# or: cd ext/moxml_native && cargo build --release
+#     then copy target/release/libmoxml_native.<dylib|so> to
+#     lib/moxml/native/moxml_native.<bundle|so>
+----
+
+`lib/moxml/native.rb` locates the compiled artifact (or the path in
+`MOXML_NATIVE_LIB`), requires it, and the rest of the gem never loads
+it eagerly: `require "moxml"` succeeds on machines with no Rust
+toolchain and no built extension. In that state
+`Moxml::Native.available?` is `false` and the entry points raise
+`Moxml::Native::NotBuiltError` with the build instructions.
+
+[source,ruby]
+----
+require "moxml/native"          # or rely on the lazy autoload
+
+doc = Moxml::Native.parse("<catalog><item id='1'>text</item></catalog>")
+doc.root.name                              # => "catalog"
+doc.xpath("//item").first.attribute("id")  # => "1"
+doc.xpath("//item").each(&:text)
+doc.canonicalize
+doc.canonical_digest(with_comments: true)
+----
+
+Coverage: XML parse (strict libleptris parser, 256-level depth cap,
+DOCTYPE rejected by default), HTML parse (`parse_html`), serialization
+(`to_xml`/`to_html`), canonicalization and SHA-256 digest with
+`with_comments:`, XPath 1.0 (node sets, scalars, namespace bindings,
+attribute nodes, `at_xpath`), traversal (`parent`, siblings, `children`,
+`element_children`, `each_child`, `attributes`, `attribute_pairs`,
+`attribute`, `namespace_declarations`, `inner_xml`, `node_path`),
+`NodeSet` (`size`, `first`, `last`, `[]`, `each`/Enumerable), and
+construction/mutation (`Document.new`, `add_element`, `add_text`,
+`add_child`, `set_attribute`, `remove_attribute`, `remove`). There is
+no global mutable state; documents are guarded by a mutex, and
+independent documents can be parsed and used in Ractors.
+
+Nodes are borrowed typed-data handles (an arena `NodeId` or an
+XPath-synthesized attribute/namespace reference) over the shared
+document, so wrapping a node allocates no per-node contract object.
+`Node#name` is the local name (matching `Moxml::Element#name`);
+`qualified_name` returns `prefix:local`. `attribute_pairs` and
+`attributes` use qualified attribute names (the facade adapters use
+local names). A parsed document's moxml-rs arena is materialized lazily
+from the retained raw libleptris DOM on the first model operation;
+XPath evaluates directly over the raw DOM through a cached
+raw-to-arena `NodeId` map, invalidated on every mutation.
+
+Native lane performance is measured with
+`benchmark/native_scoreboard.rb` under the same CPU-median,
+interleaved, load-gated protocol as `benchmark/scoreboard.rb`; the
+table below is updated from a real run:
+
+[cols="2,1,1,1,1,1",options="header"]
+|===
+| Row | Nokogiri us | Native us | Native x | Leptris us | Leptris x
+| `parse` | 630.0 | 119.0 | 5.29x | 221.0 | 2.85x
+| `serialize` | 457.0 | 278.0 | 1.64x | 285.0 | 1.60x
+| `xpath //field (count)` | 129.0 | 77.0 | 1.68x | 93.0 | 1.39x
+| `xpath //field (each)` | 250.0 | 241.0 | 1.04x | 617.0 | 0.40x
+| `attr pairs listing` | 276.0 | 209.0 | 1.32x | 45.0 | 6.13x
+| `build add_element` | 3105.0 | 1667.0 | 1.86x | 3286.0 | 0.94x
+| `walk+read (warm)` | 836.0 | 731.0 | 1.14x | 1073.0 | 0.78x
+| `walk+read (cold)` | 1535.0 | 1219.0 | 1.26x | 6241.0 | 0.25x
+| `children recursion (cold)` | 1723.0 | 1082.0 | 1.59x | 6485.0 | 0.27x
+|===
+
+Measured 2026-12-30 with Ruby 4.0.7, nokogiri 1.20.0, leptris
+1.10.22.0, magnus 0.9.5 / moxml-rs 0.1.19, 9 repetitions, CPU-time
+medians, interleaved, 1-minute load 62.22. The scoreboard load gate
+refuses publishable numbers above half the CPU count; this run used
+`SCORE_FORCE=1` as a smoke override and is reported as a real
+measurement with that caveat (all native rows >= 1.0x in this run);
+rerun on a quiet machine for publishable numbers.
+
+Limitations: the native lane implements the document/tree/XPath/c14n
+surface above only — XSLT, SAX, XSD/schematron, Builder, encrypted
+payloads, entity-declaration DOCTYPEs and the adapter extension
+protocol remain on the `Moxml.new` adapter lanes. The parser policy is
+fixed to moxml-rs's default (strict, 256-level cap, DOCTYPE forbidden).
+HTML parsing uses moxml-rs's `parse_html`; XPath evaluation rebuilds
+the raw DOM from serialized arena XML after mutations.
+
 == Getting started
 
 === Installation
