@@ -112,4 +112,68 @@ RSpec.describe "Config default-adapter degradation" do
       end
     end
   end
+
+  # moxml#929: a leptris gem that is installed but whose native library
+  # fails to load makes `require "leptris"` raise LoadError. That is an
+  # unusable install (#384), not an absent gem: classify :broken, warn,
+  # and name the unusable leptris when the fallback itself fails to load.
+  describe "present-but-unloadable leptris (#929)" do
+    def leptris_gem_present?
+      Gem::Specification.find_by_name("leptris")
+      true
+    rescue LoadError
+      false
+    end
+
+    def with_unloadable_leptris
+      with_cold_selection do
+        allow(Moxml::Config).to receive(:require).and_call_original
+        allow(Moxml::Config).to receive(:require).with("leptris")
+          .and_raise(LoadError, "cannot load the vendored libleptris library")
+        yield
+      end
+    end
+
+    it "classifies an installed gem that fails to load as :broken" do
+      skip "leptris gem not available" unless leptris_gem_present?
+
+      with_unloadable_leptris do
+        expect(Moxml::Config.leptris_preferred_available?).to eq(:broken)
+      end
+    end
+
+    it "warns about the fallback for an unloadable leptris" do
+      skip "leptris gem not available" unless leptris_gem_present?
+
+      with_unloadable_leptris do
+        expect do
+          expect(Moxml::Config.default_adapter).to eq(:nokogiri)
+        end.to output(/leptris adapter is installed but unusable/).to_stderr
+      end
+    end
+
+    it "keeps an absent gem silent" do
+      with_cold_selection do
+        allow(Moxml::Config).to receive(:require).and_call_original
+        allow(Moxml::Config).to receive(:require).with("leptris")
+          .and_raise(LoadError, "cannot load such file -- leptris")
+        allow(Gem::Specification).to receive(:find_by_name).with("leptris")
+          .and_raise(Gem::LoadError, "leptris is not part of the bundle")
+
+        expect(Moxml::Config.leptris_preferred_available?).to be(false)
+      end
+    end
+
+    it "names the unusable leptris when the fallback adapter cannot load" do
+      with_cold_selection do
+        allow(Moxml::Config).to receive(:leptris_preferred_available?)
+          .and_return(:broken)
+        allow(Moxml::Adapter).to receive(:require_adapter).with(:nokogiri)
+          .and_raise(LoadError, "cannot load such file -- nokogiri")
+
+        expect { Moxml::Adapter.load(:nokogiri) }
+          .to raise_error(Moxml::AdapterError, /leptris adapter is installed but unusable/)
+      end
+    end
+  end
 end
