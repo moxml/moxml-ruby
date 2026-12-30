@@ -29,6 +29,19 @@ RSpec.describe "Structural parity gates (moxml-ruby#921)", :performance do
       parts.join
     end
 
+    # Precomputed build inputs: string interpolation inside the
+    # measured window allocates differently under Ruby 4.1 YJIT (+~1
+    # object per interpolated string), which would charge fixture
+    # construction to the build fast path.
+    let(:records) do
+      Array.new(300) do |i|
+        fields = Array.new(4) do |j|
+          ["f#{j}", "u#{j}", "value #{i}.#{j}"]
+        end
+        ["r#{i}", "k#{i % 3}", fields]
+      end
+    end
+
     before do
       skip "leptris not installed" unless Moxml::Adapter.available?(:leptris)
       skip "requires the leptris native layer" unless
@@ -38,6 +51,7 @@ RSpec.describe "Structural parity gates (moxml-ruby#921)", :performance do
       # allocations as traversal cost.
       ctx
       xml
+      records
     end
 
     def walk_moxml(doc, read: true)
@@ -53,16 +67,14 @@ RSpec.describe "Structural parity gates (moxml-ruby#921)", :performance do
       walk.call(doc.root)
     end
 
-    def build_moxml(context)
+    def build_moxml(context, records)
       doc = context.create_document
       root = doc.add_element("catalog")
-      300.times do |i|
-        record = root.add_element("record", "id" => "r#{i}",
-                                            "kind" => "k#{i % 3}")
-        4.times do |j|
-          field = record.add_element("field", "name" => "f#{j}",
-                                              "unit" => "u#{j}")
-          field.content = "value #{i}.#{j}"
+      records.each do |id, kind, fields|
+        record = root.add_element("record", "id" => id, "kind" => kind)
+        fields.each do |name, unit, value|
+          field = record.add_element("field", "name" => name, "unit" => unit)
+          field.content = value
         end
       end
       doc
@@ -95,7 +107,7 @@ RSpec.describe "Structural parity gates (moxml-ruby#921)", :performance do
 
     it "keeps the build fast path within the allocation budget" do
       allocs = AllocationHelper.count_allocations do
-        build_moxml(ctx)
+        build_moxml(ctx, records)
       end
       expect(allocs).to be <= 14_000,
                         "build allocated #{allocs} objects (budget 14000)"
@@ -122,11 +134,11 @@ RSpec.describe "Structural parity gates (moxml-ruby#921)", :performance do
       allocs = AllocationHelper.count_allocations do
         ctx.build do
           catalog do
-            300.times do |i|
-              record(id: "r#{i}", kind: "k#{i % 3}") do
-                4.times do |j|
-                  field(name: "f#{j}", unit: "u#{j}") do
-                    text "value #{i}.#{j}"
+            records.each do |id, kind, fields|
+              record(id: id, kind: kind) do
+                fields.each do |name, unit, value|
+                  field(name: name, unit: unit) do
+                    text value
                   end
                 end
               end
