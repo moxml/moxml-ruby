@@ -54,26 +54,26 @@ RSpec.describe "leptris embedded wrapper contract (leptris-ruby#808)" do
       expect(el.context).to equal(ctx)
       expect(el.adapter).to equal(Moxml::Adapter::Leptris)
       expect(el.parent_node).to be_a(Moxml::Node)
-      %i[@native @context @adapter @children @children_gen].each do |iv|
-        expect(el.instance_variable_defined?(iv)).to be(false)
-      end
     end
 
-    leaf = elements.find { |el| el.name == "field" }
-    expect(leaf.element?).to be(true)
-    expect(leaf.text?).to be(false)
-    expect(leaf.parent_node.name).to eq("record")
-    expect(leaf.text).to eq("v0a")
-    # type probing memoizes in a slot too: still no ivar table
-    expect(leaf.element?).to be(true)
-    expect(leaf.instance_variables).to be_empty
+    ivars = %i[@native @context @adapter @children @children_gen]
+    elements.each do |el|
+      expect(ivars.select { |iv| el.instance_variable_defined?(iv) }).to eq([])
+      expect(el.instance_variables).to be_empty
+    end
+  end
+
+  it "reads name, text and kind through the primed slots" do
+    leaf = walk_elements(doc.root).find { |el| el.name == "field" }
+    expect([leaf.element?, leaf.text?, leaf.parent_node.name,
+            leaf.text, leaf.element?, leaf.instance_variables])
+      .to eq([true, false, "record", "v0a", true, []])
 
     text_node = leaf.children.first
-    expect(text_node.text?).to be(true)
-    expect(text_node.text).to eq("v0a")
-    expect(text_node.parent_node).to equal(leaf)
-    expect(text_node.children.to_a).to eq([])
-    expect(text_node.instance_variables).to be_empty
+    expect([text_node.text?, text_node.text,
+            text_node.parent_node.equal?(leaf),
+            text_node.children.to_a, text_node.instance_variables])
+      .to eq([true, "v0a", true, [], []])
   end
 
   it "memoizes children in the native slot and retires on mutation" do
@@ -89,16 +89,17 @@ RSpec.describe "leptris embedded wrapper contract (leptris-ruby#808)" do
     expect(names).to eq(%w[record] * 8)
 
     expect(first.each.to_a.map(&:name)).to eq(%w[record] * 8)
-    expect(first.each { |c| break :stop }).to eq(:stop)
+    broken = first.each { |c| break c.name if c.name }
+    expect(broken).to eq("record")
 
     root.add_child(doc.create_element("extra"))
     second = root.children
     expect(second).not_to equal(first)
-    expect(second.map(&:name)).to eq(%w[record] * 8 + ["extra"])
+    expect(second.map(&:name)).to eq((%w[record] * 8) + ["extra"])
 
     root.children.first.remove
     third = root.children
-    expect(third.map(&:name)).to eq(%w[record] * 7 + ["extra"])
+    expect(third.map(&:name)).to eq((%w[record] * 7) + ["extra"])
   end
 
   it "takes the Ruby entity path on marker-bearing documents" do

@@ -727,7 +727,7 @@ module Moxml
     def css(*expressions)
       NodeSet.new(
         adapter.xpath(native, Css.to_xpath(expressions.join(", "),
-                                            absolute: document?),
+                                           absolute: document?),
                       context: context),
         context,
       )
