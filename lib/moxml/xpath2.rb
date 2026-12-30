@@ -38,6 +38,7 @@ module Moxml
     autoload :Interpreter, "moxml/xpath2/interpreter"
     autoload :Functions, "moxml/xpath2/functions"
     autoload :Regex, "moxml/xpath2/regex"
+    autoload :Format, "moxml/xpath2/format"
 
     module_function
 
