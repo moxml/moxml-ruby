@@ -642,7 +642,7 @@ module Moxml
         end
 
         # Post-validation findings for one instance document.
-        def findings(doc, index)
+        def findings(doc, index, engine_errors: nil)
           return [] unless index
 
           root = doc.root
@@ -666,7 +666,13 @@ module Moxml
             findings.concat(attribute_findings(root, model, index))
           end
           if index.version == "1.1" && model && index.self_contained
-            findings.concat(assert_findings(root, model))
+            engine_asserted = engine_errors&.any? do |error|
+              error.respond_to?(:message) &&
+                error.message.to_s.start_with?("assertion")
+            end
+            unless engine_asserted
+              findings.concat(assert_findings(root, model))
+            end
           end
           findings.compact
         end

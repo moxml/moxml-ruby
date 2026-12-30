@@ -36,6 +36,20 @@ module Moxml
 
     autoload :SchemaRules, "moxml/xsd/schema_rules"
     autoload :BuiltinLexical, "moxml/xsd/builtin_lexical"
+    autoload :SchemaCheck, "moxml/xsd/schema_check"
+
+    # Raised when a schema cannot be compiled: the engine's compile
+    # error or a Schema Component Constraint finding from the facade's
+    # own checker (#916). +findings+ carries every finding string the
+    # compile gate collected.
+    class SchemaError < Moxml::Error
+      attr_reader :findings
+
+      def initialize(message, findings: nil)
+        @findings = (findings || []).freeze
+        super(message)
+      end
+    end
 
     # One validation finding, harmonized across adapters (#362.2):
     # +message+ always present; +line+ / +column+ when the engine
@@ -86,6 +100,105 @@ module Moxml
       def builtin_valid?(_context, builtin, lexical)
         BuiltinLexical.valid?(builtin, lexical)
       end
+
+      # Normalizes the public +schema_version:+ option: nil / :auto /
+      # "auto" selects source detection; "1.0" and "1.1" pin the
+      # processing model.
+      def normalize_schema_version(value)
+        return nil if value.nil? || value == :auto || value.to_s == "auto"
+
+        str = value.to_s
+        return str if %w[1.0 1.1].include?(str)
+
+        raise ArgumentError,
+              "schema_version must be nil, :auto, '1.0' or '1.1', " \
+              "got #{value.inspect}"
+      end
+
+      # Runs an adapter compile call, normalizing the adapter's own
+      # failure (libxml2's Nokogiri::XML::SyntaxError, leptris's
+      # Leptris::XML::Error) into the facade's SchemaError contract.
+      # Moxml::Error subclasses (NotImplementedError, ...) pass through.
+      def compile_handle
+        yield
+      rescue Moxml::Error
+        raise
+      rescue StandardError => e
+        raise SchemaError.new(
+          "schema compile failed: #{e.class}: #{e.message}",
+          findings: [e.message.to_s],
+        )
+      end
+
+      # Engine schema-compile error classes the facade re-evaluates
+      # itself instead of trusting: the engine's own check false-
+      # reports on valid schemas in the W3C suite (UPA over-reaches,
+      # the regex dialect check does not carry block escapes,
+      # facet-value lexical checks ignore whitespace collapse, the
+      # identity-constraint XPath subset check rejects legal
+      # expressions, ...). Everything else the engine reports is a
+      # genuine schema error.
+      UNTRUSTED_ENGINE_ERRORS = [
+        "upa:",
+        "pattern facet is not a supported regular expression",
+        "facet-value:",
+        "facet-applicability:",
+        "a-props-correct:",
+        "identity-constraint selector/field",
+        "cos-elt-substs:",
+        "cos-ct-extends:",
+        "st-props-correct:",
+        "derivation-ok:",
+        "scc-no-xsi:",
+        "src-annotation:",
+        "src-include.1:",
+        "src-element.2:",
+        "duplicate attribute use:",
+        "type-ref:",
+        "cos-element-consistent:",
+      ].freeze
+
+      # Whether +engine_error+ belongs to a class the facade
+      # re-evaluates rather than trusts.
+      def untrusted_engine_error?(engine_error)
+        message = engine_error.to_s
+        UNTRUSTED_ENGINE_ERRORS.any? { |prefix| message.start_with?(prefix) }
+      end
+
+      # The compile gate (#916): decide whether a freshly compiled
+      # handle is a valid schema. Raises SchemaError when the engine
+      # reports a trusted compile error or the facade's own schema
+      # checker finds a Schema Component Constraint violation.
+      # Returns the engine's parked compile error when it was
+      # refuted by the facade's checker (the caller records it as
+      # dismissed), or nil.
+      def check_compile!(context, source, handle:, path: nil, paths: nil,
+                         schema_version: nil)
+        adapter = context.config.adapter
+        engine_error = adapter.xsd_compile_error(handle)
+        engine_error = engine_error.to_s.strip
+        engine_error = nil if engine_error.empty?
+
+        if engine_error && !untrusted_engine_error?(engine_error)
+          raise SchemaError.new(
+            "schema compile failed: #{engine_error}",
+            findings: [engine_error],
+          )
+        end
+
+        findings = SchemaCheck.findings(
+          source, context, path: path, paths: paths,
+                           version: schema_version
+        )
+        if findings.any?
+          raise SchemaError.new(
+            "schema compile failed: #{findings.first}",
+            findings: findings,
+          )
+        end
+
+        engine_error
+      end
     end
 
     # A compiled schema (adapter-owned handle). Validation results
@@ -99,10 +212,13 @@ module Moxml
       end
 
       def initialize(handle, context, schema_source = nil,
-                     self_contained: nil, path: nil)
+                     self_contained: nil, path: nil,
+                     schema_version: nil, refuted_engine_error: nil)
         @handle = handle
         @context = context
         @schema_path = path
+        @schema_version = schema_version
+        @refuted_engine_error = refuted_engine_error
         @rules_index =
           if schema_source
             SchemaRules.index(schema_source, context,
@@ -171,7 +287,8 @@ module Moxml
         # facets refute. Exact duplicates are dropped for engines
         # that already detect them.
         (SchemaRules.dismiss(engine_errors, doc, @rules_index) +
-          SchemaRules.findings(doc, @rules_index)).uniq
+          SchemaRules.findings(doc, @rules_index,
+                               engine_errors: engine_errors)).uniq
       end
 
       # Validations run against the compile-time handle. The
@@ -618,6 +735,8 @@ module Moxml
       # vc:minVersion="1.0" is an authoring contradiction the
       # source annotation wins.
       def version
+        return @schema_version.to_s if @schema_version
+
         adapter = @context.config.adapter
         engine = if adapter.respond_to?(:xsd_version)
                    adapter.xsd_version(@handle)
@@ -671,6 +790,8 @@ module Moxml
       # schema compiled cleanly.
       def compile_error
         check_released!
+        return nil if @refuted_engine_error
+
         @context.config.adapter.xsd_compile_error(@handle)
       end
 
