@@ -4349,7 +4349,7 @@ module Moxml
         # accessor; derive the 1-based line/character column and byte
         # offset in the parsed source (the source handed to the engine).
         def parse_error_position(message, source)
-          match = message.to_s[/XML parse error at byte (\d+)/, 1]
+          match = message.to_s[Moxml::RactorLocal.regexp(/XML parse error at byte (\d+)/), 1]
           return [nil, nil, nil] unless match && source.is_a?(String)
 
           offset = match.to_i
