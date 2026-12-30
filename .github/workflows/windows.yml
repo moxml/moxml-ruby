@@ -83,8 +83,9 @@ jobs:
         if: failure()
         shell: pwsh
         run: |
-          Get-ChildItem -Path (ruby -e 'print Gem.dir') -Recurse -Include *.mkmf.log, gem_make.out -ErrorAction SilentlyContinue |
-            ForEach-Object { "=== $($_.FullName)"; Get-Content $_.FullName -Tail 60 }
+          Get-ChildItem -Path (ruby -e 'print Gem.dir') -Recurse -Include *.log, gem_make.out -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match 'libxml' } |
+            ForEach-Object { "=== $($_.FullName)"; Get-Content $_.FullName }
 
       # Ruby loads an extension with plain LoadLibraryW, and the import
       # closure of a libxml-ruby built against MSYS2 libxml2 did not
