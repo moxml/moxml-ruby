@@ -3355,6 +3355,12 @@ module Moxml
             collect_errors: options[:collect_errors] == true,
           )
           HtmlInput.restore_document(native_doc, prepared)
+          # HTML nodes are minted through the wrapper classes like XML
+          # parses: without the registration, nodes created from an HTML
+          # document answer the bare binding classes, which lack the
+          # contract faces (e.g. the `native_document` alias the
+          # mutation paths call).
+          register_mint_klasses!(native_doc, hot: true)
           set_entity_markers(native_doc, false)
           bump_serialize_generation
           Wrappers::Document.new(native_doc, _context || Context.new(:leptris))
