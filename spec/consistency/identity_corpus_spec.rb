@@ -15,11 +15,6 @@ module IdentityCorpusResults
       write
     end
 
-    def unsupported(family)
-      @results[family] = "unsupported"
-      write
-    end
-
     private
 
     def write
@@ -49,7 +44,6 @@ RSpec.describe "identity corpus (moxml#878)" do
   let(:relaxng_rows) { corpus.dig("cases", "relaxng") || [] }
   let(:xslt_rows) { corpus.dig("cases", "xslt") || [] }
   let(:streaming_rows) { corpus.dig("cases", "streaming_c14n") || [] }
-  let(:schematron_rows) { corpus.dig("cases", "schematron") || [] }
 
   def xpath_answer(value)
     case value
@@ -74,7 +68,7 @@ RSpec.describe "identity corpus (moxml#878)" do
     end
   end
 
-  it "carries the schema version and all eleven families" do
+  it "carries the schema version and all ten families" do
     expect(corpus["schema"]).to eq(Moxml::IdentityCases::SCHEMA)
     expect(corpus["generator"]).to match(/\Amoxml \S+\z/)
     expect(corpus["cases"].keys.sort)
@@ -89,7 +83,6 @@ RSpec.describe "identity corpus (moxml#878)" do
     expect(relaxng_rows).not_to be_empty
     expect(xslt_rows).not_to be_empty
     expect(streaming_rows).not_to be_empty
-    expect(schematron_rows).not_to be_empty
   end
 
   it "matches the generator's current export (case-level)" do
@@ -283,10 +276,4 @@ RSpec.describe "identity corpus (moxml#878)" do
                         "streaming_c14n failures:\n#{failures.join("\n")}"
   end
 
-  it "records ISO Schematron as an unsupported capability gap" do
-    # The Ruby reference does not serve ISO Schematron yet; the family
-    # is asserted by the native runtimes (Rust and Python).
-    IdentityCorpusResults.unsupported("schematron")
-    expect(IdentityCorpusResults.results["schematron"]).to eq("unsupported")
-  end
 end
