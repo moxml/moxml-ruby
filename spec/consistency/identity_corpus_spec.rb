@@ -181,7 +181,7 @@ RSpec.describe "identity corpus (moxml#878)" do
 
   it "parses and serializes every HTML5 row to the committed bytes" do
     rows = corpus.dig("cases", "html5") || []
-    skip "corpus does not carry the HTML5 family" if rows.empty?
+    skip "HTML5 identity family is not present in the supplied corpus" if rows.empty?
 
     failures = []
     rows.each do |row|
@@ -199,7 +199,7 @@ RSpec.describe "identity corpus (moxml#878)" do
 
   it "answers every XSD verdict as the committed result" do
     rows = corpus.dig("cases", "xsd") || []
-    skip "corpus does not carry the XSD family" if rows.empty?
+    skip "XSD identity family is not present in the supplied corpus" if rows.empty?
 
     failures = []
     rows.each do |row|
@@ -218,7 +218,7 @@ RSpec.describe "identity corpus (moxml#878)" do
 
   it "answers every RELAX NG verdict as the committed result" do
     rows = corpus.dig("cases", "relaxng") || []
-    skip "corpus does not carry the RELAX NG family" if rows.empty?
+    skip "RELAX NG identity family is not present in the supplied corpus" if rows.empty?
 
     failures = []
     rows.each do |row|
@@ -237,7 +237,7 @@ RSpec.describe "identity corpus (moxml#878)" do
 
   it "transforms every XSLT row to the committed output" do
     rows = corpus.dig("cases", "xslt") || []
-    skip "corpus does not carry the XSLT family" if rows.empty?
+    skip "XSLT identity family is not present in the supplied corpus" if rows.empty?
 
     failures = []
     rows.each do |row|
@@ -256,7 +256,7 @@ RSpec.describe "identity corpus (moxml#878)" do
 
   it "streams canonicalization and digest as the committed bytes" do
     rows = corpus.dig("cases", "streaming_c14n") || []
-    skip "corpus does not carry the streaming_c14n family" if rows.empty?
+    skip "streaming_c14n identity family is not present in the supplied corpus" if rows.empty?
 
     failures = []
     rows.each do |row|
