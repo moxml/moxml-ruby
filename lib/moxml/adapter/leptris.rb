@@ -1082,36 +1082,58 @@ module Moxml
             # Bindings >= 1.9.194.1 (the floor) carry unshadowed
 
             module Reads
-              # Marker presence is a DOCUMENT fact, memoized per
-              # wrapper: one Integer stamp ivar (generation << 1 |
-              # bearing) — an ivar read + compare per bare read,
-              # versus the old doc-WeakMap hit which cost a bind_call
-              # plus a map lookup, more than the attribute read
-              # itself. A stale generation re-derives; stamps die
-              # with their wrappers (wrapper lifetime = doc scope).
+              # Document-level traversal facts are memoized per
+              # wrapper in one Integer stamp ivar:
+              #   (generation << 2) | (entity_bearing ? 2 : 0) |
+              #                        (keep_entity_refs ? 1 : 0)
+              # — an ivar read + compare per bare read, versus the
+              # old doc-WeakMap hit which cost a bind_call plus a map
+              # lookup, more than the attribute read itself. Both
+              # facts are document-level, so the prewrapped traversal
+              # hands the stamp down the tree: a fresh child skips
+              # its own document climb and keep-refs probe. A stale
+              # generation re-derives; stamps die with their wrappers
+              # (wrapper lifetime = doc scope).
+              def doc_state_stamp(gen = ::Moxml::Adapter::Leptris.serialize_generation)
+                stamp = @doc_entity_stamp
+                return stamp if stamp && (stamp >> 2) == gen
+
+                bearing = ::Moxml::Adapter::Leptris.entity_bearing?(self)
+                keep = ::Moxml::Adapter::Leptris.native_keep_entity_refs?(self)
+                @doc_entity_stamp =
+                  (gen << 2) | (bearing ? 2 : 0) | (keep ? 1 : 0)
+              end
+
               def doc_entity_bearing?
                 stamp = @doc_entity_stamp
                 gen = ::Moxml::Adapter::Leptris.serialize_generation
-                return stamp.allbits?(1) if stamp && (stamp >> 1) == gen
+                return stamp.allbits?(2) if stamp && (stamp >> 2) == gen
 
-                bearing = ::Moxml::Adapter::Leptris.entity_bearing?(self)
-                @doc_entity_stamp = (gen << 1) | (bearing ? 1 : 0)
-                bearing
+                doc_state_stamp(gen).allbits?(2)
               end
 
-              # The resolved verdict plus its generation stamp; the
-              # prewrapped traversal hands it down the tree so a fresh
-              # child skips its own document climb.
+              # The resolved stamp; the prewrapped traversal hands it
+              # down the tree so a fresh child skips its own document
+              # climb.
               def doc_entity_stamp
-                doc_entity_bearing?
-                @doc_entity_stamp
+                doc_state_stamp
               end
 
-              def inherit_document_state(parent)
+              def inherit_document_state(parent, stamp = nil)
                 # The parent's own children call resolved the
-                # document-level verdict for this generation, and
-                # parent and child share the document.
-                @doc_entity_stamp = parent.doc_entity_stamp
+                # document-level state for this generation, and
+                # parent and child share the document. The traversal
+                # hoists the parent's stamp; a parent without the
+                # leptris Identity stamp protocol (a plain wrapper)
+                # makes the child resolve its own state.
+                @doc_entity_stamp =
+                  if stamp
+                    stamp
+                  elsif parent.respond_to?(:doc_state_stamp)
+                    parent.doc_state_stamp
+                  else
+                    doc_state_stamp
+                  end
               end
 
               def [](key)
@@ -1126,7 +1148,17 @@ module Moxml
                   value = ::Leptris::XML::Native.fast_attribute(
                     address, key
                   )
-                  return value unless value.is_a?(String) && doc_entity_bearing?
+                  return value unless value.is_a?(String)
+                  # Data fast path: restore_entities is the identity
+                  # for a UTF-8 string with neither marker spelling,
+                  # so skip the document-state lookup (a Ractor-local
+                  # read per bare attribute read).
+                  if value.encoding == Encoding::UTF_8 &&
+                      !value.include?(::Moxml::Entity::MARKER) &&
+                      !value.include?("&#xFFFC;")
+                    return value
+                  end
+                  return value unless doc_entity_bearing?
 
                   return ::Moxml::Adapter::Leptris.restore_entities(
                     value, ::Moxml::Adapter::Leptris.native_entity_marker_key(self)
@@ -1138,7 +1170,13 @@ module Moxml
 
               def text
                 value = text_read
-                return value unless value.is_a?(String) && doc_entity_bearing?
+                return value unless value.is_a?(String)
+                if value.encoding == Encoding::UTF_8 &&
+                    !value.include?(::Moxml::Entity::MARKER) &&
+                    !value.include?("&#xFFFC;")
+                  return value
+                end
+                return value unless doc_entity_bearing?
 
                 ::Moxml::Adapter::Leptris.restore_entities(
                   value, ::Moxml::Adapter::Leptris.native_entity_marker_key(self)
@@ -1177,8 +1215,8 @@ module Moxml
 
                   value = text_read
                   stamp = @doc_entity_stamp
-                  if stamp && (stamp >> 1) == ::Moxml::Adapter::Leptris.serialize_generation
-                    if stamp.allbits?(1)
+                  if stamp && (stamp >> 2) == ::Moxml::Adapter::Leptris.serialize_generation
+                    if stamp.allbits?(2)
                       value = ::Moxml::Adapter::Leptris.restore_entities(
                         value, ::Moxml::Adapter::Leptris.native_entity_marker_key(self)
                       )
@@ -1222,14 +1260,18 @@ module Moxml
                     @children_gen = generation
                   end
                   adapter = ::Moxml::Adapter::Leptris
-                  @children ||= if doc_entity_bearing? ||
-                      # A document retaining native entity
-                      # references cannot take the mint
-                      # lane: the C mint registers five
-                      # kinds and answers any other as a
-                      # base shell without its kind, so the
-                      # reference came back a plain Node.
-                      adapter.native_keep_entity_refs?(self) ||
+                  # Stamp low bits (entity-bearing = 2, keep-entity-
+                  # refs = 1) are document-level facts resolved once
+                  # per document generation and inherited down the
+                  # prewrapped walk — checking the stamp replaces the
+                  # per-element keep-refs probe (doc bind_call +
+                  # attachment lookup: ~500us on the cold walk). A
+                  # document retaining native entity references
+                  # cannot take the mint lane: the C mint registers
+                  # five kinds and answers any other as a base shell
+                  # without its kind, so the reference came back a
+                  # plain Node.
+                  @children ||= if doc_state_stamp.anybits?(3) ||
                       # Splice-unsafe builds (1.9.381.0,
                       # leptris-ruby#545): the cached face's
                       # child list no longer reflects
@@ -1608,20 +1650,25 @@ module Moxml
       SERIALIZE_GENERATION_KEY = :__moxml_leptris_serialize_generation__
       @serialize_generation = 0
 
-      class << self
-        def serialize_generation
-          if RactorLocal.available?
-            RactorLocal.get(SERIALIZE_GENERATION_KEY) || 0
-          else
-            @serialize_generation
-          end
+      # Hot path: one Ractor-local slot read. The RactorLocal
+      # helper chain (available? + get) doubled the per-call cost,
+      # and every guarded read (bare attribute / text) and every
+      # prewrapped child adoption consults the generation.
+      if RactorLocal::AVAILABLE
+        def self.serialize_generation
+          ::Ractor.current[SERIALIZE_GENERATION_KEY] || 0
         end
-      end
 
-      def self.bump_serialize_generation
-        if RactorLocal.available?
-          RactorLocal.store(SERIALIZE_GENERATION_KEY, serialize_generation + 1)
-        else
+        def self.bump_serialize_generation
+          ::Ractor.current[SERIALIZE_GENERATION_KEY] =
+            (::Ractor.current[SERIALIZE_GENERATION_KEY] || 0) + 1
+        end
+      else
+        def self.serialize_generation
+          @serialize_generation
+        end
+
+        def self.bump_serialize_generation
           @serialize_generation += 1
         end
       end
