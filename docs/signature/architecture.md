@@ -28,14 +28,41 @@ lib/moxml/signature/reference_resolver.rb # Reference URI → node-set / octets
 lib/moxml/signature/transform_pipeline.rb # shared transform chain (DRY)
 lib/moxml/signature/signer.rb             # spec §3.1 signing flow
 lib/moxml/signature/verifier.rb           # spec §3.2 verification flow
-lib/moxml/signature/key_extractor.rb      # X509 / RSA / DSA / EC / KeyName → OpenSSL key
+lib/moxml/signature/key_extractor.rb      # X509 / RSA / DSA / EC / DEREncoded / KeyName → OpenSSL key
+lib/moxml/signature/key_info_builder.rb   # OpenSSL key/cert → Model::KeyInfo
 lib/moxml/signature/verification_result.rb
 lib/moxml/signature/single_verification_result.rb
 lib/moxml/signature/reference_result.rb
 
+lib/moxml/signature/xades.rb              # XAdES baseline profiles (B-B/B-T/B-LT/B-LTA)
+lib/moxml/signature/xades/                # models, serializer, parser, signer, verifier, RFC 3161 tokens
+
+lib/moxml/encryption.rb                   # XML Encryption 1.1 namespace + .encrypt/.decrypt
+lib/moxml/encryption/                     # models, serializer, parser, encryptor, decryptor, algorithms
+
 lib/moxml/c14n.rb                         # top-level C14n namespace
 lib/moxml/c14n/                           # canon-ported engine + moxml-native Exclusive
 ```
+
+### XAdES
+
+`Moxml::Signature::XAdES` is a profile layer over the signer/verifier:
+it builds `ds:Object/xades:QualifyingProperties`, adds a
+`SignedProperties` Reference, appends caller-injected timestamps and
+validation data, and verifies the XAdES structures plus the core
+signature. It reuses `Signature::Serializer#build_element` to build the
+`ds:Signature` directly in the target document so canonicalization and
+digests happen on the exact final tree.
+
+### XML Encryption
+
+`Moxml::Encryption` is a sibling namespace to `Signature` (both are XML
+Security faces). Its models/serializer/parser mirror the signature
+layout; `Encryptor`/`Decryptor` orchestrate the algorithm registry
+(`content_cipher`, `key_transport`, `key_agreement`, `key_wrap`,
+`key_derivation`). `ds:KeyInfo` parsing/serialization is shared with
+`Moxml::Signature` so `KeyExtractor` resolves EC/RSA key values inside
+`xenc:AgreementMethod` and `xenc:OriginatorKeyInfo`.
 
 ## Layering
 

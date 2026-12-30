@@ -853,14 +853,74 @@ result.valid?  # => true
 
 === Supported algorithms
 
-Digests:: SHA-1, SHA-224, SHA-256, SHA-384, SHA-512
-Signature methods:: RSA-PKCS1v1.5, HMAC, ECDSA (P-256/P-384/P-521), DSA
+Digests:: SHA-1, SHA-224, SHA-256, SHA-384, SHA-512, SHA-3 (224/256/384/512)
+Signature methods:: RSA-PKCS1v1.5, RSA-PSS (fixed and `dsig11:RSAPSSParams`), HMAC, ECDSA (P-256/P-384/P-521), DSA, EdDSA (Ed25519/Ed448)
 Canonicalization:: Exclusive C14N 1.0, Inclusive C14N 1.0, Inclusive C14N 1.1
 Transforms:: base64, Enveloped Signature
+Key info:: X509Data, RSAKeyValue, DSAKeyValue, ECKeyValue, DEREncodedKeyValue; `KeyInfoBuilder` / `KeyExtractor`
 
 Adding a custom algorithm means declaring `identifier "http://..."` on a
 subclass — no edits to existing code. See
 link:docs/signature/algorithms.md[the algorithms doc].
+
+=== XML Encryption 1.1 (Moxml::Encryption)
+
+`Moxml::Encryption` encrypts and decrypts data and XML elements with
+`xenc:EncryptedData` / `xenc:EncryptedKey`: AES-128/192/256-GCM and CBC,
+RSA-OAEP (`rsa-oaep-mgf1p` and `xmlenc11#rsa-oaep`) and RSA-PKCS1v1.5 key
+transport, ECDH-ES key agreement (ConcatKDF + AES KeyWrap), and
+`CipherReference` for externally stored ciphertext (caller-resolved; no
+network access). `Type`, `MimeType` and `Encoding` are handled.
+
+[source,ruby]
+----
+require "moxml"
+
+cek = OpenSSL::Random.random_bytes(32)
+encrypted = Moxml::Encryption.encrypt(
+  "confidential payload", key: cek, algorithm: "aes256-gcm",
+)
+xml = Moxml::Encryption.to_xml(encrypted, context: ctx)
+Moxml::Encryption.decrypt(xml, key: cek)   # => "confidential payload"
+
+# RSA key transport or ECDH-ES key agreement
+Moxml::Encryption.decrypt(
+  Moxml::Encryption.encrypt("secret", key: rsa.public_key,
+                                          key_algorithm: "rsa-oaep-mgf1p"),
+  key: rsa,
+)
+Moxml::Encryption.decrypt(
+  Moxml::Encryption.encrypt("secret", key: ec_key), key: ec_key,
+)
+----
+
+See link:docs/signature/encryption.md[the XML Encryption doc].
+
+=== XAdES baseline profiles (Moxml::Signature::XAdES)
+
+ETSI EN 319 132-1 baseline profiles B-B, B-T, B-LT and B-LTA with
+`xades:QualifyingProperties`, `SigningCertificateV2`, `SignatureTimeStamp`,
+`CertificateValues`, `RevocationValues` and `ArchiveTimeStamp`. Timestamps,
+certificates, CRLs and OCSP responses are injected by the caller; `verify`
+reports the detected profile level and per-check results without network
+access.
+
+[source,ruby]
+----
+result = Moxml::Signature::XAdES.sign(
+  context: ctx, document: doc, key: signing_key, certificate: signer_cert,
+  profile: :xades_b_lt, chain: [root_cert],
+  timestamp_provider: ->(data) { tsa_token(data) },
+  crls: [crl],
+)
+
+v = Moxml::Signature::XAdES.verify(context: ctx, document: doc,
+                                   profile: :xades_b_lt)
+v.valid?            # => true
+v.detected_profile  # => :xades_b_lt
+----
+
+See link:docs/signature/xades.md[the XAdES doc].
 
 === Canonicalization (Moxml::C14n)
 
@@ -895,6 +955,9 @@ adapter support matrix, memory bound and output contract.
 * link:docs/signature/key-extraction.md[Key extraction] (TODO)
 * link:docs/signature/security.md[Security considerations]
 * link:docs/signature/quick-reference.md[Quick reference]
+* link:docs/signature/encryption.md[XML Encryption 1.1]
+* link:docs/signature/xades.md[XAdES baseline profiles]
+* link:docs/signature/runtime-coverage.md[Cross-runtime coverage]
 * link:examples/signature/[Runnable examples]
 
 == Working with documents

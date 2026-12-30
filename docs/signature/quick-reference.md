@@ -34,12 +34,15 @@ result = Moxml::Signature.verify(
 - `http://www.w3.org/2001/04/xmlenc#sha512`
 - `http://www.w3.org/2001/04/xmldsig-more#sha224`
 - `http://www.w3.org/2001/04/xmldsig-more#sha384`
+- `http://www.w3.org/2007/05/xmldsig-more#sha3-{224,256,384,512}`
 
 ### Signature methods
 - RSA-PKCS1v1.5: `http://www.w3.org/2001/04/xmldsig-more#rsa-sha{1,224,256,384,512}`
 - HMAC: `http://www.w3.org/2001/04/xmldsig-more#hmac-sha{1,224,256,384,512}`
 - ECDSA: `http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha{1,224,256,384,512}`
 - DSA: `http://www.w3.org/2000/09/xmldsig#dsa-sha1`, `http://www.w3.org/2009/xmldsig11#dsa-sha256`
+- RSA-PSS: `http://www.w3.org/2007/05/xmldsig-more#rsa-pss` (with `signature_method_parameters: { rsapss: {...} }`) and `http://www.w3.org/2007/05/xmldsig-more#sha{1,224,256,384,512}-rsa-MGF1`
+- EdDSA: `http://www.w3.org/2021/04/xmldsig-more#eddsa-ed25519`, `http://www.w3.org/2021/04/xmldsig-more#eddsa-ed448`
 
 ### Canonicalization
 - Exclusive: `http://www.w3.org/2001/10/xml-exc-c14n#` (add `#WithComments`)
@@ -112,4 +115,94 @@ Moxml::Signature::TransformError              # transform pipeline
 Moxml::Signature::CanonicalizationError       # C14N failure
 Moxml::Signature::MalformedSignatureError     # XML schema violation
 Moxml::Signature::SignatureKeyError           # wrong key type
+Moxml::Signature::XAdES::Error                # XAdES base error
+Moxml::Signature::XAdES::TimestampError       # malformed RFC 3161 token
+Moxml::Encryption::Error                      # XML Encryption base
+Moxml::Encryption::EncryptionError            # encrypt failure
+Moxml::Encryption::DecryptionError            # decrypt / integrity failure
+Moxml::Encryption::EncryptionKeyError         # wrong key type/size
+Moxml::Encryption::CipherReferenceError       # unresolved CipherReference
+Moxml::Encryption::UnknownAlgorithm           # URI not in registry
 ```
+
+## KeyInfo helpers
+
+```ruby
+builder = Moxml::Signature::KeyInfoBuilder.new
+key_info = builder.from_key(key)                # RSAKeyValue / ECKeyValue / DEREncodedKeyValue
+key_info = builder.from_certificate(cert, chain: [root])
+key = Moxml::Signature::KeyExtractor.new.extract(key_info)
+```
+
+## XML Encryption quick reference
+
+```ruby
+# Direct content key (String bytes, 16/24/32 bytes for AES-128/192/256)
+ed = Moxml::Encryption.encrypt("data", key: cek, algorithm: "aes256-gcm",
+                               type: nil, mime_type: "text/plain", encoding: "UTF-8",
+                               id: "ED-1")
+xml = Moxml::Encryption.to_xml(ed, context: ctx)
+Moxml::Encryption.decrypt(xml, key: cek)
+
+# RSA key transport (generated CEK wrapped in enc:EncryptedKey)
+ed = Moxml::Encryption.encrypt("data", key: rsa.public_key,
+                               key_algorithm: "rsa-oaep-mgf1p")  # or rsa-oaep / rsa-1_5
+Moxml::Encryption.decrypt(ed, key: rsa)
+
+# ECDH-ES key agreement
+ed = Moxml::Encryption.encrypt("data", key: ec_key, algorithm: "aes256-gcm",
+                               key_wrap: "kw-aes256")
+Moxml::Encryption.decrypt(ed, key: ec_key)
+
+# External ciphertext
+ed = Moxml::Encryption.encrypt("data", key: cek,
+                               cipher_reference_uri: "https://example.com/c.bin",
+                               on_ciphertext: ->(bytes) { store(bytes) })
+Moxml::Encryption.decrypt(xml, key: cek,
+                          cipher_reference_resolver: { "https://example.com/c.bin" => stored })
+
+# Element replacement
+Moxml::Encryption.encrypt_element(element, key: cek, algorithm: "aes256-gcm")
+Moxml::Encryption.decrypt_element(element, key: cek)
+```
+
+Content algorithms: `aes{128,192,256}-gcm`, `aes{128,192,256}-cbc`
+(short names or full URIs). Key algorithms: `rsa-oaep-mgf1p`,
+`rsa-oaep`, `rsa-1_5`, `ECDH-ES`, `kw-aes{128,192,256}`.
+See `docs/signature/encryption.md`.
+
+## XAdES quick reference
+
+```ruby
+result = Moxml::Signature::XAdES.sign(
+  context: ctx, document: doc, key: signing_key, certificate: cert,
+  profile: :xades_b_lta,           # xades-b-b / xades-b-t / xades-b-lt / xades-b-lta
+  chain: [root_cert],
+  timestamp_provider: ->(data) { tsa_token(data) },
+  archive_timestamp_provider: ->(data) { tsa_token(data) },
+  crls: [crl],                     # or ocsp_responses: [der, ...]
+)
+result.profile_label               # "XAdES-B-LTA"
+
+v = Moxml::Signature::XAdES.verify(
+  context: ctx, document: doc,
+  profile: :xades_b_lta,           # optional required minimum
+  tsa_certificates: [tsa_cert],    # optional CMS signature verification
+)
+v.valid?
+v.detected_profile                 # :xades_b_lta (highest satisfied level)
+v.profile_label                    # "XAdES-B-LTA"
+v.signature_valid?
+v.references_valid?
+v.signed_properties_valid?
+v.signing_certificate_valid?
+v.signature_timestamp_valid?
+v.validation_data_valid?
+v.archive_timestamp_valid?
+v.timestamp_results                # TimestampVerification objects
+v.errors
+v.summary
+```
+
+No network access in sign or verify: timestamps, certificates, CRLs
+and OCSP responses are injected by the caller. See `docs/signature/xades.md`.

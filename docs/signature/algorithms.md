@@ -22,6 +22,10 @@ the registry maps URI → class for each of four categories:
 | `http://www.w3.org/2001/04/xmlenc#sha256` (REQUIRED)       | `SHA256`         |
 | `http://www.w3.org/2001/04/xmldsig-more#sha384`            | `SHA384`         |
 | `http://www.w3.org/2001/04/xmlenc#sha512`                  | `SHA512`         |
+| `http://www.w3.org/2007/05/xmldsig-more#sha3-224`          | `SHA3_224`       |
+| `http://www.w3.org/2007/05/xmldsig-more#sha3-256`          | `SHA3_256`       |
+| `http://www.w3.org/2007/05/xmldsig-more#sha3-384`          | `SHA3_384`       |
+| `http://www.w3.org/2007/05/xmldsig-more#sha3-512`          | `SHA3_512`       |
 
 ### Signature methods (§6.3, §6.4)
 
@@ -44,6 +48,10 @@ the registry maps URI → class for each of four categories:
 | `…xmldsig-more#ecdsa-sha512`                               | `EcdsaSha`       | |
 | `…xmldsig#dsa-sha1`                                        | `DsaSha`         | |
 | `…xmldsig11#dsa-sha256`                                    | `DsaSha`         | |
+| `…xmldsig-more#rsa-pss`                                    | `RsaPss`         | Generic; params in `dsig11:RSAPSSParams` (default SHA-256 / MGF1-SHA-256 / salt 32) |
+| `…xmldsig-more#sha1-rsa-MGF1` … `…sha512-rsa-MGF1`         | `RsaPss`         | Fixed digest/MGF1; salt = digest length |
+| `…xmldsig-more#eddsa-ed25519`                              | `Eddsa`          | OpenSSL `ED25519` key (64-byte signature) |
+| `…xmldsig-more#eddsa-ed448`                                | `Eddsa`          | OpenSSL `ED448` key (114-byte signature) |
 
 ### Canonicalization (§6.5)
 
@@ -92,6 +100,33 @@ Moxml::Signature::Algorithms.lookup(
 
 The `identifier` declaration registers the class on load. No edits to
 existing code are required — pure OCP.
+
+## Key-info helpers
+
+`Model::KeyValue` supports `ds:RSAKeyValue`, `ds:DSAKeyValue`,
+`dsig11:ECKeyValue` and `dsig11:DEREncodedKeyValue` (base64 SPKI DER —
+any algorithm OpenSSL understands, including Ed25519). `KeyExtractor`
+reconstructs an OpenSSL key from any of them or from `ds:X509Data`;
+`KeyInfoBuilder` builds a `Model::KeyInfo` from a real key or
+certificate chain:
+
+```ruby
+builder = Moxml::Signature::KeyInfoBuilder.new
+builder.from_key(key)                         # RSAKeyValue / ECKeyValue / DEREncodedKeyValue
+builder.from_certificate(cert, chain: [ca])   # X509Data
+```
+
+`Parser` and `Serializer` parse and emit `dsig11:RSAPSSParams`
+(`ds:DigestMethod`, `dsig11:MaskGenerationFunction`,
+`dsig11:SaltLength`, `dsig11:TrailerField`) and the key-value /
+X509Data structures above.
+
+## XML Encryption and XAdES
+
+XML Encryption 1.1 algorithms live in `Moxml::Encryption::Algorithms`
+(`Moxml::Encryption`, see `docs/signature/encryption.md`). XAdES
+baseline profiles are implemented in `Moxml::Signature::XAdES` (see
+`docs/signature/xades.md`).
 
 ## API
 
