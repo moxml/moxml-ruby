@@ -1198,7 +1198,7 @@ module Moxml
           when "group" then check_group(node, unit, global: global)
           when "attributeGroup"
             check_attribute_group(node, unit, global: global)
-          when "notation" then check_notation(node, unit, global: global)
+          when "notation" then check_notation(node, unit)
           end
         end
 
