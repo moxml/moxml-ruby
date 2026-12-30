@@ -145,7 +145,7 @@ module Moxml
         match = Moxml::RactorLocal.regexp(/\A(-?[0-9]{4,})-([0-9]{2})-([0-9]{2})/).match(lexical)
         return unless match
 
-        match.captures.map { |field| Integer(field) }
+        match.captures.map { |field| Integer(field, 10) }
       end
 
       # The answer is total: a lexical whose date part does not
@@ -248,7 +248,7 @@ module Moxml
         when :list_ncname then list?(lexical) { |item| ncname?(item) }
         when :list_match then list?(lexical) { |item| regexp_for(spec[1]).match?(item) }
         when :integer then integer?(lexical)
-        when :bounded_integer then integer?(lexical) && bounded?(Integer(lexical), spec[1], spec[2])
+        when :bounded_integer then integer?(lexical) && bounded?(Integer(lexical, 10), spec[1], spec[2])
         when :duration then duration?(lexical)
         when :day_time_duration then day_time_duration?(lexical)
         when :year_month_duration then year_month_duration?(lexical)
@@ -285,11 +285,11 @@ module Moxml
         match = Moxml::RactorLocal.regexp(/\A--([0-9]{2})-([0-9]{2})/).match(lexical)
         return false unless match
 
-        month = Integer(match[1])
+        month = Integer(match[1], 10)
         limit = MONTH_DAYS[month - 1]
         limit += 1 if month == 2
         Moxml::RactorLocal.regexp(G_MONTH_DAY_LEXICAL).match?(lexical) &&
-          Integer(match[2]).between?(1, limit)
+          Integer(match[2], 10).between?(1, limit)
       end
 
       private_class_method :check, :date?, :g_year_month?, :g_month_day?
