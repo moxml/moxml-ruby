@@ -91,6 +91,45 @@ module Moxml
       Adapter::Base.restore_entities(text)
     end
 
+    # ---- Format faces (moxml#941, moxml#942) ---------------------------
+
+    # Parses the first document of a YAML 1.2 stream to plain Ruby
+    # values (Moxml::YAML.parse).
+    def parse_yaml(input)
+      YAML.parse(input)
+    end
+
+    # Every document of a YAML 1.2 multi-document stream (moxml-ts
+    # parseYamlAll; Moxml::YAML.parse_stream).
+    def parse_yaml_all(input)
+      YAML.parse_stream(input)
+    end
+
+    # Serializes a Ruby value to YAML text.
+    def serialize_yaml(value)
+      YAML.serialize(value)
+    end
+
+    # Parses strict JSON to plain Ruby values.
+    def parse_json(input)
+      JSON.parse(input)
+    end
+
+    # Serializes a Ruby value to compact JSON.
+    def serialize_json(value)
+      JSON.serialize(value)
+    end
+
+    # Parses a TOML document to a Hash with String keys.
+    def parse_toml(input)
+      TOML.parse(input)
+    end
+
+    # Serializes a Hash to canonical TOML.
+    def serialize_toml(value)
+      TOML.serialize(value)
+    end
+
     # Global content (the library's own pure-Ruby files) is loaded
     # once on the Ractor that requires moxml. Non-main Ractors on
     # Ruby < 3.4 cannot trigger autoload (it calls require), so later
@@ -172,6 +211,10 @@ module Moxml
   autoload :Materializer, "moxml/materializer"
   autoload :Plan, "moxml/plan"
   autoload :StructPlan, "moxml/struct_plan"
+  autoload :Formats, "moxml/formats"
+  autoload :YAML, "moxml/yaml"
+  autoload :JSON, "moxml/json"
+  autoload :TOML, "moxml/toml"
   autoload :Adapter, "moxml/adapter"
   autoload :XPath, "moxml/xpath"
   autoload :XPath2, "moxml/xpath2"
@@ -213,6 +256,8 @@ module Moxml
   autoload :NamespaceViolationError, "moxml/error"
   autoload :CatalogError, "moxml/error"
   autoload :XIncludeError, "moxml/error"
+  autoload :FormatParseError, "moxml/error"
+  autoload :FormatSerializationError, "moxml/error"
 
   if defined?(::Ractor)
     preload_global_content!

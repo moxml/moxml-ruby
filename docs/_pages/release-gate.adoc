@@ -19,7 +19,9 @@ cannot load):
 * the gem version, that `Moxml::VERSION` matches it, and that the code
   was loaded from the installed gem — never from a repo path;
 * the gemspec's runtime dependency set (`rexml`, #669 — the XSD layer
-  lazily requires it and Ruby 4 no longer bundles it);
+  lazily requires it and Ruby 4 no longer bundles it; `yeptris` and
+  `teptris` back the lazily loaded YAML/JSON/TOML format faces,
+  #941/#942);
 * the leptris binding floor, read from the loaded adapter's own
   `MINIMUM_BINDING_VERSION` (version-agnostic: a floor bump needs no
   edit here), and that the resolved engine satisfies it;

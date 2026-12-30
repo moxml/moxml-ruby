@@ -1,0 +1,238 @@
+---
+title: Format faces (YAML, JSON, TOML)
+nav_order: 46
+---
+
+= Format faces: YAML, JSON and TOML
+
+Moxml's processing model carries the engine-family interface over
+three data formats alongside XML/HTML: YAML 1.2 and JSON over the
+https://github.com/moxml/yeptris[yeptris] engine, and TOML 1.1 over
+the https://github.com/moxml/teptris[teptris] engine. The faces mirror
+the sibling runtimes' interfaces (`moxml::yaml` / `moxml::json` /
+`moxml::toml` in moxml-rs; `parseYaml` / `parseYamlAll` /
+`serializeYaml` / `parseJson` / `serializeJson` / `parseToml` /
+`serializeToml` in moxml-ts) with Ruby naming.
+
+Both engines are declared gemspec dependencies (`yeptris`, `teptris`)
+and are loaded lazily: `require "moxml"` never loads either engine, so
+an XML-only process pays nothing for them. The first call on a format
+face requires its engine.
+
+== API
+
+[cols="2,3,4"]
+|===
+| Face | Module | Top-level convenience
+
+| YAML 1.2
+| `Moxml::YAML.parse`, `.parse_stream`, `.serialize`, `.document`
+| `Moxml.parse_yaml`, `.parse_yaml_all`, `.serialize_yaml`
+
+| JSON
+| `Moxml::JSON.parse`, `.serialize`, `.serialize_with`
+| `Moxml.parse_json`, `.serialize_json`
+
+| TOML 1.1
+| `Moxml::TOML.parse`, `.serialize`, `.serialize_json`, `.document`
+| `Moxml.parse_toml`, `.serialize_toml`
+|===
+
+=== YAML 1.2
+
+[source,ruby]
+----
+require "moxml"
+
+value = Moxml.parse_yaml(<<~YAML)
+  name: Ada
+  items:
+    - one
+    - two
+  count: 3
+YAML
+# => {"name" => "Ada", "items" => ["one", "two"], "count" => 3}
+
+Moxml.parse_yaml_all("---\na: 1\n---\nb: 2\n")
+# => [{"a" => 1}, {"b" => 2}]   ([] for an empty stream)
+
+Moxml.serialize_yaml(value)
+# => "name: Ada\nitems:\n- one\n- two\ncount: 3\n"
+----
+
+`Moxml::YAML.parse` uses the YAML 1.2 core schema: mappings are Hash
+with String keys, sequences are Array, scalars are String, Integer,
+Float, `true`, `false` or `nil`. Anchors and aliases resolve to the
+aliased value (the same object, preserving alias identity). YAML 1.1
+boolean spellings (`yes`/`no`) stay strings, and the 1.1 merge key
+(`<<`) stays a literal key — it is not part of the 1.2 core schema.
+
+`Moxml::YAML.document(input)` (`Moxml::YAML::Document.parse`) returns a
+retained document — nil for an empty stream — exposing
+`#document_count`, `#value(index = 0)`, `#documents`, `#dump` (the
+engine's canonical YAML text), `#free` and `#freed?`.
+
+=== JSON
+
+[source,ruby]
+----
+value = Moxml.parse_json('{"name":"Ada","n":1}')
+# => {"name" => "Ada", "n" => 1}
+
+Moxml.serialize_json(value)
+# => "{\"name\":\"Ada\",\"n\":1}"
+
+Moxml::JSON.serialize_with(value, pretty: true, indent: "  ")
+# => "{\n  \"name\": \"Ada\",\n  \"n\": 1\n}"
+----
+
+`Moxml::JSON.parse` is strict RFC 8259 JSON over `Yeptris::JSON`
+(YAML-shaped text is rejected). Duplicate keys follow the resolved
+`json` gem's strictness (json 3.x rejects them by default).
+`Moxml::JSON.serialize` emits compact JSON; `serialize_with` takes the
+engine's `pretty:` and `indent:` options (the analogue of moxml-rs
+`json::serialize_with`).
+
+=== TOML 1.1
+
+[source,ruby]
+----
+value = Moxml.parse_toml(<<~TOML)
+  title = "Example"
+  count = 3
+
+  [server]
+  port = 8080
+TOML
+# => {"title" => "Example", "count" => 3, "server" => {"port" => 8080}}
+
+Moxml.serialize_toml(value)
+# => "title = 'Example'\ncount = 3\n[server]\nport = 8080\n"
+
+Moxml::TOML.serialize_json(value)
+# => "{\"title\":\"Example\",\"count\":3,\"server\":{\"port\":8080}}"
+----
+
+`Moxml::TOML.parse` accepts the TOML 1.1 grammar and returns a Hash
+with String keys. Datetimes materialize per the engine's contract:
+offset and local datetimes as `Time`, local dates as `Date`, local
+times as the `"HH:MM:SS"` String. `Moxml::TOML.serialize` emits
+canonical TOML (a Hash root is required); `serialize_json` emits
+natural JSON (real numbers, booleans, RFC 3339 datetime strings;
+non-finite floats become `null`), mirroring moxml-rs
+`toml::serialize_json`.
+
+`Moxml::TOML.document(input)` (`Moxml::TOML::Document.parse`) retains
+the engine document and exposes `#value` (the Hash), `#dump`
+(canonical TOML emitted by the engine document) and `#dump_json`
+(natural JSON).
+
+== Errors
+
+Format parse failures raise `Moxml::FormatParseError`, a subclass of
+`Moxml::ParseError`, so one rescue covers XML and the data formats:
+
+[source,ruby]
+----
+begin
+  Moxml.parse_yaml("a: [1, 2\n")
+rescue Moxml::ParseError => e
+  e.format  # => :yaml (:json / :toml)
+  e.line    # => 2
+  e.column  # => 1
+  e.offset  # => nil (YAML reports line/column, not a byte offset)
+end
+----
+
+Position fields follow the engine's report: YAML carries
+line/column (the encoding gate reports a byte offset, from which
+line/column are derived); JSON carries the byte offset and the model
+derives line/column (1-based, columns count Unicode scalar values);
+TOML carries line/column plus the byte span's start as `offset`. A
+failure the engine reports without a position (a duplicate JSON key)
+leaves the position fields nil. Serialization refusals raise
+`Moxml::FormatSerializationError` (a `Moxml::Error`) with the same
+`#format`. The engine gems' error classes are not exposed from these
+faces.
+
+== Capability report
+
+`Moxml::Formats.capabilities` reports the format faces this package
+serves, one boolean per face:
+
+[source,ruby]
+----
+Moxml::Formats.capabilities
+# => { yaml: true, json: true, toml: true }
+----
+
+The format faces are adapter-independent — no XML adapter owns them —
+so they live in their own report alongside the adapter capability
+surface (`Moxml::Adapter::Leptris.capabilities`). The model-level
+capability report (the 21 XML/HTML face keys reported by
+`moxml::capabilities()`, `moxml.capabilities()` and `capabilities()`
+in the sibling runtimes) is not yet exposed on Ruby; when it lands,
+the format entries keep these boolean names (`yaml`, `json`, `toml`).
+The hash is frozen and Ractor-shareable.
+
+== Cross-runtime parity
+
+[cols="2,3,3,3"]
+|===
+| Face | moxml-rs | moxml-ts | moxml-ruby
+
+| YAML parse
+| `yaml::parse`
+| `parseYaml`
+| `Moxml::YAML.parse` / `Moxml.parse_yaml`
+
+| YAML multi-document
+| `yaml::parse_stream`
+| `parseYamlAll`
+| `Moxml::YAML.parse_stream` / `Moxml.parse_yaml_all`
+
+| YAML serialize
+| `yaml::serialize`
+| `serializeYaml`
+| `Moxml::YAML.serialize` / `Moxml.serialize_yaml`
+
+| YAML document
+| `yaml::document`
+| —
+| `Moxml::YAML.document`
+
+| JSON parse
+| `json::parse`
+| `parseJson`
+| `Moxml::JSON.parse` / `Moxml.parse_json`
+
+| JSON serialize
+| `json::serialize`
+| `serializeJson`
+| `Moxml::JSON.serialize` / `Moxml.serialize_json`
+
+| JSON options
+| `json::serialize_with`
+| —
+| `Moxml::JSON.serialize_with`
+
+| TOML parse
+| `toml::parse`
+| `parseToml`
+| `Moxml::TOML.parse` / `Moxml.parse_toml`
+
+| TOML serialize
+| `toml::serialize`
+| `serializeToml`
+| `Moxml::TOML.serialize` / `Moxml.serialize_toml`
+
+| TOML serialize to JSON
+| `toml::serialize_json`
+| —
+| `Moxml::TOML.serialize_json`
+
+| TOML document
+| `toml::document`
+| —
+| `Moxml::TOML.document`
+|===
