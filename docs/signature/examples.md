@@ -6,6 +6,9 @@ Runnable examples live in `examples/signature/`. Run with:
 bundle exec ruby examples/signature/enveloped_rsa.rb
 bundle exec ruby examples/signature/hmac.rb
 bundle exec ruby examples/signature/auto_key_extraction.rb
+bundle exec ruby examples/signature/xmldsig11.rb
+bundle exec ruby examples/signature/encryption.rb
+bundle exec ruby examples/signature/xades.rb
 ```
 
 ## Minimal enveloped RSA-SHA256 signature
@@ -106,4 +109,77 @@ class MyDigest < Moxml::Signature::Algorithms::DigestBase
 end
 
 # Now usable in any Reference#digest_method
+```
+
+## XML Signature 1.1 algorithms
+
+```ruby
+# Ed25519 (default KeyInfo: X509Data, or DEREncodedKeyValue via KeyInfoBuilder)
+ed_key = OpenSSL::PKey.generate_key("ED25519")
+signature = Moxml::Signature.sign(
+  context: ctx, document: doc, key: ed_key,
+  signature_method: "http://www.w3.org/2021/04/xmldsig-more#eddsa-ed25519",
+  canonicalization_method: "http://www.w3.org/2001/10/xml-exc-c14n#",
+  digest_method: "http://www.w3.org/2007/05/xmldsig-more#sha3-256",
+  reference_uri: "",
+  transforms: ["http://www.w3.org/2000/09/xmldsig#enveloped-signature"],
+  key_info: Moxml::Signature::KeyInfoBuilder.new.from_key(ed_key),
+)
+
+# RSA-PSS (fixed sha256-rsa-MGF1, or generic rsa-pss with RSAPSSParams)
+signature = Moxml::Signature.sign(
+  context: ctx, document: doc, key: rsa_key,
+  signature_method: "http://www.w3.org/2007/05/xmldsig-more#sha256-rsa-MGF1",
+  canonicalization_method: "http://www.w3.org/2001/10/xml-exc-c14n#",
+  digest_method: "http://www.w3.org/2001/04/xmlenc#sha256",
+  reference_uri: "",
+  transforms: ["http://www.w3.org/2000/09/xmldsig#enveloped-signature"],
+)
+```
+
+## XML Encryption 1.1
+
+```ruby
+require "moxml"
+
+cek = OpenSSL::Random.random_bytes(32)
+ed = Moxml::Encryption.encrypt("secret", key: cek, algorithm: "aes256-gcm")
+xml = Moxml::Encryption.to_xml(ed, context: ctx)
+Moxml::Encryption.decrypt(xml, key: cek)   # => "secret"
+
+# RSA-OAEP key transport
+ed = Moxml::Encryption.encrypt("secret", key: rsa.public_key,
+                               key_algorithm: "rsa-oaep-mgf1p")
+Moxml::Encryption.decrypt(ed, key: rsa)
+
+# ECDH-ES key agreement
+ec = OpenSSL::PKey::EC.generate("prime256v1")
+ed = Moxml::Encryption.encrypt("secret", key: ec)
+Moxml::Encryption.decrypt(ed, key: ec)
+```
+
+## XAdES B-B / B-LTA
+
+```ruby
+require "moxml/signature"
+
+doc = ctx.parse("<doc><greeting>Hello</greeting></doc>")
+result = Moxml::Signature::XAdES.sign(
+  context: ctx, document: doc, key: signing_key, certificate: signer_cert,
+  profile: :xades_b_b,
+)
+v = Moxml::Signature::XAdES.verify(context: ctx, document: doc,
+                                   profile: :xades_b_b)
+v.valid?            # => true
+v.profile_label     # => "XAdES-B-B"
+
+# B-T / B-LT / B-LTA additionally take caller-injected timestamps and
+# validation data (no network):
+result = Moxml::Signature::XAdES.sign(
+  context: ctx, document: doc, key: signing_key, certificate: signer_cert,
+  profile: :xades_b_lta, chain: [root_cert],
+  timestamp_provider: ->(data) { my_tsa_token(data) },
+  archive_timestamp_provider: ->(data) { my_tsa_token(data) },
+  crls: [crl],
+)
 ```
