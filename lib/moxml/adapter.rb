@@ -90,7 +90,7 @@ module Moxml
         klass
       rescue LoadError => e
         raise Moxml::AdapterError.new(
-          "Could not load #{name} adapter. Please ensure the #{name} gem is installed",
+          adapter_load_error_message(name),
           adapter: name,
           operation: "load",
           native_error: e,
@@ -110,6 +110,28 @@ module Moxml
       end
 
       private
+
+      # The load failure names the missing gem; when a fallback adapter
+      # was chosen because the preferred leptris install is present but
+      # unusable (#384, #929), say so — otherwise the consumer sees only
+      # "Failed to load nokogiri adapter" frames away from the real
+      # cause.
+      def adapter_load_error_message(name)
+        message = "Could not load #{name} adapter. " \
+                  "Please ensure the #{name} gem is installed"
+        if name.to_sym != :leptris && leptris_broken?
+          message += " (the leptris adapter is installed but unusable — " \
+                     "see the MOXML_ADAPTER_FALLBACK warning for the " \
+                     "underlying error)"
+        end
+        message
+      end
+
+      def leptris_broken?
+        ::Moxml::Config.leptris_preferred_available? == :broken
+      rescue StandardError
+        false
+      end
 
       def validate_platform!(name)
         return if platform_adapters.include?(name.to_sym)

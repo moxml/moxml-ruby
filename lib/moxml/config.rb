@@ -177,13 +177,30 @@ module Moxml
           false
         end
       rescue LoadError
-        # Not installed: a normal deployment shape, silent.
-        false
+        # Absent gem: a normal nokogiri/rexml deployment, silent. A gem
+        # that IS installed but whose native library fails to load makes
+        # the `require "leptris"` itself raise LoadError (e.g. the
+        # ruby-platform sdist built without libleptris, leptris-ruby#833,
+        # or an ABI mismatch): that is an unusable install, loud like any
+        # other broken leptris (#384, #929).
+        leptris_installed? ? :broken : false
       rescue StandardError
         # Installed but unusable — adapter load failure (NameError,
         # AdapterError; #384) or the native probe answering with a
         # failure status (Ruby 4.0 plan builds, leptris#1966): loud.
         :broken
+      end
+
+      # Whether the leptris gem is present for this process. Under
+      # Bundler, Gem::Specification.find_by_name raises Gem::LoadError
+      # (a LoadError) for a gem outside the bundle, so a gem installed
+      # globally but not in the bundle still reads absent.
+      def leptris_installed?
+        return false unless defined?(Gem::Specification)
+
+        !Gem::Specification.find_by_name("leptris").nil?
+      rescue LoadError
+        false
       end
 
       # One-shot native capability probe (moxml#523): parse + serialize
