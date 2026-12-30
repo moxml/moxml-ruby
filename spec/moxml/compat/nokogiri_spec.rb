@@ -527,6 +527,14 @@ RSpec.describe "Moxml::Compat::Nokogiri" do
       Open3.capture3(RbConfig.ruby, "-I", lib_dir, "-e", script)
     end
 
+    # The ruby-platform leptris gem announces its FFI-only fallback on
+    # stderr at load; that platform notice is not the shim's output.
+    def stderr_without_platform_notice(stderr)
+      stderr.lines.reject do |line|
+        line.start_with?("leptris: native acceleration unavailable")
+      end.join
+    end
+
     it "installs ::Nokogiri when none is defined" do
       script = <<~RUBY
         require "moxml/compat/nokogiri"
@@ -542,7 +550,7 @@ RSpec.describe "Moxml::Compat::Nokogiri" do
       RUBY
 
       stdout, stderr, status = run_isolated(script)
-      expect(stderr).to eq("")
+      expect(stderr_without_platform_notice(stderr)).to eq("")
       expect(status).to be_success
       expect(stdout).to eq("installed\n")
     end
@@ -562,7 +570,7 @@ RSpec.describe "Moxml::Compat::Nokogiri" do
       RUBY
 
       stdout, stderr, status = run_isolated(script)
-      expect(stderr).to eq("")
+      expect(stderr_without_platform_notice(stderr)).to eq("")
       expect(status).to be_success
       expect(stdout).to eq("coexisted\n")
     end
@@ -588,7 +596,7 @@ RSpec.describe "Moxml::Compat::Nokogiri" do
       RUBY
 
       stdout, stderr, status = run_isolated(script)
-      expect(stderr).to eq("")
+      expect(stderr_without_platform_notice(stderr)).to eq("")
       expect(status).to be_success
       expect(stdout).to eq("refused\n")
     end
