@@ -315,6 +315,58 @@ RSpec.describe "Moxml::DTD DTD parsing" do
       )
       expect(doc.dtd_errors(resolver: resolver)).to eq([])
     end
+
+    it "resolves relative system identifiers against a file: base URI" do
+      Dir.mktmpdir do |dir|
+        File.write(File.join(dir, "d.dtd"), "<!ELEMENT doc EMPTY>")
+        main = File.join(dir, "main.xml")
+        File.write(main, '<!DOCTYPE doc SYSTEM "d.dtd"><doc/>')
+        expanded = File.expand_path(main).tr("\\", "/")
+        base_uri = if expanded.start_with?("/")
+                     "file://#{expanded}"
+                   else
+                     "file:///#{expanded}"
+                   end
+        doc = Moxml.parse(File.binread(main), base_uri: base_uri)
+        expect(doc.dtd_errors).to eq([])
+      end
+    end
+  end
+
+  describe "resolver path handling" do
+    let(:resolver) { Moxml::DTD::Resolver }
+
+    it "resolves relative identifiers from Windows drive-letter bases" do
+      expect(resolver.resolve_path("d.dtd", "D:/a/_temp/main.xml"))
+        .to eq("D:/a/_temp/d.dtd")
+      expect(resolver.resolve_path("sub\\p.ent", "D:\\a\\_temp\\main.xml"))
+        .to eq("D:/a/_temp/sub/p.ent")
+      expect(resolver.resolve_path("../q.ent", "C:/work/sub/main.xml"))
+        .to eq("C:/work/q.ent")
+      expect(resolver.resolve_path("d.dtd", "C:/main.xml"))
+        .to eq("C:/d.dtd")
+    end
+
+    it "handles file: URIs with Windows drive letters and percent escapes" do
+      expect(resolver.resolve_path("file:///C:/dtd/d.dtd", nil))
+        .to eq("C:/dtd/d.dtd")
+      expect(resolver.resolve_path("d.dtd", "file:///C:/work%20dir/main.xml"))
+        .to eq("C:/work dir/d.dtd")
+      expect(resolver.resolve_path("D:/dtd/d.dtd", nil))
+        .to eq("D:/dtd/d.dtd")
+    end
+
+    it "resolves relative identifiers from UNC bases" do
+      expect(resolver.resolve_path("d.dtd", "\\\\server\\share\\dir\\main.xml"))
+        .to eq("//server/share/dir/d.dtd")
+    end
+
+    it "still rejects network schemes" do
+      expect(resolver.resolve_path("https://example.com/d.dtd", "C:/work/main.xml"))
+        .to be_nil
+      expect(resolver.resolve_path("urn:example:dtd", "C:/work/main.xml"))
+        .to be_nil
+    end
   end
 
   describe "validity constraints in declarations" do
