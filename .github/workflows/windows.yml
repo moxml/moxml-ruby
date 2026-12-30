@@ -59,8 +59,32 @@ jobs:
         run: |
           bundle config build.libxml-ruby --with-xml2-include=C:/msys64/ucrt64/include/libxml2 --with-xml2-lib=C:/msys64/ucrt64/lib --with-iconv-include=C:/msys64/ucrt64/include --with-iconv-lib=C:/msys64/ucrt64/lib
 
+      # A failed libxml-ruby build reports only "The compiler failed to
+      # generate an executable file"; its mkmf transcript stays on the
+      # runner. Probe the compiler mkmf resolves, and keep the transcript
+      # in the job log when the build fails.
+      - name: Probe the libxml-ruby build toolchain
+        shell: pwsh
+        run: |
+          ruby -e 'p %w[CC LIBS LDFLAGS].to_h { |key| [key, RbConfig::CONFIG[key]] }'
+          gcc --version | Select-Object -First 1
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\cc-probe" | Out-Null
+          Set-Content "$env:RUNNER_TEMP\cc-probe\conftest.c" 'int main(void) { return 0; }'
+          Push-Location "$env:RUNNER_TEMP\cc-probe"
+          try {
+            gcc -o conftest.exe conftest.c
+            "gcc link probe exit code: $LASTEXITCODE"
+          } finally { Pop-Location }
+
       - name: Install dependencies
         run: bundle install --jobs 4
+
+      - name: Show the libxml-ruby build transcript
+        if: failure()
+        shell: pwsh
+        run: |
+          Get-ChildItem -Path (ruby -e 'print Gem.dir') -Recurse -Include *.mkmf.log, gem_make.out -ErrorAction SilentlyContinue |
+            ForEach-Object { "=== $($_.FullName)"; Get-Content $_.FullName -Tail 60 }
 
       # Ruby loads an extension with plain LoadLibraryW, and the import
       # closure of a libxml-ruby built against MSYS2 libxml2 did not
