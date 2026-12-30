@@ -411,6 +411,13 @@ module Moxml
     end
 
     def xslt(stylesheet)
+      # XSLT 2.0/3.0 stylesheets run on the pure-Ruby lane on every
+      # adapter; 1.0 stylesheets keep the adapter's native engine.
+      document = Moxml::XSLT.stylesheet_document(stylesheet, self)
+      if document && Moxml::XSLT.ruby_lane?(document)
+        return Moxml::XSLT.compile(document, context: self)
+      end
+
       source = case stylesheet
                when Moxml::Document then stylesheet.to_xml
                else stylesheet.to_s
