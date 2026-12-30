@@ -20,9 +20,16 @@ module Moxml
 
       def serialize(signature)
         doc = context.create_document
+        root = build_element(signature, doc)
+        doc.root = root
+        doc
+      end
+
+      # Build a ds:Signature element for `signature` inside an existing
+      # document (used by the XAdES signer to sign in place).
+      def build_element(signature, doc)
         root = create_namespaced_element("Signature", doc)
         root["Id"] = signature.id if signature.id
-        doc.root = root
 
         if signature.signed_info
           root.add_child(build_signed_info(signature.signed_info, doc))
@@ -37,7 +44,7 @@ module Moxml
           root.add_child(build_object(obj, doc))
         end
 
-        doc
+        root
       end
 
       # Produces a standalone ds:SignedInfo document. Used by the Signer

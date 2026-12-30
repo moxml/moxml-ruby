@@ -23,7 +23,7 @@ module X509TestHelpers
     cert.serial = serial
     cert.subject = OpenSSL::X509::Name.parse(subject)
     cert.issuer = issuer ? issuer.subject : cert.subject
-    cert.public_key = key.public_key
+    cert.public_key = key
     cert.not_before = not_before
     cert.not_after = not_after
 
@@ -40,7 +40,11 @@ module X509TestHelpers
                                            "hash", false))
 
     signing_key = issuer_key || key
-    cert.sign(signing_key, OpenSSL::Digest.new("SHA256"))
+    digest = if signing_key.is_a?(OpenSSL::PKey::RSA) ||
+        signing_key.is_a?(OpenSSL::PKey::EC)
+               OpenSSL::Digest.new("SHA256")
+             end
+    cert.sign(signing_key, digest)
     cert
   end
 
