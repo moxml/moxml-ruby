@@ -60,12 +60,19 @@ Moxml.serialize_yaml(value)
 # => "name: Ada\nitems:\n- one\n- two\ncount: 3\n"
 ----
 
-`Moxml::YAML.parse` uses the YAML 1.2 core schema: mappings are Hash
-with String keys, sequences are Array, scalars are String, Integer,
-Float, `true`, `false` or `nil`. Anchors and aliases resolve to the
-aliased value (the same object, preserving alias identity). YAML 1.1
-boolean spellings (`yes`/`no`) stay strings, and the 1.1 merge key
-(`<<`) stays a literal key — it is not part of the 1.2 core schema.
+`Moxml::YAML.parse` materializes values from the engine's YAML 1.2 core
+node model — the same parser call the conformance runners drive
+(`Document.parse` in the core schema, then the runner's `core_value`
+conversion). Mappings are Hash with String keys (a non-string key keeps
+its converted scalar value), sequences are Array, and scalars convert
+by their resolved tag: `null`, `bool`, `int` and `float` convert; every
+other tag keeps the scalar text, so timestamps and binary are not
+coerced into Date/Time or decoded bytes. Anchors and aliases resolve to
+the aliased value (the same object in the returned tree; cyclic aliases
+terminate). YAML 1.1 boolean spellings (`yes`/`no`) stay strings, and
+the 1.1 merge key (`<<`) stays a literal key — it is not part of the
+1.2 core schema. Ill-formed UTF-8 input is rejected by the engine's
+document parser with the byte offset.
 
 `Moxml::YAML.document(input)` (`Moxml::YAML::Document.parse`) returns a
 retained document — nil for an empty stream — exposing
@@ -87,11 +94,13 @@ Moxml::JSON.serialize_with(value, pretty: true, indent: "  ")
 ----
 
 `Moxml::JSON.parse` is strict RFC 8259 JSON over `Yeptris::JSON`
-(YAML-shaped text is rejected). Duplicate keys follow the resolved
-`json` gem's strictness (json 3.x rejects them by default).
-`Moxml::JSON.serialize` emits compact JSON; `serialize_with` takes the
-engine's `pretty:` and `indent:` options (the analogue of moxml-rs
-`json::serialize_with`).
+(YAML-shaped text is rejected). Ill-formed UTF-8 input is rejected with
+`FormatParseError` (byte offset plus derived line/column) before the
+engine sees it, matching the conformance runner's UTF-8 gate. Duplicate
+keys follow the resolved `json` gem's strictness (json 3.x rejects them
+by default). `Moxml::JSON.serialize` emits compact JSON;
+`serialize_with` takes the engine's `pretty:` and `indent:` options
+(the analogue of moxml-rs `json::serialize_with`).
 
 === TOML 1.1
 
@@ -113,19 +122,43 @@ Moxml::TOML.serialize_json(value)
 # => "{\"title\":\"Example\",\"count\":3,\"server\":{\"port\":8080}}"
 ----
 
-`Moxml::TOML.parse` accepts the TOML 1.1 grammar and returns a Hash
-with String keys. Datetimes materialize per the engine's contract:
-offset and local datetimes as `Time`, local dates as `Date`, local
-times as the `"HH:MM:SS"` String. `Moxml::TOML.serialize` emits
-canonical TOML (a Hash root is required); `serialize_json` emits
-natural JSON (real numbers, booleans, RFC 3339 datetime strings;
-non-finite floats become `null`), mirroring moxml-rs
+`Moxml::TOML.parse` accepts the TOML 1.1 grammar by default and
+returns a Hash with String keys. Passing `strict: :toml_1_0` selects
+the strict TOML 1.0 grammar — the mode the TOML 1.0 conformance corpus
+runner drives (for example, omitted seconds in a local time is a 1.1
+extension and is rejected under `:toml_1_0`); the option rides
+`Moxml::TOML.document` and `Moxml::TOML::Document.parse` too. Datetimes
+materialize per the engine's contract: offset and local datetimes as
+`Time`, local dates as `Date`, local times as the `"HH:MM:SS"` String.
+`Moxml::TOML.serialize` emits canonical TOML (a Hash root is required);
+`serialize_json` emits natural JSON (real numbers, booleans, RFC 3339
+datetime strings; non-finite floats become `null`), mirroring moxml-rs
 `toml::serialize_json`.
 
 `Moxml::TOML.document(input)` (`Moxml::TOML::Document.parse`) retains
 the engine document and exposes `#value` (the Hash), `#dump`
 (canonical TOML emitted by the engine document) and `#dump_json`
 (natural JSON).
+
+== Conformance runners
+
+The format faces are a thin layer over the same engine calls the
+moxml-testsuite report runners drive, so the runners can delegate to
+the model instead of calling the engines directly:
+
+[cols="3,3"]
+|===
+| Runner | Face call
+
+| `reports/runners/ruby_yaml.rb`
+| `Moxml::YAML.parse_stream` (same `Document.parse` core-schema call and `core_value` conversion)
+
+| `reports/runners/ruby_json.rb`
+| `Moxml::JSON.parse` (same `Yeptris::JSON.load` call plus the runner's UTF-8 gate)
+
+| `reports/runners/ruby_toml.rb`
+| `Moxml::TOML.parse(input, strict: :toml_1_0)` (same strict TOML 1.0 grammar mode)
+|===
 
 == Errors
 

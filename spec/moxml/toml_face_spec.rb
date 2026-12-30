@@ -4,6 +4,9 @@ require "date"
 require "spec_helper"
 
 RSpec.describe "Moxml::TOML format face (moxml#942)" do
+  # The teptris grammar-mode symbol (the engine's own spelling).
+  let(:strict_10) { :toml_1_0 } # rubocop:disable Naming/VariableNumber
+
   let(:source) do
     <<~TOML
       title = "TOML Example"
@@ -45,6 +48,21 @@ RSpec.describe "Moxml::TOML format face (moxml#942)" do
       expect(value["dt"].utc_offset).to eq(0)
       expect(value["dt"]).to eq(Time.utc(2024, 1, 2, 3, 4, 5))
       expect(value["lt"]).to eq("03:04:05")
+    end
+
+    it "defaults to TOML 1.1 and selects TOML 1.0 with strict:" do
+      # Omitted seconds in a local time is a TOML 1.1 extension.
+      expect(Moxml::TOML.parse("a = 07:32\n")).to eq("a" => "07:32:00")
+
+      expect { Moxml::TOML.parse("a = 07:32\n", strict: strict_10) }
+        .to raise_error(Moxml::FormatParseError) { |error|
+          expect(error.format).to eq(:toml)
+          expect(error.line).to eq(1)
+          expect(error.column).to eq(5)
+          expect(error.offset).to eq(4)
+        }
+      expect { Moxml::TOML.document("a = 07:32\n", strict: strict_10) }
+        .to raise_error(Moxml::FormatParseError)
     end
   end
 

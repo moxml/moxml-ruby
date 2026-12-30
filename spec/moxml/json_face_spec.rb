@@ -26,6 +26,20 @@ RSpec.describe "Moxml::JSON format face (moxml#941)" do
           expect(error.offset).to eq(0)
         }
     end
+
+    it "accepts binary-tagged UTF-8 and rejects ill-formed UTF-8" do
+      expect(Moxml::JSON.parse("{\"a\":\"caf\xC3\xA9\"}".b))
+        .to eq("a" => "café")
+
+      expect { Moxml::JSON.parse("{\"a\": \"\xFF\"}".b) }
+        .to raise_error(Moxml::FormatParseError) { |error|
+          expect(error.format).to eq(:json)
+          expect(error.message).to include("UTF-8")
+          expect(error.offset).to eq(7)
+          expect(error.line).to eq(1)
+          expect(error.column).to eq(8)
+        }
+    end
   end
 
   describe ".serialize" do

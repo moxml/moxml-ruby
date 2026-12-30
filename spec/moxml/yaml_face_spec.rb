@@ -48,6 +48,34 @@ RSpec.describe "Moxml::YAML format face (moxml#941)" do
     it "returns nil for an empty stream" do
       expect(Moxml::YAML.parse("")).to be_nil
     end
+
+    it "converts scalars by their YAML 1.2 core tag" do
+      value = Moxml::YAML.parse(<<~YAML)
+        stamp: !!timestamp 2024-01-02
+        binary: !!binary aGVsbG8=
+        symbol_text: :foo
+        plain: 2024-01-02
+      YAML
+
+      expect(value).to eq(
+        "stamp" => "2024-01-02",
+        "binary" => "aGVsbG8=",
+        "symbol_text" => ":foo",
+        "plain" => "2024-01-02",
+      )
+    end
+
+    it "keeps the YAML 1.1 merge key literal (not part of core 1.2)" do
+      value = Moxml::YAML.parse("base: &b\n  x: 1\nd: {<<: *b, y: 2}\n")
+
+      expect(value["d"]).to eq("<<" => { "x" => 1 }, "y" => 2)
+    end
+
+    it "terminates on cyclic aliases" do
+      value = Moxml::YAML.parse("a: &a [*a]\n")
+
+      expect(value["a"].first).to equal(value["a"])
+    end
   end
 
   describe ".parse_stream" do
@@ -128,6 +156,15 @@ RSpec.describe "Moxml::YAML format face (moxml#941)" do
           expect(error.offset).to eq(3)
           expect(error.line).to eq(1)
           expect(error.column).to eq(4)
+        }
+    end
+
+    it "rejects ill-formed UTF-8 binary input the fast loader would accept" do
+      expect { Moxml::YAML.parse("a: \xFF".b) }
+        .to raise_error(Moxml::FormatParseError) { |error|
+          expect(error.format).to eq(:yaml)
+          expect(error.message).to include("UTF-8")
+          expect(error.offset).to eq(3)
         }
     end
 

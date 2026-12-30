@@ -10,9 +10,12 @@ module Moxml
 
     # Parses strict RFC 8259 JSON to plain Ruby values. Raises
     # Moxml::FormatParseError on invalid JSON, carrying the engine's
-    # byte offset and the line/column derived from it.
+    # byte offset and the line/column derived from it. Ill-formed UTF-8
+    # is rejected before the engine sees it (the conformance runners'
+    # gate; RFC 8259 JSON is UTF-8).
     def parse(input)
       source = Formats.read_source(input)
+      Formats.ensure_utf8!(source, :json)
       engine = Formats.yeptris
       begin
         engine::JSON.load(source)

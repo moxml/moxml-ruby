@@ -101,16 +101,46 @@ module Moxml
       end
     end
 
-    # yeptris's fused YAML drain pre-checks ill-formed UTF-8 with a
-    # Ruby Regexp and raises ArgumentError; the engine's own document
-    # parse reports the same input as ParseError carrying the byte
-    # offset, so the fallback re-parses for that position.
-    def yaml_drain_error(source, error)
-      document = ::Yeptris::Document.parse(source)
-      document&.free
-      FormatParseError.new(error.message, format: :yaml)
-    rescue ::Yeptris::ParseError => e
-      yaml_parse_error(e, source)
+    # The byte offset of the first ill-formed UTF-8 sequence in
+    # +source+, or nil when the bytes are valid UTF-8. A text String
+    # already tagged UTF-8 is checked in place (no copy); other
+    # encodings are reinterpreted as UTF-8 bytes without transcoding,
+    # because the formats require UTF-8 input rather than accepting
+    # transcoded text. Mirrors the conformance runners' UTF-8 gate.
+    def invalid_utf8_offset(source)
+      text = source.encoding == Encoding::UTF_8 ? source : utf8_view(source)
+      return nil if text.valid_encoding?
+
+      offset = 0
+      text.each_char do |char|
+        return offset unless char.valid_encoding?
+
+        offset += char.bytesize
+      end
+      offset
+    end
+
+    # Raises the model's FormatParseError at the first ill-formed UTF-8
+    # byte of +source+ (the conformance runners reject such input before
+    # the engine sees it).
+    def ensure_utf8!(source, format)
+      offset = invalid_utf8_offset(source)
+      return if offset.nil?
+
+      line, column = line_column(source, offset)
+      raise FormatParseError.new(
+        "invalid UTF-8 byte sequence at byte #{offset}",
+        format: format,
+        line: line,
+        column: column,
+        offset: offset,
+      )
+    end
+
+    # A fresh UTF-8-tagged view of non-UTF-8 bytes (never mutates the
+    # caller's String).
+    def utf8_view(source)
+      source.dup.force_encoding(Encoding::UTF_8)
     end
 
     # Translates a yeptris JSON parse error. The engine reports the
