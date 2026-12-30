@@ -1259,7 +1259,7 @@ module Moxml
         text.each_char do |char|
           byte = char.b
           out << if mode == :uri
-                   if char.match?(UNRESERVED_URI)
+                   if char.match?(Moxml::RactorLocal.regexp(UNRESERVED_URI))
                      char
                    else
                      percent_encode(char)
@@ -1300,18 +1300,38 @@ module Moxml
       end
 
       def join_uri(base, relative)
-        return relative if relative.match?(/\A[a-z][a-z0-9+.-]*:/i)
+        return relative if relative.match?(Moxml::RactorLocal.regexp(/\A[a-z][a-z0-9+.-]*:/i))
 
-        if base.match?(/\A[a-z][a-z0-9+.-]*:/i)
+        if base.match?(Moxml::RactorLocal.regexp(/\A[a-z][a-z0-9+.-]*:/i))
           require "uri"
           begin
             ::URI.join(base, relative).to_s
           rescue ::URI::Error
-            "#{base.sub(%r{[^/]*\z}, '')}#{relative}"
+            slash = base.rindex("/")
+            prefix = slash ? base[0..slash] : ""
+            "#{prefix}#{relative}"
           end
         else
-          File.expand_path(relative, File.dirname(base))
+          resolve_relative_path(base, relative)
         end
+      end
+
+      def resolve_relative_path(base, relative)
+        return relative if relative.start_with?("/")
+
+        slash = base.rindex("/")
+        directory = slash ? base[0...slash] : ""
+        root_slash = directory.start_with?("/") || slash&.zero?
+        segments = directory.split("/").reject(&:empty?)
+        relative.split("/").each do |segment|
+          case segment
+          when "", "." then next
+          when ".." then segments.pop
+          else segments << segment
+          end
+        end
+        prefix = root_slash ? "/" : ""
+        "#{prefix}#{segments.join('/')}"
       end
 
       def fn_static_base_uri(args, ctx)

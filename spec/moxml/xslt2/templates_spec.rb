@@ -55,6 +55,16 @@ RSpec.describe "XSLT 2.0 template rules" do
     expect(compile_and_apply(xsl, "<r><a><b/></a></r>")).to include("<multi/>")
   end
 
+  it "computes default priority after stripping trailing predicates" do
+    xsl = stylesheet(<<~XSL)
+      <xsl:template match="/"><out><xsl:apply-templates select="//i"/></out></xsl:template>
+      <xsl:template match="*"><wild/></xsl:template>
+      <xsl:template match="i[@k=']']"><pred/></xsl:template>
+    XSL
+    output = compile_and_apply(xsl, %(<r><i k="]"/><i k="x"/></r>))
+    expect(output).to include("<pred/><wild/>")
+  end
+
   it "separates modes and matches mode-specific templates" do
     xsl = stylesheet(<<~XSL)
       <xsl:template match="/"><out><xsl:apply-templates select="//i" mode="m"/></out></xsl:template>

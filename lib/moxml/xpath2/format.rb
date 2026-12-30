@@ -195,14 +195,18 @@ module Moxml
       end
 
       def strip_leading_zeros(digits, min_digits)
-        stripped = digits.sub(/\A0+/, "")
+        index = 0
+        index += 1 while index < digits.length && digits[index] == "0"
+        stripped = digits[index..].to_s
         stripped = stripped.rjust(min_digits, "0") if min_digits.positive?
         stripped
       end
 
       def pad_trailing_zeros(digits, min_digits, max_digits)
         digits = digits[0, max_digits] if digits.length > max_digits
-        digits = digits.sub(/0+\z/, "")
+        index = digits.length
+        index -= 1 while index.positive? && digits[index - 1] == "0"
+        digits = digits[0, index]
         digits = digits.ljust(min_digits, "0") if digits.length < min_digits
         digits
       end
@@ -281,7 +285,7 @@ module Moxml
       end
 
       def parse_marker_spec(rest)
-        digit_part = rest[/\A[0-9]+/].to_s
+        digit_part = rest[Moxml::RactorLocal.regexp(/\A[0-9]+/)].to_s
         notation = if rest.include?("Nn")
                      :title
                    elsif rest.include?("N")
@@ -290,7 +294,7 @@ module Moxml
                      :lower
                    end
         ordinal = rest.include?("o")
-        modifier = rest[/,\s*([^,\]]+)/, 1]
+        modifier = rest[Moxml::RactorLocal.regexp(/,\s*([^,\]]+)/), 1]
         {
           digits: digit_part,
           min_width: digit_part.empty? ? nil : digit_part.length,

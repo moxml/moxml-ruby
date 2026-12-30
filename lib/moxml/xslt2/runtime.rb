@@ -143,7 +143,7 @@ module Moxml
           if child.is_a?(Moxml::Element)
             strip_element(child, preserve: preserve)
           elsif child.is_a?(Moxml::Text) || child.is_a?(Moxml::Cdata)
-            next if preserve || !child.content.to_s.match?(/\A\s*\z/)
+            next if preserve || !child.content.to_s.match?(Moxml::RactorLocal.regexp(/\A\s*\z/))
             next unless strip_whitespace_for?(element)
 
             child.remove
@@ -490,7 +490,7 @@ module Moxml
       end
 
       def resolve_uri(uri, base)
-        return uri if uri.match?(/\A[a-z][a-z0-9+.-]*:\/\//i)
+        return uri if uri.match?(Moxml::RactorLocal.regexp(/\A[a-z][a-z0-9+.-]*:\/\//i))
 
         base = base.to_s.delete_prefix("file://")
         if base.empty?
@@ -542,7 +542,7 @@ module Moxml
         uri = XPath2::Functions.required_string(args[0], "unparsed-text-lines URI")
         base = document_base(args[1], ctx)
         text = read_resource(uri, base)
-        text.split(/\r\n|\r|\n/).map do |line|
+        text.split(Moxml::RactorLocal.regexp(/\r\n|\r|\n/)).map do |line|
           XPath2::Atomic.new(:string, line)
         end
       end
@@ -1760,7 +1760,7 @@ module Moxml
         end
         if attributes["use-character-maps"]
           value = eval_avt(attributes["use-character-maps"], frame)
-          overrides[:use_character_maps] = value.split(/\s+/).reject(&:empty?)
+          overrides[:use_character_maps] = value.split(Moxml::RactorLocal.regexp(/\s+/)).reject(&:empty?)
         end
         if attributes["item-separator"]
           overrides[:item_separator] = eval_avt(attributes["item-separator"], frame)
@@ -1769,7 +1769,7 @@ module Moxml
       end
 
       def parse_output_names(value, namespaces)
-        value.split(/\s+/).reject(&:empty?).map do |token|
+        value.split(Moxml::RactorLocal.regexp(/\s+/)).reject(&:empty?).map do |token|
           if token.include?(":")
             prefix, local = token.split(":", 2)
             uri = namespaces[prefix] || @namespaces[prefix]
@@ -1817,7 +1817,7 @@ module Moxml
       def execute_pi(instruction, frame)
         meta = instruction.meta
         target = eval_avt(meta[:name_avt], frame).strip
-        if target.empty? || target.match?(/[^A-Za-z0-9_.-]/) ||
+        if target.empty? || target.match?(Moxml::RactorLocal.regexp(/[^A-Za-z0-9_.-]/)) ||
             target.casecmp("xml").zero?
           raise Moxml::XsltError,
                 "transform failed: invalid processing-instruction target #{target.inspect}"
@@ -1989,7 +1989,7 @@ module Moxml
           return sequence.map { |item| cast_item_to(item, target) }
         end
 
-        if type.match?(/\A(node|element|attribute|document-node|text|comment|processing-instruction)\(/)
+        if type.match?(Moxml::RactorLocal.regexp(/\A(node|element|attribute|document-node|text|comment|processing-instruction)\(/))
           converted = result_nodes_to_xpath(sequence)
           validate_node_type!(converted, type, as_type)
           return converted
@@ -2039,13 +2039,13 @@ module Moxml
       def validate_node_type!(items, type, as_type)
         valid = items.all? do |item|
           case type
-          when /\Anode\(\)/ then item.is_a?(Moxml::Node)
-          when /\Aelement\(/ then item.is_a?(Moxml::Element)
-          when /\Aattribute\(/ then item.is_a?(Moxml::Attribute)
-          when /\Adocument-node\(/ then item.is_a?(Moxml::Document)
-          when /\Atext\(\)/ then item.is_a?(Moxml::Text) || item.is_a?(Moxml::Cdata)
-          when /\Acomment\(\)/ then item.is_a?(Moxml::Comment)
-          when /\Aprocessing-instruction\(/
+          when Moxml::RactorLocal.regexp(/\Anode\(\)/) then item.is_a?(Moxml::Node)
+          when Moxml::RactorLocal.regexp(/\Aelement\(/) then item.is_a?(Moxml::Element)
+          when Moxml::RactorLocal.regexp(/\Aattribute\(/) then item.is_a?(Moxml::Attribute)
+          when Moxml::RactorLocal.regexp(/\Adocument-node\(/) then item.is_a?(Moxml::Document)
+          when Moxml::RactorLocal.regexp(/\Atext\(\)/) then item.is_a?(Moxml::Text) || item.is_a?(Moxml::Cdata)
+          when Moxml::RactorLocal.regexp(/\Acomment\(\)/) then item.is_a?(Moxml::Comment)
+          when Moxml::RactorLocal.regexp(/\Aprocessing-instruction\(/)
             item.is_a?(Moxml::ProcessingInstruction)
           else true
           end
