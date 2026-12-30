@@ -102,4 +102,74 @@ RSpec.describe "leptris xpath bulk rows routing" do
       expect(set.first).to be(doc.xpath("//item").first)
     end
   end
+
+  # leptris-ruby#808: the all-identity bulk result carries the binding's
+  # BulkIdentityRows certificate. NodeSet keys its prewrapped row path on
+  # it (and skips adoption outright when no parent wrapper is attached),
+  # so the iterate-every-result lane pays no per-row re-wrap.
+  describe "born-primed identity rows" do
+    def bulk_result(expr)
+      doc.adapter.xpath(doc.native, expr, {}, context: doc.context)
+    end
+
+    it "marks an all-identity bulk result and serves its canonical rows" do
+      skip "requires the leptris native layer (the bulk XPath lane)" unless
+        Moxml::Adapter::Leptris::NATIVE_READ_LAYER
+
+      lazy = bulk_result("//item")
+      expect(lazy).to be_a(Moxml::LazyBulkRows)
+      expect(lazy.bulk_identity_rows?).to be(true)
+
+      set = doc.xpath("//item")
+      rows = set.to_a
+      expect(rows).to all(be_a(Moxml::Element))
+      expect(rows.map(&:text)).to eq(%w[alpha beta])
+      # Every access hands back the engine-minted canonical wrapper — no
+      # shell re-wrap and no identity change across visits or queries.
+      expect(set.first).to equal(rows[0])
+      expect(set[1]).to equal(rows[1])
+      expect(set.map(&:object_id)).to eq(rows.map(&:object_id))
+      expect(doc.xpath("//item").to_a[0]).to equal(rows[0])
+    end
+
+    it "keeps to_a isolated from the set's rows" do
+      skip "requires the leptris native layer (the bulk XPath lane)" unless
+        Moxml::Adapter::Leptris::NATIVE_READ_LAYER
+
+      set = doc.xpath("//item")
+      arr = set.to_a
+      arr.clear
+      expect(set.to_a.size).to eq(2)
+      expect(set.first.text).to eq("alpha")
+    end
+
+    it "retires the identity path when a wrapper is pushed" do
+      skip "requires the leptris native layer (the bulk XPath lane)" unless
+        Moxml::Adapter::Leptris::NATIVE_READ_LAYER
+
+      set = doc.xpath("//item")
+      attr = doc.root.elements.first.attributes.first
+      expect(attr).to be_a(Moxml::Attribute)
+      set << attr
+      expect(set.to_a.last).to equal(attr)
+      expect(set.to_a.size).to eq(3)
+    end
+
+    it "does not mark synthetic or mixed-row results" do
+      skip "requires the leptris native layer (the bulk XPath lane)" unless
+        Moxml::Adapter::Leptris::NATIVE_READ_LAYER
+
+      attrs = bulk_result("//item/@id")
+      expect(attrs.bulk_identity_rows?).to be(false)
+      expect(attrs.to_a).to all(be_a(Leptris::XML::ResultAttr))
+      expect(bulk_result("//item|//item/@id").bulk_identity_rows?).to be(false)
+
+      wrapped = doc.xpath("//item/@id")
+      expect(wrapped.map(&:value)).to eq(%w[1 2])
+      expect(wrapped.map { |a| a.parent.name }).to eq(%w[item item])
+      mixed = doc.xpath("//item|//item/@id")
+      expect(mixed.map { |n| n.is_a?(Moxml::Attribute) ? n.value : n.text })
+        .to eq(%w[alpha 1 beta 2])
+    end
+  end
 end
