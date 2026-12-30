@@ -232,9 +232,10 @@ for the duration of one evaluation).
 * Schema-aware typing, schema-defined types/facets, validation.
 * Document-access functions (`doc`, `collection`, `unparsed-text`,
   `parse-xml`), `serialize`, `xml-to-json`, `json-to-xml`, `json-doc`.
-* Collations (codepoint collation only), `format-number`, `sort`,
-  `function-lookup`, named function references `name#arity`, partial
-  application argument placeholders.
+* Collations (codepoint collation only; the XSLT lane sorts with the
+  codepoint and case-insensitive collations), `sort`, `function-lookup`,
+  named function references `name#arity`, partial application argument
+  placeholders.
 * Date/time/duration arithmetic beyond comparisons (for example
   `dateTime - dateTime`, `date + duration`, `adjust-dateTime-to-timezone`)
   and timezone canonicalization of `xs:date` string values.
@@ -242,8 +243,21 @@ for the duration of one evaluation).
 * XSD regex features beyond the subset listed above; XPath 3.1
   `map:find` and the map/array higher-order options outside `duplicates`.
 
+=== XSLT-facing function extensions
+
+`format-number` (with named decimal formats), `format-date`,
+`format-dateTime`, `format-time`, `compare`, `codepoint-equal`,
+`codepoints-to-string`, `string-to-codepoints`, `encode-for-uri`,
+`iri-to-uri`, `escape-html-uri`, `resolve-uri`, `static-base-uri`,
+`default-collation`, `in-scope-prefixes`, `namespace-uri-for-prefix`
+and `nilled` are implemented on the 2.0/3.1 lane for consumers such as
+xref:xslt.adoc[XSLT 2.0 and 3.0]. Document-access functions
+(`document()`, `doc()`, `unparsed-text()`) are supplied by the XSLT
+lane's resolver rather than the standalone XPath evaluator.
+
 === See also
 
+* xref:xslt.adoc[XSLT 2.0 and 3.0]
 * link:../references/processing-model#xpath-evaluation[Processing model
   — XPath evaluation]
 * link:../tutorials/xpath-queries[XPath queries tutorial]

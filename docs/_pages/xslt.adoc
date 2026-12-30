@@ -1,0 +1,310 @@
+---
+title: XSLT 2.0 and 3.0
+nav_order: 14
+---
+
+== XSLT 2.0 and 3.0
+
+=== Purpose
+
+Moxml ships an XSLT 2.0 execution lane in pure Ruby over the
+xref:xpath-2.adoc[XPath 2.0/3.1 reference engine]. It compiles a
+stylesheet into an instruction tree and evaluates it without any
+native XSLT processor, so XSLT 2.0/3.0 transformations run on every
+adapter (`rexml`, `nokogiri`, `libxml`, `leptris`). XSLT 1.0
+stylesheets keep the adapter's native engine where one exists.
+
+The lane covers the XSLT 2.0 language level plus the 3.0 subset
+listed below: stylesheet modules with import precedence, template
+rules with match patterns, priorities, modes and `xsl:next-match` /
+`xsl:apply-imports`, sequence constructors, grouping, user-defined
+functions, keys, numbering, regex analysis, result documents,
+character maps and XML/HTML/text serialization.
+
+=== Public API
+
+[cols="1,3"]
+|===
+| Entry point | Behavior
+
+| `context.xslt(stylesheet)`
+| Version dispatch: `version="2.0"` and later route to the Ruby lane
+  on every adapter; `version="1.0"` uses the adapter's native engine
+  (`nokogiri`, `leptris`) and raises `Moxml::NotImplementedError` where
+  no engine exists.
+
+| `Moxml::XSLT.compile(stylesheet, context: nil, base_uri: nil, resolver: nil)`
+| Compile directly with the Ruby lane (any stylesheet version, XPath
+  2.0 semantics). Returns a `Moxml::XSLT::Stylesheet`.
+
+| `sheet.apply(document, params: {})` / `sheet.apply_to(document, params: {})`
+| Transform and return a `Moxml::Document` on the source adapter.
+  Non-XML output (for example `method="text"`) raises
+  `Moxml::XsltError`; use `apply_to_string`.
+
+| `sheet.apply_to_string(document, params: {}, documents: nil)`
+| Transform and return the serialized string. On the Ruby lane a
+  `documents:` Hash receives secondary results from
+  `xsl:result-document` as `href => String`.
+
+| `sheet.ruby_lane?`
+| True when the stylesheet runs on the pure-Ruby lane.
+
+| `Moxml::XSLT.supported?(context)`
+| Whether the context's adapter ships a native XSLT engine (advisory).
+|===
+
+[source,ruby]
+----
+doc = Moxml.new(:rexml).parse('<catalog><item sku="A">3</item><item sku="B">5</item></catalog>')
+
+sheet = Moxml::XSLT.compile(<<~XSL)
+  <xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="2.0">
+    <xsl:template match="/">
+      <report total="{sum(//item)}">
+        <xsl:for-each-group select="//item" group-by="@sku">
+          <line sku="{current-grouping-key()}" n="{count(current-group())}"/>
+        </xsl:for-each-group>
+      </report>
+    </xsl:template>
+  </xsl:stylesheet>
+XSL
+
+sheet.apply_to_string(doc)
+# => "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" \
+#    "<report total=\"8\"><line sku=\"A\" n=\"1\"/><line sku=\"B\" n=\"1\"/></report>"
+sheet.apply(doc).root.name  # => "report"
+----
+
+Top-level stylesheet parameters are passed as `params: { "name" => value }`.
+Values are converted to XPath items; a `String` is `xs:string`, and a
+top-level `xsl:param` declaring `as="xs:integer"` (or another XSD type)
+coerces the supplied value to the declared type.
+
+[source,ruby]
+----
+sheet.apply_to_string(doc, params: { "limit" => "10" })
+----
+
+=== Stylesheet modules
+
+`xsl:import` and `xsl:include` resolve `href` relative to `base_uri`
+(a stylesheet file path or URL) through the filesystem, or through a
+`resolver` callable:
+
+[source,ruby]
+----
+resolver = ->(href, base_uri) { href == "base.xsl" ? File.read("../base.xsl") : nil }
+sheet = Moxml::XSLT.compile(stylesheet, base_uri: "/work/main.xsl", resolver: resolver)
+----
+
+Import precedence follows XSLT 2.0: an importing module has higher
+precedence than its imports, later `xsl:import` declarations have
+higher precedence than earlier ones, and `xsl:include` shares the
+including module's precedence. `xsl:apply-imports` and
+`xsl:next-match` resolve the remaining lower-precedence/priority
+template rules. `template`, `function`, `variable`/`param`,
+`attribute-set`, `key`, `output`, `character-map`, `decimal-format`,
+`strip-space`/`preserve-space` declarations merge across modules.
+
+=== Supported constructs
+
+[cols="1,3"]
+|===
+| Area | Constructs
+
+| Template rules
+| `xsl:template` with `match` patterns (unions, predicates, `@`,
+  `node()`, `text()`, wildcards, `document-node()`, relative and
+  absolute paths), explicit and default priorities, named templates,
+  modes (`mode="m"`, lists, `#all`, `#current`), `xsl:apply-templates`,
+  `xsl:apply-imports`, `xsl:next-match`, `xsl:call-template`,
+  `xsl:with-param`, `xsl:param`, built-in template rules.
+
+| Sequence constructors
+| Literal result elements with AVTs and namespace copying
+  (`exclude-result-prefixes` including `#all`), `xsl:text`,
+  `xsl:value-of` (with `separator`), `xsl:sequence`, `xsl:if`,
+  `xsl:choose`/`when`/`otherwise`, `xsl:for-each`, `xsl:variable`
+  (`select` or content, `as` typed), sequence normalization of
+  adjacent atomic values.
+
+| Nodes and attributes
+| `xsl:element`, `xsl:attribute` (`select`, `separator`, `namespace`),
+  `xsl:namespace`, `xsl:attribute-set` with recursive
+  `use-attribute-sets`, `xsl:copy` (shallow, `select`), `xsl:copy-of`
+  (`copy-namespaces`), `xsl:comment`, `xsl:processing-instruction`,
+  `xsl:message`.
+
+| Grouping
+| `xsl:for-each-group` with `group-by`, `group-adjacent`,
+  `group-starting-with`, `group-ending-with`, `composite`,
+  `current-group()`, `current-grouping-key()`, `xsl:sort` over groups,
+  group context position/size, atomic input sequences.
+
+| Functions and data
+| `xsl:function` with typed parameters and return types (recursion,
+  constructed nodes), `xsl:key`/`key()`, `document()`/`doc()`/
+  `doc-available()`, `unparsed-text()` family, namespace-aware
+  `xsl:decimal-format`, `format-number`, `format-date`/
+  `format-dateTime`/`format-time`, `generate-id`, `system-property`,
+  `element-available`, `function-available`.
+
+| Regex
+| `xsl:analyze-string` with `xsl:matching-substring` /
+  `xsl:non-matching-substring`, `regex`/`flags` (XPath regex dialect:
+  `i`, `m`, `s`, `x`), `regex-group()`.
+
+| Numbering
+| `xsl:number` with `level` (`single`, `multiple`, `any`), `count`
+  and `from` patterns, `value`, `format` (`1`, `01`, `a`, `A`, `i`,
+  `I`, `w`, `W`, multi-level `1.1.1`, prefix/suffix), `grouping-separator`/
+  `grouping-size`, `ordinal`.
+
+| Output
+| `xsl:output` (named and unnamed): `method` (`xml`, `html`, `text`),
+  `version`, `encoding`, `omit-xml-declaration`, `standalone`, `indent`,
+  `cdata-section-elements` (namespace-expanded), `media-type`,
+  `doctype-public`/`doctype-system`, `use-character-maps`,
+  `item-separator`; `xsl:character-map`/`xsl:output-character`;
+  `xsl:result-document` with `format` and AVT href, collected into the
+  `documents:` hash.
+
+| Whitespace
+| Stylesheet whitespace stripping, `xml:space="preserve"`, `xsl:text`
+  verbatim, `xsl:strip-space`/`xsl:preserve-space` with wildcards and
+  namespace-expanded names, source `xml:space`, non-mutation of the
+  source document.
+|===
+
+=== Version dispatch
+
+[cols="1,1,3"]
+|===
+| Stylesheet `version` | Adapter | Lane
+
+| `1.0` | `nokogiri`, `leptris` | Native adapter engine
+| `1.0` | `rexml`, `libxml` | Raises `Moxml::NotImplementedError`
+| `2.0`, `3.0`, `3.1` | any | Pure-Ruby lane (Moxml::XSLT2)
+|===
+
+`Moxml::XSLT.compile(...)` always enters the Ruby lane, regardless of
+the stylesheet version; the stylesheet's XPath language level selects
+the parser level (`2.0` rejects XPath 3.0 constructs; `3.0` accepts
+inline functions, `!`, `||` and rejects 3.1 maps/arrays unless the
+stylesheet declares `version="3.1"`).
+
+=== Serialization
+
+* XML output defaults to an XML declaration with `encoding="UTF-8"`;
+  `indent="yes"` indents element-only content and leaves mixed content
+  inline; `cdata-section-elements` wraps matching text in CDATA
+  (splitting `]]>`); character maps emit mapped characters literally
+  (XML output only, later maps in `use-character-maps` win); target
+  encodings are produced with numeric character references for
+  characters outside the encoding.
+* HTML output omits the XML declaration by default, emits the HTML
+  doctype from `doctype-public`/`doctype-system`, serializes void
+  elements (for example `<br>`) without closing tags, and leaves
+  `script`/`style` text unescaped.
+* Text output concatenates the result tree's text, with
+  `item-separator` joining top-level items.
+* `xsl:result-document` evaluates its own content into a separate
+  result document; the principal output is unaffected and secondary
+  outputs are written to the `documents:` hash keyed by the evaluated
+  `href`.
+
+=== XPath functions added for XSLT
+
+The XPath 2.0 engine gained `format-number` (including the named
+decimal-format third argument), `format-date`, `format-dateTime`,
+`format-time`, `compare`, `codepoint-equal`, `codepoints-to-string`,
+`string-to-codepoints`, `encode-for-uri`, `iri-to-uri`,
+`escape-html-uri`, `resolve-uri`, `static-base-uri`,
+`default-collation`, `in-scope-prefixes`, `namespace-uri-for-prefix`
+and `nilled`. XSLT context functions (`current()`, `current-group()`,
+`current-grouping-key()`, `key()`, `document()`, `regex-group()`,
+`generate-id()`, `system-property()`, `element-available()`,
+`function-available()`, `unparsed-text()`) are provided by the lane's
+function resolver.
+
+=== Examples
+
+==== Identity transformation
+
+[source,xsl]
+----
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="2.0">
+  <xsl:template match="@*|node()">
+    <xsl:copy><xsl:apply-templates select="@*|node()"/></xsl:copy>
+  </xsl:template>
+</xsl:stylesheet>
+----
+
+==== Multi-phase transformation
+
+[source,ruby]
+----
+phase_one = Moxml::XSLT.compile(<<~XSL)
+  <xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="2.0">
+    <xsl:template match="@*|node()">
+      <xsl:copy><xsl:apply-templates select="@*|node()"/></xsl:copy>
+    </xsl:template>
+    <xsl:template match="item">
+      <item sku="{@sku}" total="{xs:decimal(price) * xs:decimal(@qty)}"><xsl:copy-of select="title"/></item>
+    </xsl:template>
+  </xsl:stylesheet>
+XSL
+phase_two = Moxml::XSLT.compile(<<~XSL)
+  <xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="2.0">
+    <xsl:template match="/">
+      <report>
+        <xsl:for-each-group select="//item" group-by="@sku">
+          <xsl:sort select="current-grouping-key()"/>
+          <line sku="{current-grouping-key()}" total="{sum(current-group()/@total)}"/>
+        </xsl:for-each-group>
+      </report>
+    </xsl:template>
+  </xsl:stylesheet>
+XSL
+interim = phase_one.apply_to_string(source_doc)
+final = phase_two.apply_to_string(Moxml.new.parse(interim))
+----
+
+=== Limitations
+
+* **Temporary trees.** A variable or parameter with content and no
+  `as` attribute builds a temporary tree. Single-root content becomes a
+  real document node; content with several top-level nodes or text only
+  is exposed through a reserved temporary wrapper element (namespace
+  `urn:moxml:xslt2:temporary-tree`) so path navigation such as
+  `$v/item` and `copy-of $v` work; copying unwraps the wrapper, but
+  `$v` itself is not a `document-node()` in that case.
+* **Default element namespace in XPath.** `xpath-default-namespace` is
+  not applied to unprefixed names in expressions; unprefixed name tests
+  match no-namespace nodes only, as in XPath 2.0 without the attribute.
+  Namespace bindings are collected from the stylesheets' in-scope
+  declarations.
+* **Tunnelled parameters.** `tunnel="yes"` is accepted but tunnelled
+  parameter propagation is not implemented.
+* **Named output formats** inherit properties from the unnamed
+  `xsl:output` declaration before their own and the
+  `xsl:result-document`'s overrides are applied.
+* **`document()` base URI.** Relative references resolve against
+  `base_uri` (or the supplied resolver), not against the base URI of a
+  second-argument node.
+* **Numbering and dates.** `xsl:number` ignores `lang` and
+  `letter-value`; `format-date`/`format-time` render English names and
+  ISO calendar only, and ignore language/calendar/place arguments.
+* **XSLT 3.0 subset.** No streaming, higher-order functions on
+  templates/components, accumulators, `xsl:mode` declarations,
+  maps/arrays as XSLT items, or `xsl:iterate`.
+* **Errors.** Compilation failures raise `Moxml::XsltError` with
+  `stylesheet compile failed: ...`; runtime failures raise
+  `Moxml::XsltError` with `transform failed: ...`.
+
+=== See also
+
+* xref:xpath-2.adoc[XPath 2.0 and 3.1]
+* link:../references/processing-model[Processing model]
+* link:compatibility[Compatibility matrix]
