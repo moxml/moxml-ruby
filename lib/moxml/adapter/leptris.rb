@@ -1461,6 +1461,8 @@ module Moxml
               # delegates the entity-bearing / non-UTF-8 cases here.
               alias_method :__text_ruby, :text
             end
+            ELEMENT.include(Reads)
+            TEXT.include(Reads)
 
             # leptris-ruby#503: name_read joins attr_read/text_read as
             # the unshadowed contract faces. With them, the hot reads

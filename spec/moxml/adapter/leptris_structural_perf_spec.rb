@@ -9,6 +9,14 @@ require "spec_helper"
 RSpec.describe "Leptris structural traversal fast paths" do
   let(:ctx) { Moxml.new(:leptris) }
 
+  # Bindings with the C hot children face (leptris 1.10.31+) memoize a
+  # prewrapped NodeSet on the native slot instead of the lazy
+  # IdentityRowSet; both lanes must answer the same structural contract.
+  let(:c_hot_children) do
+    defined?(Leptris::XML::Native) &&
+      Leptris::XML::Native.respond_to?(:define_hot_children)
+  end
+
   before do
     skip "leptris not installed" unless Moxml::Adapter.available?(:leptris)
     skip "requires the leptris native layer" unless
@@ -19,7 +27,10 @@ RSpec.describe "Leptris structural traversal fast paths" do
     it "serves unprimed rows whose contract answers without an ivar table" do
       doc = ctx.parse("<r><a id='1'>one</a><b>two</b></r>")
       rows = doc.root.children
-      expect(rows).to be_a(Moxml::NodeSet::IdentityRowSet)
+      expect(rows).to be_a(Moxml::NodeSet)
+      unless c_hot_children
+        expect(rows).to be_a(Moxml::NodeSet::IdentityRowSet)
+      end
 
       row = rows[0]
       expect(row.instance_variables).to be_empty
@@ -149,7 +160,9 @@ RSpec.describe "Leptris structural traversal fast paths" do
 
       expect(slot.text).to include("&nbsp;")
       expect(slot.text).not_to include(Moxml::Entity::MARKER)
-      if hot_el
+      if hot_el &&
+          !(defined?(Leptris::XML::Native) &&
+            Leptris::XML::Native.respond_to?(:define_hot_text))
         expect(hot_el.instance_methods(false)).not_to include(:text)
       end
 

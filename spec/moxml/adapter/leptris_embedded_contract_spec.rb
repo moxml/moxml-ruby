@@ -113,6 +113,17 @@ RSpec.describe "leptris embedded wrapper contract (leptris-ruby#808)" do
     expect(ent.root.text).to eq("x&nbsp;y")
   end
 
+  it "answers the document-state stamp contract the C hot children face reads" do
+    clean = doc.root
+    stamp = clean.doc_state_stamp
+    expect(stamp).to be_an(Integer)
+    expect(stamp & 3).to eq(0)
+    expect(clean.children.map(&:name)).to eq(%w[record] * 8)
+
+    ent = ctx.parse("<r><a>x&nbsp;y</a></r>")
+    expect(ent.root.doc_state_stamp & 3).not_to eq(0)
+  end
+
   it "keeps the cold walk+read inside the allocation gate" do
     gate_xml = begin
       parts = ["<catalog>"]
