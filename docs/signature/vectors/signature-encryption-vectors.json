@@ -1,0 +1,199 @@
+{
+  "schema": 1,
+  "description": "Cross-runtime signature/encryption vectors for XML Signature 1.1 and XML Encryption 1.1 (issue #920). Verify/decrypt inputs are fixed vectors so runtimes agree on model answers without depending on randomized signatures or IVs.",
+  "families": {
+    "signature": [
+      {
+        "id": "digest-sha224",
+        "kind": "digest",
+        "algorithm": "http://www.w3.org/2001/04/xmldsig-more#sha224",
+        "input": "abc",
+        "digest_base64": "Iwl9IjQF2CKGQqR3vaJVsyqtvOS9oLP342ydpw=="
+      },
+      {
+        "id": "digest-sha256",
+        "kind": "digest",
+        "algorithm": "http://www.w3.org/2001/04/xmlenc#sha256",
+        "input": "abc",
+        "digest_base64": "ungWv48Bz+pBQUDeXa4iI7ADYaOWF3qctBD/YfIAFa0="
+      },
+      {
+        "id": "digest-sha384",
+        "kind": "digest",
+        "algorithm": "http://www.w3.org/2001/04/xmldsig-more#sha384",
+        "input": "abc",
+        "digest_base64": "ywB1P0WjXou1oD1pmsZQBycsMqsO3tFjGotgWkP/W+2AhgcroefMI1i67KE0yCWn"
+      },
+      {
+        "id": "digest-sha512",
+        "kind": "digest",
+        "algorithm": "http://www.w3.org/2001/04/xmlenc#sha512",
+        "input": "abc",
+        "digest_base64": "3a81oZNherrMQXNJriBBMRLm+k6JqX6iCp7u5ktV05ohkpkqJ0/BqDa6PCOj/uu9RU1EI2Q86A4qmslPpUyknw=="
+      },
+      {
+        "id": "digest-sha3-224",
+        "kind": "digest",
+        "algorithm": "http://www.w3.org/2007/05/xmldsig-more#sha3-224",
+        "input": "abc",
+        "digest_base64": "5kKCTD+M8krQkjTufTx2b8mjpRaNDJStc7Rv3w=="
+      },
+      {
+        "id": "digest-sha3-256",
+        "kind": "digest",
+        "algorithm": "http://www.w3.org/2007/05/xmldsig-more#sha3-256",
+        "input": "abc",
+        "digest_base64": "Ophdp0/iJbIEXBcta9OQvYVfCG4+nVJbRr/iRRFDFTI="
+      },
+      {
+        "id": "digest-sha3-384",
+        "kind": "digest",
+        "algorithm": "http://www.w3.org/2007/05/xmldsig-more#sha3-384",
+        "input": "abc",
+        "digest_base64": "7AFJgohRb8kmRZ9Y4satjfm0c8sPwIwlltp88OSb5LKY2IzqknrH9Tnx7fIoN20l"
+      },
+      {
+        "id": "digest-sha3-512",
+        "kind": "digest",
+        "algorithm": "http://www.w3.org/2007/05/xmldsig-more#sha3-512",
+        "input": "abc",
+        "digest_base64": "t1GFCxpXFopWk82SS2sJbgj2IYJ0RPcNiE9dAkDScS4Q4RbpGSrzyRp+xXZH45NAVzQLTPQI1aVlkvgnTuxT8A=="
+      },
+      {
+        "id": "rsa-sha256",
+        "algorithm": "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256",
+        "message": "abc",
+        "signature_base64": "JK2XagCQ6Hbbm+wTLFZKUXRSQtqLS3TCFQ9WYHJzxFoYC+eLJYVnCZL00NbA8sRJGUOvvBqkdTnAC/ntPlQ+VFC0Fwt4ILefAZMwcaLTmC4k+83jGXgPh09ipGQZdRqdoj31VuhFXxOzbSzGz+IEwvg54DZKkzPKVyVnTav9AfixlRL7OA8CIaLPCbb5i88jJZoIxZcE73rBXx3nk0z9CM0WJPCE/kYFST7fSE/7yWKxmZ9wCVZIXVCa4+eZ28UuQ+c11D0N6f/X0YZHH7oM76hhXRvd1b8I/M7jewtoEFSbZgXFbPwLwkAKug46bVkS4rLThmvBQq8/9YOd+e/tow==",
+        "public_key_pem": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnxhDO6oYwEvJxxnvdwdk\n0twr1sszhhrwM9wyQ+LtXSTid1sR+7j9v2rGQ8sdxk7rRh6Vu5HY62qNbb/p1HlV\nxiMOCk7FgutdRqVwXLSPeZ+qY3eMYU42/xdDok0j9ACnZhma6wDLstnFKP/aU8Vw\n6u9HOlHzSL+Up7iEDQHBW1gUW8jiryK7V2gjNyvm8ffB/4t7Vd1It5FEMXZiZHyk\neYH9tIv9PIh+wxbKsNVFVScu0vHAmsAo+GtNinJgAn/RFgsx+lPovuBhfmZlqQmY\ne1FAIo8hDK2YhetskfW+sBBSdnv6y8RV5sqsfSVu4ewyjPYLGlGPqW1L/4Nuc52d\ngQIDAQAB\n-----END PUBLIC KEY-----\n",
+        "kind": "signature_method",
+        "valid": true,
+        "wrong_message": "abcd",
+        "wrong_valid": false
+      },
+      {
+        "id": "rsa-pss-sha256",
+        "algorithm": "http://www.w3.org/2007/05/xmldsig-more#sha256-rsa-MGF1",
+        "message": "abc",
+        "signature_base64": "LREtHAjGvMwVb39EMCIQMWGUQJ9/Ve6ut/RJHbR8O5N1YoHBbCrqRGCoqdYUIroMiIXrdRDPOzUgZxVFEOKMMuGFNdJd+FxSKdPNbxvuOHkNPBVNavH8Pmj1uio6BctcbWJefVZ4ZLZ1/CcszSLFpYLuQTfGOBduJsBHNeN5adMgTVnrHS16QR72E+V6Gf2/kkqY2UFnaNdqgYWJBEYCmx95G6f4aFnQwgQPJUvgVhPTdcqkz5R/xQ+MZ1J2S2DhFhPaGi2LurWY12fngM2AnEu4naUxj8a9xgUWYNtvAxXBqWOX2riyA7V2YVvDeDByQwqVHWDwe7DzD67ozWS9KQ==",
+        "public_key_pem": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnxhDO6oYwEvJxxnvdwdk\n0twr1sszhhrwM9wyQ+LtXSTid1sR+7j9v2rGQ8sdxk7rRh6Vu5HY62qNbb/p1HlV\nxiMOCk7FgutdRqVwXLSPeZ+qY3eMYU42/xdDok0j9ACnZhma6wDLstnFKP/aU8Vw\n6u9HOlHzSL+Up7iEDQHBW1gUW8jiryK7V2gjNyvm8ffB/4t7Vd1It5FEMXZiZHyk\neYH9tIv9PIh+wxbKsNVFVScu0vHAmsAo+GtNinJgAn/RFgsx+lPovuBhfmZlqQmY\ne1FAIo8hDK2YhetskfW+sBBSdnv6y8RV5sqsfSVu4ewyjPYLGlGPqW1L/4Nuc52d\ngQIDAQAB\n-----END PUBLIC KEY-----\n",
+        "kind": "signature_method",
+        "valid": true,
+        "wrong_message": "abcd",
+        "wrong_valid": false
+      },
+      {
+        "id": "ecdsa-p256-sha256",
+        "algorithm": "http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha256",
+        "message": "abc",
+        "signature_base64": "CVlpACgw4xS5g+Sv0jrJZ45c5662wH4PWoAjt1fkmxXltPUOJz/Ft0Z/wfMsGujBTiDlXbMFttLKj80RG2RoTQ==",
+        "public_key_pem": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE0d44hM5SeNgeBdGkqp6DrwfKH5aW\nPHI0ptjRBB+TrCe1fO5CaY4tOPvdFE3wHRHD9ZpC7ClEEyh6tl3PNFb8sQ==\n-----END PUBLIC KEY-----\n",
+        "kind": "signature_method",
+        "valid": true,
+        "wrong_message": "abcd",
+        "wrong_valid": false
+      },
+      {
+        "id": "ecdsa-p384-sha384",
+        "algorithm": "http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha384",
+        "message": "abc",
+        "signature_base64": "cXY73VDR/MLAGBmkDEwSK3yCfuugGagSsdfMo0QlW7PBPg0XNWVQAB/mG4FZalU6w3qbKyPee82Xu62rNXhN8jsLf1ymp8TatjSdt9/VW41SVnFSURUOFstFEg9/MYv1",
+        "public_key_pem": "-----BEGIN PUBLIC KEY-----\nMHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEpQc9VvvNIIJshbb3VMb9y3Zb9W+tHnWz\nKjqWjjaArrGCQLAYxH+g35sPdxr2jmCXzcAA+jwVvpYmu0apC2Ps/0poZIVhxX+Y\nsZabg54wnpNluVXOSlZr+oqREIO0IPnj\n-----END PUBLIC KEY-----\n",
+        "kind": "signature_method",
+        "valid": true,
+        "wrong_message": "abcd",
+        "wrong_valid": false
+      },
+      {
+        "id": "ecdsa-p521-sha512",
+        "algorithm": "http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha512",
+        "message": "abc",
+        "signature_base64": "AK5ogveZsxLPVMnz+ezxEshunvYK26qt62CPNfTFZ7RpX0s20QoYPkutYLQsRJZjdXrZ31vzmLpOhl1ZbwjY0bNNABd90s4rysIdML2tcXqL47xtt+2n51c1oCqMnV3Ogy/TS7zwGfGMEb/DBM/bokST8ke4HzybtRCYa9cf7IZFfY1U",
+        "public_key_pem": "-----BEGIN PUBLIC KEY-----\nMIGbMBAGByqGSM49AgEGBSuBBAAjA4GGAAQBrTaW1Uyj0Djo7F2uyHjII4iyle7G\nq/haHksY/sXHNhrD1uYGB5sanyFZ/pMTQBRnK/R1bno2P53A3wvWuTkrAQABhWAD\nwiJbX9/lS8YbDkKNPBzuULVrdgzg8K75CKHBis8uKK+vD5vp2PneGkz8euWbSa+/\nezc4pGe1i9Gssx7745Y=\n-----END PUBLIC KEY-----\n",
+        "kind": "signature_method",
+        "valid": true,
+        "wrong_message": "abcd",
+        "wrong_valid": false
+      },
+      {
+        "id": "ed25519",
+        "algorithm": "http://www.w3.org/2021/04/xmldsig-more#eddsa-ed25519",
+        "message": "abc",
+        "signature_base64": "8RsF2L41Cw3hC6jUBVevKNDSMYqZ7E4mVpi6cz1ePWEZSkeuRjjiage6HE2fcC8+rCbHcPeyEgF5Tfge99YLBQ==",
+        "public_key_pem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAE0N8YeyJP9W+X5Sx0ce7uthtguUgmMgTD72WxqZCqEk=\n-----END PUBLIC KEY-----\n",
+        "kind": "signature_method",
+        "valid": true,
+        "wrong_message": "abcd",
+        "wrong_valid": false
+      },
+      {
+        "id": "xml-rsa-sha256",
+        "kind": "xml_signature",
+        "xml": "<doc><greeting>Hello</greeting><ds:Signature xmlns:ds=\"http://www.w3.org/2000/09/xmldsig#\"><ds:SignedInfo><ds:CanonicalizationMethod Algorithm=\"http://www.w3.org/2001/10/xml-exc-c14n#\"></ds:CanonicalizationMethod><ds:SignatureMethod Algorithm=\"http://www.w3.org/2001/04/xmldsig-more#rsa-sha256\"></ds:SignatureMethod><ds:Reference URI=\"\"><ds:Transforms><ds:Transform Algorithm=\"http://www.w3.org/2000/09/xmldsig#enveloped-signature\"></ds:Transform></ds:Transforms><ds:DigestMethod Algorithm=\"http://www.w3.org/2001/04/xmlenc#sha256\"></ds:DigestMethod><ds:DigestValue>h8QDGsTG0WLjnxA8GK8/jEcFwN5FumxKd3y8D8r+zWY=</ds:DigestValue></ds:Reference></ds:SignedInfo><ds:SignatureValue>e1BDeaDtJTV/WxeZkN2LEQRhxSUlMynqWoXCzN/MmQZaqNIMzqRlSGzofYyHJWyvKb2p1xNKI92g9ajkj3lh5yvhZZGs3GHUdTkLzRNJ6CoPuafJ4FBBOokDXnXvKM2fByRAoWFqCd0fTKWdcJZmINmK8qIM0MyEnTcwOjWmIXyqZY+6Z6QUXAMvpIogg4Y2KOTGYVK9KIHqxjVKRy1hLViEZIZxdauUo48Q1CqiJs8afK73d9I3gKOHir8JVvAbHTyVBSwSbhLmGKKDgS1TsuKe5J+AtRFVUKVgbbVD4JfJXcJUcP0ZTxhNcR7oZvIpUmkDTa4IggcUbwKKs+YgJg==</ds:SignatureValue><ds:KeyInfo><ds:KeyValue><ds:RSAKeyValue><ds:Modulus>nxhDO6oYwEvJxxnvdwdk0twr1sszhhrwM9wyQ+LtXSTid1sR+7j9v2rGQ8sdxk7rRh6Vu5HY62qNbb/p1HlVxiMOCk7FgutdRqVwXLSPeZ+qY3eMYU42/xdDok0j9ACnZhma6wDLstnFKP/aU8Vw6u9HOlHzSL+Up7iEDQHBW1gUW8jiryK7V2gjNyvm8ffB/4t7Vd1It5FEMXZiZHykeYH9tIv9PIh+wxbKsNVFVScu0vHAmsAo+GtNinJgAn/RFgsx+lPovuBhfmZlqQmYe1FAIo8hDK2YhetskfW+sBBSdnv6y8RV5sqsfSVu4ewyjPYLGlGPqW1L/4Nuc52dgQ==</ds:Modulus><ds:Exponent>AQAB</ds:Exponent></ds:RSAKeyValue></ds:KeyValue></ds:KeyInfo></ds:Signature></doc>",
+        "key_pem": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnxhDO6oYwEvJxxnvdwdk\n0twr1sszhhrwM9wyQ+LtXSTid1sR+7j9v2rGQ8sdxk7rRh6Vu5HY62qNbb/p1HlV\nxiMOCk7FgutdRqVwXLSPeZ+qY3eMYU42/xdDok0j9ACnZhma6wDLstnFKP/aU8Vw\n6u9HOlHzSL+Up7iEDQHBW1gUW8jiryK7V2gjNyvm8ffB/4t7Vd1It5FEMXZiZHyk\neYH9tIv9PIh+wxbKsNVFVScu0vHAmsAo+GtNinJgAn/RFgsx+lPovuBhfmZlqQmY\ne1FAIo8hDK2YhetskfW+sBBSdnv6y8RV5sqsfSVu4ewyjPYLGlGPqW1L/4Nuc52d\ngQIDAQAB\n-----END PUBLIC KEY-----",
+        "valid": true
+      },
+      {
+        "id": "xml-rsa-sha256-tampered",
+        "kind": "xml_signature",
+        "xml": "<doc><greeting>Tampered</greeting><ds:Signature xmlns:ds=\"http://www.w3.org/2000/09/xmldsig#\"><ds:SignedInfo><ds:CanonicalizationMethod Algorithm=\"http://www.w3.org/2001/10/xml-exc-c14n#\"></ds:CanonicalizationMethod><ds:SignatureMethod Algorithm=\"http://www.w3.org/2001/04/xmldsig-more#rsa-sha256\"></ds:SignatureMethod><ds:Reference URI=\"\"><ds:Transforms><ds:Transform Algorithm=\"http://www.w3.org/2000/09/xmldsig#enveloped-signature\"></ds:Transform></ds:Transforms><ds:DigestMethod Algorithm=\"http://www.w3.org/2001/04/xmlenc#sha256\"></ds:DigestMethod><ds:DigestValue>h8QDGsTG0WLjnxA8GK8/jEcFwN5FumxKd3y8D8r+zWY=</ds:DigestValue></ds:Reference></ds:SignedInfo><ds:SignatureValue>e1BDeaDtJTV/WxeZkN2LEQRhxSUlMynqWoXCzN/MmQZaqNIMzqRlSGzofYyHJWyvKb2p1xNKI92g9ajkj3lh5yvhZZGs3GHUdTkLzRNJ6CoPuafJ4FBBOokDXnXvKM2fByRAoWFqCd0fTKWdcJZmINmK8qIM0MyEnTcwOjWmIXyqZY+6Z6QUXAMvpIogg4Y2KOTGYVK9KIHqxjVKRy1hLViEZIZxdauUo48Q1CqiJs8afK73d9I3gKOHir8JVvAbHTyVBSwSbhLmGKKDgS1TsuKe5J+AtRFVUKVgbbVD4JfJXcJUcP0ZTxhNcR7oZvIpUmkDTa4IggcUbwKKs+YgJg==</ds:SignatureValue><ds:KeyInfo><ds:KeyValue><ds:RSAKeyValue><ds:Modulus>nxhDO6oYwEvJxxnvdwdk0twr1sszhhrwM9wyQ+LtXSTid1sR+7j9v2rGQ8sdxk7rRh6Vu5HY62qNbb/p1HlVxiMOCk7FgutdRqVwXLSPeZ+qY3eMYU42/xdDok0j9ACnZhma6wDLstnFKP/aU8Vw6u9HOlHzSL+Up7iEDQHBW1gUW8jiryK7V2gjNyvm8ffB/4t7Vd1It5FEMXZiZHykeYH9tIv9PIh+wxbKsNVFVScu0vHAmsAo+GtNinJgAn/RFgsx+lPovuBhfmZlqQmYe1FAIo8hDK2YhetskfW+sBBSdnv6y8RV5sqsfSVu4ewyjPYLGlGPqW1L/4Nuc52dgQ==</ds:Modulus><ds:Exponent>AQAB</ds:Exponent></ds:RSAKeyValue></ds:KeyValue></ds:KeyInfo></ds:Signature></doc>",
+        "key_pem": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnxhDO6oYwEvJxxnvdwdk\n0twr1sszhhrwM9wyQ+LtXSTid1sR+7j9v2rGQ8sdxk7rRh6Vu5HY62qNbb/p1HlV\nxiMOCk7FgutdRqVwXLSPeZ+qY3eMYU42/xdDok0j9ACnZhma6wDLstnFKP/aU8Vw\n6u9HOlHzSL+Up7iEDQHBW1gUW8jiryK7V2gjNyvm8ffB/4t7Vd1It5FEMXZiZHyk\neYH9tIv9PIh+wxbKsNVFVScu0vHAmsAo+GtNinJgAn/RFgsx+lPovuBhfmZlqQmY\ne1FAIo8hDK2YhetskfW+sBBSdnv6y8RV5sqsfSVu4ewyjPYLGlGPqW1L/4Nuc52d\ngQIDAQAB\n-----END PUBLIC KEY-----",
+        "valid": false
+      }
+    ],
+    "encryption": [
+      {
+        "id": "aes256-gcm-decrypt",
+        "kind": "decrypt",
+        "xml": "<enc:EncryptedData xmlns:enc=\"http://www.w3.org/2001/04/xmlenc#\"><enc:EncryptionMethod Algorithm=\"http://www.w3.org/2009/xmlenc11#aes256-gcm\"/><enc:CipherData><enc:CipherValue>AQIDBAUGBwgJCgsMbY82uYO0legv0Bo3ZHqFRhJsSnAqy3btDWIXow1M1bE=</enc:CipherValue></enc:CipherData></enc:EncryptedData>",
+        "key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "plaintext": "hello encryption",
+        "algorithm": "http://www.w3.org/2009/xmlenc11#aes256-gcm"
+      },
+      {
+        "id": "aes128-cbc-decrypt",
+        "kind": "decrypt",
+        "xml": "<enc:EncryptedData xmlns:enc=\"http://www.w3.org/2001/04/xmlenc#\"><enc:EncryptionMethod Algorithm=\"http://www.w3.org/2001/04/xmlenc#aes128-cbc\"/><enc:CipherData><enc:CipherValue>AwQFBgcICQoLDA0ODxAREj9BqAQZzEBPATcJArS9c0QFcSBmWrejH29fdzwF+W5z</enc:CipherValue></enc:CipherData></enc:EncryptedData>",
+        "key_hex": "0708090a0b0c0d0e0f10111213141516",
+        "plaintext": "hello encryption",
+        "algorithm": "http://www.w3.org/2001/04/xmlenc#aes128-cbc"
+      },
+      {
+        "id": "rsa-oaep-mgf1p-decrypt",
+        "kind": "decrypt",
+        "xml": "<enc:EncryptedData xmlns:enc=\"http://www.w3.org/2001/04/xmlenc#\"><enc:EncryptionMethod Algorithm=\"http://www.w3.org/2009/xmlenc11#aes256-gcm\"></enc:EncryptionMethod><ds:KeyInfo xmlns:ds=\"http://www.w3.org/2000/09/xmldsig#\"><enc:EncryptedKey><enc:EncryptionMethod Algorithm=\"http://www.w3.org/2001/04/xmlenc#rsa-oaep-mgf1p\"></enc:EncryptionMethod><enc:CipherData><enc:CipherValue>g+voX3ZGu53ZoJtWHsXtYPo8kJ7JPIhJvEzv6mNzdSxfKz8M+lfNc/kRiB9hqQJ+Eq1VF+E2Max4+JhsVTgjYW2ng0jiOB+UPceDxDud5SANlfBdT/dKfeE9af7umwyP6D9+koWRqPxcMxW85Af1vaPWRzOpqh7BE06cMqseysrDV13pdaO/idaynrjqjFNWB/s/u/lwxXOLhZFwXo8KZ0eNJ0OcG66dz6ton79ccldtTU2bwwj8yUlOTlZnUMAFQkzVYKoSYc6tbpiXHgq05y0w1p8zsTFJGaQNSEW2+KTnDfoqwF0WOR6JBp1I+wuckzOQ4CCUHX1KojbZuC4qRA==</enc:CipherValue></enc:CipherData></enc:EncryptedKey></ds:KeyInfo><enc:CipherData><enc:CipherValue>m0Pj6g3Yl451/x7LPbvuiqsQ01fHtNMdtlEUz+4gDGxPS2BfOGDTb07GchM=</enc:CipherValue></enc:CipherData></enc:EncryptedData>",
+        "key_pem": "-----BEGIN PRIVATE KEY-----\nMIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQCfGEM7qhjAS8nH\nGe93B2TS3CvWyzOGGvAz3DJD4u1dJOJ3WxH7uP2/asZDyx3GTutGHpW7kdjrao1t\nv+nUeVXGIw4KTsWC611GpXBctI95n6pjd4xhTjb/F0OiTSP0AKdmGZrrAMuy2cUo\n/9pTxXDq70c6UfNIv5SnuIQNAcFbWBRbyOKvIrtXaCM3K+bx98H/i3tV3Ui3kUQx\ndmJkfKR5gf20i/08iH7DFsqw1UVVJy7S8cCawCj4a02KcmACf9EWCzH6U+i+4GF+\nZmWpCZh7UUAijyEMrZiF62yR9b6wEFJ2e/rLxFXmyqx9JW7h7DKM9gsaUY+pbUv/\ng25znZ2BAgMBAAECggEAAwzbiSLPO6yYT0VrhmwxXiuTeZhGwhz1GwFvQ0bwBxek\nceZgl2NqFgftijI0PW+Y6iy+8SwwLP9Le92wlX7ICrb0V3VAKyzpCmg0mcpqb8oE\nYcjSe7Ecs9JV3SA+friefQIjqrrGrQSo14rkPDPuYMq6ol8c23m012xdt8QfWWl0\nqLdO4oqAlAA/OKTqlTs6xwANFbfP1IOti6K3k8O/R0Dyoxzy2ooMbSzllVX3vWBS\nuraSO1nFfQdLeTqUoJFOOHI8PXRb289etIAPjlVV3qePGc8ER0heBqml4MYDq/JG\nfj9giOtLUqvq2OTt5Bp1k3AMUK128Nkc7qBeQaI6SwKBgQDPKpqOb3eHcHzUYbm7\n0gsG9D6HPsnChUuUBd8+sw/1Rk/gX5GKPzksFBP0VUzu9KUgvp0AxYslKDLGIcLC\nvHiDOkwWipuNzlw7+mQgLpg5vXRHlN2jUQgfZbjuKKMjkLtDZDuG6BvMNjvYUvxu\n6ES7+Mcz9CHZ892jEMwhLgQAQwKBgQDEmMoriAUHLimBYjPhIwTfQ108QubLGJlp\n0N9SdIq6M6i2vHYGS98ruTvvEIuvCTFAFx9HVhKDf2FG0X/d1EDNWUJ7XAn9y7HI\nBnNWALrhCSjqA1RdLOV8lVAHIyfu+DmQ84NtAO4Q4OW4ZHm5k4I+eCS0KWOjt2JF\nQSt1NGMg6wKBgQC0O/OVQgLy0Xm46IDHmBjB5xLTZVvxITi8wlMUYILcuFxb76lW\nZmTeJWWq599z8WIMV+mON080d4GdANhJxeDvAnQaFGL6/3MdN12O5hrH+TzF3gzp\nvmDbuAspIC+2jH9vRS/I0f0FMJXmQWSfNPI/u1PLrnUZAuJrsPx3TWprswKBgHD2\nfgw/TuxOSQkP/VFaxtzmnzcWFfkS/GvB2eBOGLxfHI1LguGhTO2ZtOdr8Wc09/ik\nkJNz0JWAZsvDax5ybH3R0RKC0zbiiRevJSyApODTW5ADM8GKH57TSLWhLLvyI1m3\noofKpgBKyZSHHy5TpN3yONzQf3E92RiEFs10uZTbAoGBALxY5Ckigr0Dny9s55OI\nn1Ot8jbF1tCPRx65bUQq/Fw77UrpMr6LmKRBWruhTpjIc57Y1VJakPZ/a2RdXWzu\nQnhmVXhrGyOdCuqypK1gyfQunTDjCMO1kAqL5oUsFsbL+GEfLFPv5E3qccY0FItt\n7jPlmBRIzoF82xC3GxTaLVyj\n-----END PRIVATE KEY-----",
+        "plaintext": "hello encryption",
+        "algorithm": "http://www.w3.org/2009/xmlenc11#aes256-gcm"
+      },
+      {
+        "id": "ecdh-es-decrypt",
+        "kind": "decrypt",
+        "xml": "<enc:EncryptedData xmlns:enc=\"http://www.w3.org/2001/04/xmlenc#\"><enc:EncryptionMethod Algorithm=\"http://www.w3.org/2009/xmlenc11#aes256-gcm\"></enc:EncryptionMethod><ds:KeyInfo xmlns:ds=\"http://www.w3.org/2000/09/xmldsig#\"><enc:EncryptedKey><enc:EncryptionMethod Algorithm=\"http://www.w3.org/2001/04/xmlenc#kw-aes256\"></enc:EncryptionMethod><ds:KeyInfo><enc:AgreementMethod Algorithm=\"http://www.w3.org/2009/xmlenc11#ECDH-ES\"><xenc11:KeyDerivationMethod xmlns:xenc11=\"http://www.w3.org/2009/xmlenc11#\" Algorithm=\"http://www.w3.org/2009/xmlenc11#ConcatKDF\"><xenc11:ConcatKDFParams AlgorithmID=\"00\" PartyUInfo=\"\" PartyVInfo=\"\" SuppPubInfo=\"0000000100\"><ds:DigestMethod Algorithm=\"http://www.w3.org/2001/04/xmlenc#sha256\"></ds:DigestMethod></xenc11:ConcatKDFParams></xenc11:KeyDerivationMethod><enc:OriginatorKeyInfo><ds:KeyValue><dsig11:ECKeyValue xmlns:dsig11=\"http://www.w3.org/2009/xmldsig11#\"><dsig11:NamedCurve URI=\"urn:oid:1.2.840.10045.3.1.7\"></dsig11:NamedCurve><dsig11:PublicKey>BI4Q1Z7F04x/f1zzrp/0ObA+c3RzMcb4Z8MhcHWC+tvsxM6XfoZn8BEialgJgF34pP9C/g7nRTKxfSq3Fvlaai8=</dsig11:PublicKey></dsig11:ECKeyValue></ds:KeyValue></enc:OriginatorKeyInfo></enc:AgreementMethod></ds:KeyInfo><enc:CipherData><enc:CipherValue>g1Tp35zg5JJtKVO3f66QbkkZUWxIR3n/dN0pe6KY9eKWTjF3eB2vwA==</enc:CipherValue></enc:CipherData></enc:EncryptedKey></ds:KeyInfo><enc:CipherData><enc:CipherValue>rvvTr5IvhyLr4Yqez+wreZlo39Enz3j+nmcyDtmrFZB3ZsQbiks=</enc:CipherValue></enc:CipherData></enc:EncryptedData>",
+        "key_pem": "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgsU37y/ww4XweKzsw\n2/JVBcTFkQCQtPsUm0yiEl1Nx1yhRANCAATR3jiEzlJ42B4F0aSqnoOvB8oflpY8\ncjSm2NEEH5OsJ7V87kJpji04+90UTfAdEcP1mkLsKUQTKHq2Xc80Vvyx\n-----END PRIVATE KEY-----",
+        "plaintext": "hello ecdh",
+        "algorithm": "http://www.w3.org/2009/xmlenc11#aes256-gcm"
+      },
+      {
+        "id": "aes256-key-wrap",
+        "kind": "key_wrap",
+        "algorithm": "http://www.w3.org/2001/04/xmlenc#kw-aes256",
+        "kek_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "key_hex": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "wrapped_base64": "BPijw8MC07C36UsU3Pha0dppzXQFbteQfTy0n7J3maQQTbBY8pAa2w=="
+      },
+      {
+        "id": "concat-kdf-sha256",
+        "kind": "concat_kdf",
+        "algorithm": "http://www.w3.org/2009/xmlenc11#ConcatKDF",
+        "shared_secret_hex": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+        "algorithm_id": "0000",
+        "party_u_info": "03D8",
+        "party_v_info": "03D0",
+        "supp_pub_info": "0000000080",
+        "digest_method": "http://www.w3.org/2001/04/xmlenc#sha256",
+        "key_length": 16,
+        "derived_hex": "834bd145cff4222681acacb7a2d4d5a8"
+      }
+    ]
+  }
+}
