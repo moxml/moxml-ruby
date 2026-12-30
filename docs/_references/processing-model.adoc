@@ -510,7 +510,7 @@ semantics.
 
 === Validation
 
-Pins:: `spec/moxml/xsd_builtin_lexical_spec.rb`, `spec/moxml/xsd_engine_meta_spec.rb`, `spec/moxml/xsd_regex_spec.rb`, `spec/moxml/xsd_set_spec.rb`, `spec/moxml/xsd_spec.rb`, `spec/moxml/xsd_substitution_spec.rb`, `spec/moxml/xsd_underdetection_spec.rb`, `spec/moxml/xsd_version_spec.rb`
+Pins:: `spec/moxml/xsd11_spec.rb`, `spec/moxml/xsd_builtin_lexical_spec.rb`, `spec/moxml/xsd_engine_meta_spec.rb`, `spec/moxml/xsd_regex_spec.rb`, `spec/moxml/xsd_schema_constraints_spec.rb`, `spec/moxml/xsd_set_spec.rb`, `spec/moxml/xsd_spec.rb`, `spec/moxml/xsd_substitution_spec.rb`, `spec/moxml/xsd_underdetection_spec.rb`, `spec/moxml/xsd_version_spec.rb`
 
 XSD validation through engines that ship a validator (libxml2;
 leptris tier-1: recognized roots, one-level content descent, lexical
@@ -566,6 +566,51 @@ Unsupported adapters raise
 `Moxml::NotImplementedError` at compile; `Moxml::XSD.supported?`
 answers without raising. RELAX NG rides engines with an RNG face
 (the same shapes).
+
+Compile is a gate, not a pass-through (`#916`). `Context#xsd`,
+`#xsd_file` and `#xsd_set` raise `Moxml::XSD::SchemaError` (a
+`Moxml::Error` carrying `#findings`) when the schema violates a
+Schema Component Constraint or the engine reports a schema-level
+compile error; adapter compile exceptions (`libxml2`'s
+`Nokogiri::XML::SyntaxError`, leptris's `Leptris::XML::Error`) are
+wrapped in the same error. The facade's own pure-Ruby checker
+(`Moxml::XSD::SchemaCheck`) reads the schema source — and the local
+composition (include / import / redefine / override) it reaches —
+and enforces naming (NCName), QName reference resolution and the
+direct-import closure, occurrence consistency, model-group and
+`xs:all` rules, simpleType structure, facet applicability, facet
+value lexical spaces, cross-facet consistency and restriction
+narrowing, XSD `pattern` syntax (the W3C regular-expression
+dialect), complexType content ordering and derivation constraints,
+wildcard namespace tokens, identity constraints (name uniqueness,
+selector-before-field ordering and the restricted selector/field
+XPath subset), attribute/attributeGroup integrity (duplicates,
+cycles, fixed-value consistency) and element declaration
+consistency over a content model. Engine compile errors are trusted
+except the classes the facade re-evaluates itself (UPA, the regex
+dialect gate, facet value/applicability/lexical checks, the
+identity-constraint XPath subset, substitution-group and
+derivation rules the engine over-applies); when the facade's
+re-check refutes an engine error the schema compiles and
+`Schema#compile_error` answers nil. An invalid schema is rejected
+at compile, never accepted with a parked error.
+
+The processing model is selectable: `Context#xsd(source,
+schema_version: "1.1")`, `#xsd_file(path, schema_version: ...)` and
+`#xsd_set(*paths, schema_version: ...)` pin `"1.0"` or `"1.1"`; nil,
+`:auto` and `"auto"` keep source detection (`vc:minVersion="1.1"` in
+the 2007 versioning namespace, or scalar `@version="1.1"`); any
+other value raises `ArgumentError`. `Schema#version` reports the
+pinned version when given. XSD 1.1 core is evaluated over the
+validator: `xs:assert` on complex types (effective-boolean XPath 2.0
+over the element context) and `xs:assertion` on simpleType
+restrictions (`$value`), conditional type assignment
+(`xs:alternative` / `@test`), `xs:openContent` and
+`xs:defaultOpenContent` (interleave / suffix modes), `xs:override`,
+the `explicitTimezone` facet on date/time types, and the 1.1
+wildcard rules (`notQName` / `notNamespace`, `xs:all` extensions).
+Assertion findings the engine already reports are not duplicated by
+the facade.
 
 === Errors and loud degradation
 

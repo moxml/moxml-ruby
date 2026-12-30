@@ -356,7 +356,7 @@ module Moxml
     # @raise [ArgumentError] on a composing source (#522)
     COMPOSITION_DIRECTIVE = /<(?:[\w.-]+:)?(?:include|redefine|override)[\s>]/
 
-    def xsd(schema_source)
+    def xsd(schema_source, schema_version: nil)
       source = schema_source.to_s
       if source.match?(Moxml::RactorLocal.regexp(COMPOSITION_DIRECTIVE))
         raise ArgumentError,
@@ -365,8 +365,16 @@ module Moxml
               "schemaLocation — use Context#xsd_file (per-file include " \
               "resolution) or Context#xsd_set (multi-document compile)"
       end
-      handle = config.adapter.xsd_compile(source)
-      Moxml::XSD::Schema.new(handle, self, source)
+      version = Moxml::XSD.normalize_schema_version(schema_version)
+      handle = Moxml::XSD.compile_handle do
+        config.adapter.xsd_compile(source)
+      end
+      refuted = Moxml::XSD.check_compile!(
+        self, source, handle: handle, schema_version: version
+      )
+      Moxml::XSD::Schema.new(handle, self, source,
+                             schema_version: version,
+                             refuted_engine_error: refuted)
     end
 
     # Compile an XSD schema from a file path — <xs:include href>
@@ -375,10 +383,19 @@ module Moxml
     # The path is kept on the Schema (moxml#522): #validate resolves
     # the instance's xsi:schemaLocation hints against it and unions
     # the hinted documents into the compiled set.
-    def xsd_file(path)
-      handle = config.adapter.xsd_compile_file(path.to_s)
+    def xsd_file(path, schema_version: nil)
+      version = Moxml::XSD.normalize_schema_version(schema_version)
+      handle = Moxml::XSD.compile_handle do
+        config.adapter.xsd_compile_file(path.to_s)
+      end
       source = File.read(path.to_s)
-      Moxml::XSD::Schema.new(handle, self, source, path: path.to_s)
+      refuted = Moxml::XSD.check_compile!(
+        self, source, handle: handle, path: path.to_s,
+                      schema_version: version
+      )
+      Moxml::XSD::Schema.new(handle, self, source, path: path.to_s,
+                                                   schema_version: version,
+                                                   refuted_engine_error: refuted)
     end
 
     # Compile a SET of schema documents (paths) into one schema:
@@ -393,13 +410,22 @@ module Moxml
     # false-reporting components that live in a member.
     # Adapters without a set-capable engine raise
     # Moxml::NotImplementedError.
-    def xsd_set(*paths)
+    def xsd_set(*paths, schema_version: nil)
       paths = paths.first if paths.size == 1 && paths.first.is_a?(Array)
       raise ArgumentError, "schema set needs at least one path" if paths.empty?
 
-      handle = config.adapter.xsd_compile_set(paths.map(&:to_s))
+      version = Moxml::XSD.normalize_schema_version(schema_version)
+      handle = Moxml::XSD.compile_handle do
+        config.adapter.xsd_compile_set(paths.map(&:to_s))
+      end
       source = File.read(paths.first.to_s)
-      Moxml::XSD::Schema.new(handle, self, source, self_contained: false)
+      refuted = Moxml::XSD.check_compile!(
+        self, source, handle: handle, paths: paths.map(&:to_s),
+                      schema_version: version
+      )
+      Moxml::XSD::Schema.new(handle, self, source, self_contained: false,
+                                                   schema_version: version,
+                                                   refuted_engine_error: refuted)
     end
 
     # Compile a RELAX NG schema from source or from a file path (the

@@ -30,7 +30,7 @@ ROUTED_SITE_SCRIPT = <<~'RUBY'
   end
 
   STRICT_SCHEMA = (<<~XSD).freeze
-    <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+    <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:x="urn:x">
       <xs:element name="r">
         <xs:complexType>
           <xs:sequence>

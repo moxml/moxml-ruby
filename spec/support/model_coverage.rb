@@ -137,6 +137,14 @@ module ModelCoverage
       section: "Validation",
       pin: "spec/moxml/xsd_substitution_spec.rb",
     },
+    "validation schema compile constraints" => {
+      section: "Validation",
+      pin: "spec/moxml/xsd_schema_constraints_spec.rb",
+    },
+    "validation XSD 1.1 core" => {
+      section: "Validation",
+      pin: "spec/moxml/xsd11_spec.rb",
+    },
     "untrusted-document profile" => {
       section: "Security: the untrusted-document profile",
       pin: "spec/consistency/security_profile_spec.rb",
