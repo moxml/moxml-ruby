@@ -40,6 +40,7 @@ module Moxml
     autoload :SingleVerificationResult,
              "moxml/signature/single_verification_result"
     autoload :ReferenceResult, "moxml/signature/reference_result"
+    autoload :XAdES, "moxml/signature/xades"
 
     class << self
       def sign(context:, document:, key:, **options)
