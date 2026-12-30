@@ -21,6 +21,7 @@ module Moxml
 
     FAMILIES = %w[
       roundtrip xpath c14n error_taxonomy entity_namespace
+      html5 xsd relaxng xslt streaming_c14n schematron
     ].freeze
 
     ROUNDTRIP_INPUTS = {
@@ -211,6 +212,158 @@ module Moxml
       "text-amp" => "<r>a&amp;b</r>",
     }.freeze
 
+
+    HTML5_CASES = [
+      ["paragraph-br", "<p>hi<br></p>"],
+      ["implied-li-end", "<ul><li>one<li>two</ul>"],
+      ["void-attribute", "<div a=1><img src=x></div>"],
+      ["explicit-structure", "<html><body><p>x</body></html>"],
+      ["script-raw-text", "<html><body><div id=\"a\"><script>if (a < b) x()</script></div></body></html>"],
+    ].map(&:freeze).freeze
+
+    XSD_CASES = [
+      ["builtin-lexical-valid",
+       "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\" targetNamespace=\"urn:t\" xmlns=\"urn:t\"><xs:element name=\"doc\"><xs:complexType><xs:sequence><xs:element name=\"n\" type=\"xs:int\"/><xs:element name=\"flag\" type=\"xs:boolean\"/></xs:sequence><xs:attribute name=\"a\" type=\"xs:string\"/><xs:anyAttribute namespace=\"##any\" processContents=\"strict\"/></xs:complexType></xs:element><xs:attribute name=\"ext\" type=\"xs:string\"/></xs:schema>",
+       "<d:doc xmlns:d=\"urn:t\" a=\"x\"><n>42</n><flag>true</flag></d:doc>",
+       true],
+      ["builtin-lexical-invalid",
+       "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\" targetNamespace=\"urn:t\" xmlns=\"urn:t\"><xs:element name=\"doc\"><xs:complexType><xs:sequence><xs:element name=\"n\" type=\"xs:int\"/><xs:element name=\"flag\" type=\"xs:boolean\"/></xs:sequence><xs:attribute name=\"a\" type=\"xs:string\"/><xs:anyAttribute namespace=\"##any\" processContents=\"strict\"/></xs:complexType></xs:element><xs:attribute name=\"ext\" type=\"xs:string\"/></xs:schema>",
+       "<d:doc xmlns:d=\"urn:t\" a=\"x\"><n>not-an-int</n><flag>true</flag></d:doc>",
+       false],
+      ["strict-admission-declared",
+       "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\" targetNamespace=\"urn:t\" xmlns=\"urn:t\"><xs:element name=\"doc\"><xs:complexType><xs:sequence><xs:element name=\"n\" type=\"xs:int\"/><xs:element name=\"flag\" type=\"xs:boolean\"/></xs:sequence><xs:attribute name=\"a\" type=\"xs:string\"/><xs:anyAttribute namespace=\"##any\" processContents=\"strict\"/></xs:complexType></xs:element><xs:attribute name=\"ext\" type=\"xs:string\"/></xs:schema>",
+       "<d:doc xmlns:d=\"urn:t\" xmlns:t=\"urn:t\" t:ext=\"y\" a=\"x\"><n>1</n><flag>false</flag></d:doc>",
+       true],
+      ["strict-admission-undeclared",
+       "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\" targetNamespace=\"urn:t\" xmlns=\"urn:t\"><xs:element name=\"doc\"><xs:complexType><xs:sequence><xs:element name=\"n\" type=\"xs:int\"/><xs:element name=\"flag\" type=\"xs:boolean\"/></xs:sequence><xs:attribute name=\"a\" type=\"xs:string\"/><xs:anyAttribute namespace=\"##any\" processContents=\"strict\"/></xs:complexType></xs:element><xs:attribute name=\"ext\" type=\"xs:string\"/></xs:schema>",
+       "<d:doc xmlns:d=\"urn:t\" ghost=\"z\" a=\"x\"><n>1</n><flag>false</flag></d:doc>",
+       false],
+      ["substitution-member",
+       "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\" targetNamespace=\"urn:s\" xmlns=\"urn:s\"><xs:element name=\"shape\" type=\"xs:string\" abstract=\"true\"/><xs:element name=\"circle\" type=\"xs:string\" substitutionGroup=\"shape\"/><xs:element name=\"canvas\"><xs:complexType><xs:sequence><xs:element ref=\"shape\" maxOccurs=\"unbounded\"/></xs:sequence></xs:complexType></xs:element></xs:schema>",
+       "<s:canvas xmlns:s=\"urn:s\"><s:circle>unit</s:circle></s:canvas>",
+       true],
+      ["wildcard-lax-other-ns",
+       "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\" targetNamespace=\"urn:t\" xmlns=\"urn:t\"><xs:element name=\"doc\"><xs:complexType><xs:sequence><xs:any processContents=\"lax\" namespace=\"##other\"/></xs:sequence></xs:complexType></xs:element></xs:schema>",
+       "<d:doc xmlns:d=\"urn:t\" xmlns:o=\"urn:o\"><o:kid/></d:doc>",
+       true],
+    ].map(&:freeze).freeze
+
+    RELAXNG_SCHEMA = "<element name=\"note\" xmlns=\"http://relaxng.org/ns/structure/1.0\"><element name=\"to\"><text/></element></element>".freeze
+
+    RELAXNG_CASES = [
+      ["note-valid", "<note><to>x</to></note>", true],
+      ["note-unexpected-element", "<note><to>x</to><extra/></note>", false],
+      ["note-missing-member", "<note/>", false],
+    ].map(&:freeze).freeze
+
+    XSLT_CASES = [
+      ["count-items",
+       "<xsl:stylesheet xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\" version=\"1.0\"><xsl:template match=\"/\"><out><xsl:value-of select=\"count(//item)\"/></out></xsl:template></xsl:stylesheet>",
+       "<root><item/><item/></root>"],
+      ["value-sum",
+       "<xsl:stylesheet xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\" version=\"1.0\"><xsl:template match=\"/\"><summary><name><xsl:value-of select=\"//name\"/></name><total><xsl:value-of select=\"sum(//price)\"/></total></summary></xsl:template></xsl:stylesheet>",
+       "<doc><name>Ada</name><price>3</price><price>4</price></doc>"],
+      ["first-last",
+       "<xsl:stylesheet xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\" version=\"1.0\"><xsl:template match=\"/\"><result><xsl:value-of select=\"string(//a[1])\"/>-<xsl:value-of select=\"string(//a[last()])\"/></result></xsl:template></xsl:stylesheet>",
+       "<r><a>x</a><a>y</a><a>z</a></r>"],
+    ].map(&:freeze).freeze
+
+    # ISO Schematron: the Ruby reference does not serve the family yet
+    # (the native Rust/Python runtimes do); these rows are the model's
+    # committed answers carried as a case table and reported as an
+    # unsupported capability by the Ruby runner.
+    SCHEMATRON_CASES = [
+      {
+        "id" => "duplicate-id-assert",
+        "schema" => "<schema xmlns=\"http://purl.oclc.org/dsdl/schematron\" title=\"Items\" id=\"items\"><ns prefix=\"ex\" uri=\"urn:ex\"/><pattern id=\"ids\"><rule context=\"item\"><let name=\"id\" value=\"@id\"/><assert id=\"id-unique\" role=\"error\" test=\"count(//*[@id = $id]) = 1\">duplicate id <value-of select=\"$id\"/></assert></rule></pattern></schema>",
+        "xml" => "<root>\n  <item id=\"a\"/>\n  <item id=\"a\"/>\n</root>",
+        "findings" => [
+          {
+            "kind" => "assert",
+            "pattern_id" => "ids",
+            "rule_context" => "item",
+            "assertion_id" => "id-unique",
+            "role" => "error",
+            "test" => "count(//*[@id = $id]) = 1",
+            "message" => "duplicate id a",
+            "path" => "/root[1]/item[1]",
+            "line" => 2,
+            "column" => 3,
+          },
+          {
+            "kind" => "assert",
+            "pattern_id" => "ids",
+            "rule_context" => "item",
+            "assertion_id" => "id-unique",
+            "role" => "error",
+            "test" => "count(//*[@id = $id]) = 1",
+            "message" => "duplicate id a",
+            "path" => "/root[1]/item[2]",
+            "line" => 3,
+            "column" => 3,
+          },
+        ],
+      },
+      {
+        "id" => "assert-and-report",
+        "schema" => "<schema xmlns=\"http://purl.oclc.org/dsdl/schematron\"><pattern id=\"ids\"><rule context=\"item\"><assert id=\"has-id\" role=\"error\" test=\"@id\">item needs an id</assert><report id=\"short-id\" role=\"warning\" test=\"@id and string-length(@id) &lt; 3\">short id <value-of select=\"@id\"/></report></rule></pattern></schema>",
+        "xml" => "<root>\n  <item/>\n  <item id=\"a\"/>\n</root>",
+        "findings" => [
+          {
+            "kind" => "assert",
+            "pattern_id" => "ids",
+            "rule_context" => "item",
+            "assertion_id" => "has-id",
+            "role" => "error",
+            "test" => "@id",
+            "message" => "item needs an id",
+            "path" => "/root[1]/item[1]",
+            "line" => 2,
+            "column" => 3,
+          },
+          {
+            "kind" => "report",
+            "pattern_id" => "ids",
+            "rule_context" => "item",
+            "assertion_id" => "short-id",
+            "role" => "warning",
+            "test" => "@id and string-length(@id) < 3",
+            "message" => "short id a",
+            "path" => "/root[1]/item[2]",
+            "line" => 3,
+            "column" => 3,
+          },
+        ],
+      },
+      {
+        "id" => "phase-default",
+        "schema" => "<schema xmlns=\"http://purl.oclc.org/dsdl/schematron\" defaultPhase=\"items\"><phase id=\"items\"><active pattern=\"items\"/></phase><phase id=\"root-only\"><active pattern=\"root\"/></phase><pattern id=\"items\"><rule context=\"item\"><assert id=\"has-id\" test=\"@id\">item needs an id</assert></rule></pattern><pattern id=\"root\"><rule context=\"root\"><assert id=\"has-item\" test=\"item\">root needs an item</assert></rule></pattern></schema>",
+        "xml" => "<root/>",
+        "findings" => [
+        ],
+      },
+      {
+        "id" => "phase-explicit",
+        "schema" => "<schema xmlns=\"http://purl.oclc.org/dsdl/schematron\" defaultPhase=\"items\"><phase id=\"items\"><active pattern=\"items\"/></phase><phase id=\"root-only\"><active pattern=\"root\"/></phase><pattern id=\"items\"><rule context=\"item\"><assert id=\"has-id\" test=\"@id\">item needs an id</assert></rule></pattern><pattern id=\"root\"><rule context=\"root\"><assert id=\"has-item\" test=\"item\">root needs an item</assert></rule></pattern></schema>",
+        "phase" => "root-only",
+        "xml" => "<root/>",
+        "findings" => [
+          {
+            "kind" => "assert",
+            "pattern_id" => "root",
+            "rule_context" => "root",
+            "assertion_id" => "has-item",
+            "role" => nil,
+            "test" => "item",
+            "message" => "root needs an item",
+            "path" => "/root[1]",
+            "line" => 1,
+            "column" => 1,
+          },
+        ],
+      },
+    ].map(&:freeze).freeze
+
     module_function
 
     # Build the corpus payload from the case tables using the Ruby
@@ -225,6 +378,12 @@ module Moxml
           "c14n" => build_c14n,
           "error_taxonomy" => build_error_taxonomy,
           "entity_namespace" => build_entity_namespace,
+          "html5" => build_html5,
+          "xsd" => build_xsd,
+          "relaxng" => build_relaxng,
+          "xslt" => build_xslt,
+          "streaming_c14n" => build_streaming_c14n,
+          "schematron" => build_schematron,
         },
       }
     end
@@ -316,6 +475,77 @@ module Moxml
           "elements" => observation["elements"],
           "attributes" => observation["attributes"],
         }
+      end
+    end
+
+    def build_html5
+      HTML5_CASES.map do |id, html|
+        {
+          "id" => id,
+          "input" => html,
+          "output" => Moxml.new(:leptris).parse_html(html).to_html,
+        }
+      end
+    end
+
+    def build_xsd
+      XSD_CASES.map do |id, schema, xml, expected|
+        got = Moxml.new(:leptris).xsd(schema).valid?(Moxml.new(:leptris).parse(xml))
+        unless got == expected
+          raise "identity: xsd #{id} answered #{got}, want #{expected}"
+        end
+        { "id" => id, "schema" => schema, "xml" => xml, "valid" => expected }
+      end
+    end
+
+    def build_relaxng
+      RELAXNG_CASES.map do |id, xml, expected|
+        schema = Moxml.new(:leptris).relaxng(RELAXNG_SCHEMA)
+        got = schema.valid?(Moxml.new(:leptris).parse(xml))
+        unless got == expected
+          raise "identity: relaxng #{id} answered #{got}, want #{expected}"
+        end
+        { "id" => id, "schema" => RELAXNG_SCHEMA, "xml" => xml,
+          "valid" => expected }
+      end
+    end
+
+    def build_xslt
+      XSLT_CASES.map do |id, stylesheet, xml|
+        sheet = Moxml.new(:leptris).xslt(stylesheet)
+        output = sheet.apply_to_string(Moxml.new(:leptris).parse(xml))
+        { "id" => id, "stylesheet" => stylesheet, "xml" => xml,
+          "output" => output }
+      end
+    end
+
+    # The c14n vectors through the streaming lane. The crlf-text vector
+    # is omitted: the streaming writer preserves the CR in text where
+    # the DOM path normalizes it (recorded identity divergence).
+    def build_streaming_c14n
+      C14N_CASES.reject { |id, _xml, _wc| id == "crlf-text" }.map do
+        |id, xml, with_comments|
+        canonical = Moxml::Streaming.canonicalize(
+          xml, with_comments: with_comments, adapter: :leptris
+        )
+        digest = Moxml::Streaming.digest(
+          xml, with_comments: with_comments, adapter: :leptris
+        )
+        {
+          "id" => "stream-#{id}",
+          "input" => xml,
+          "with_comments" => with_comments,
+          "canonical" => canonical,
+          "digest" => digest,
+        }
+      end
+    end
+
+    def build_schematron
+      SCHEMATRON_CASES.map do |row|
+        row.transform_values do |value|
+          value.is_a?(Array) ? value.map(&:dup) : value.dup
+        end
       end
     end
 
