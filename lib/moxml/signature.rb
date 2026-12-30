@@ -34,6 +34,7 @@ module Moxml
     autoload :Signer, "moxml/signature/signer"
     autoload :Verifier, "moxml/signature/verifier"
     autoload :KeyExtractor, "moxml/signature/key_extractor"
+    autoload :KeyInfoBuilder, "moxml/signature/key_info_builder"
     autoload :TransformPipeline, "moxml/signature/transform_pipeline"
     autoload :VerificationResult, "moxml/signature/verification_result"
     autoload :SingleVerificationResult,
@@ -79,6 +80,7 @@ module Moxml
           ),
           signature_method: Model::AlgorithmMethod.new(
             algorithm: opts[:signature_method],
+            parameters: opts[:signature_method_parameters] || {},
           ),
           references: [
             Model::Reference.new(

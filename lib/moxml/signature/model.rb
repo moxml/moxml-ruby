@@ -29,6 +29,8 @@ module Moxml
         autoload :RSAKeyValue, "moxml/signature/model/key/rsa_key_value"
         autoload :DSAKeyValue, "moxml/signature/model/key/dsa_key_value"
         autoload :ECKeyValue, "moxml/signature/model/key/ec_key_value"
+        autoload :DEREncodedKeyValue,
+                 "moxml/signature/model/key/der_encoded_key_value"
       end
     end
   end

@@ -14,8 +14,10 @@ module Moxml
       CATEGORIES = %i[digest signature_method canonicalization transform].freeze
 
       BUILTINS = {
-        digest: %i[SHA1 SHA224 SHA256 SHA384 SHA512].freeze,
-        signature_method: %i[RsaPkcs1Sha HmacSha EcdsaSha DsaSha].freeze,
+        digest: %w[SHA1 SHA224 SHA256 SHA384 SHA512
+                   SHA3_224 SHA3_256 SHA3_384 SHA3_512].freeze,
+        signature_method: %i[RsaPkcs1Sha RsaPss HmacSha EcdsaSha DsaSha
+                             Eddsa].freeze,
         canonicalization: %i[ExcC14n10 InclusiveC14n10 InclusiveC14n11].freeze,
         transform: %i[Base64Transform EnvelopedSignatureTransform].freeze,
       }.freeze
@@ -116,12 +118,20 @@ module Moxml
       autoload :SHA256, "moxml/signature/algorithms/sha256"
       autoload :SHA384, "moxml/signature/algorithms/sha384"
       autoload :SHA512, "moxml/signature/algorithms/sha512"
+      # rubocop:disable Naming/VariableNumber -- SHA-3 names are standard
+      autoload :SHA3_224, "moxml/signature/algorithms/sha3_224"
+      autoload :SHA3_256, "moxml/signature/algorithms/sha3_256"
+      autoload :SHA3_384, "moxml/signature/algorithms/sha3_384"
+      autoload :SHA3_512, "moxml/signature/algorithms/sha3_512"
+      # rubocop:enable Naming/VariableNumber
 
       # Signature methods
       autoload :RsaPkcs1Sha, "moxml/signature/algorithms/rsa_pkcs1_sha"
+      autoload :RsaPss, "moxml/signature/algorithms/rsa_pss"
       autoload :HmacSha, "moxml/signature/algorithms/hmac_sha"
       autoload :EcdsaSha, "moxml/signature/algorithms/ecdsa_sha"
       autoload :DsaSha, "moxml/signature/algorithms/dsa_sha"
+      autoload :Eddsa, "moxml/signature/algorithms/eddsa"
 
       # Canonicalization (delegates to Moxml::C14n engine)
       autoload :ExcC14n10, "moxml/signature/algorithms/exc_c14n_10"

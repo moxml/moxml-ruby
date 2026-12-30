@@ -10,6 +10,7 @@ module Moxml
     # correctly per the XML spec.
     class Serializer
       DS_PREFIX = "ds"
+      DSIG11_PREFIX = "dsig11"
 
       attr_reader :context
 
@@ -80,12 +81,58 @@ module Moxml
       def build_algorithm_method(name, method, doc)
         el = create_namespaced_element(name, doc)
         el["Algorithm"] = method.algorithm
-        if method.parameters.is_a?(Hash) && method.parameters[:hmac_output_length]
+        params = method.parameters
+        if params.is_a?(Hash) && params[:hmac_output_length]
           len = create_namespaced_element("HMACOutputLength", doc)
-          len.add_child(doc.create_text(method.parameters[:hmac_output_length].to_s))
+          len.add_child(doc.create_text(params[:hmac_output_length].to_s))
           el.add_child(len)
         end
+        if params.is_a?(Hash) && params[:rsapss]
+          el.add_child(build_rsapss_params(params[:rsapss], doc))
+        end
         el
+      end
+
+      def build_rsapss_params(params, doc)
+        ps = create_namespaced_element(
+          "RSAPSSParams", doc,
+          prefix: DSIG11_PREFIX, uri: DSIG11_NS
+        )
+        if params[:digest_method]
+          ps.add_child(build_digest_method(params[:digest_method], doc))
+        end
+        if params[:mgf_algorithm]
+          mgf = create_namespaced_element(
+            "MaskGenerationFunction", doc,
+            prefix: DSIG11_PREFIX, uri: DSIG11_NS
+          )
+          mgf["Algorithm"] = params[:mgf_algorithm]
+          if params[:mgf_digest_method]
+            mgf.add_child(build_digest_method(params[:mgf_digest_method], doc))
+          end
+          ps.add_child(mgf)
+        end
+        if params[:salt_length]
+          salt = create_namespaced_element(
+            "SaltLength", doc, prefix: DSIG11_PREFIX, uri: DSIG11_NS
+          )
+          salt.add_child(doc.create_text(params[:salt_length].to_s))
+          ps.add_child(salt)
+        end
+        if params[:trailer_field]
+          trailer = create_namespaced_element(
+            "TrailerField", doc, prefix: DSIG11_PREFIX, uri: DSIG11_NS
+          )
+          trailer.add_child(doc.create_text(params[:trailer_field].to_s))
+          ps.add_child(trailer)
+        end
+        ps
+      end
+
+      def build_digest_method(algorithm, doc)
+        dm = create_namespaced_element("DigestMethod", doc)
+        dm["Algorithm"] = algorithm
+        dm
       end
 
       def build_reference(reference, doc)
@@ -133,7 +180,126 @@ module Moxml
           kn.add_child(doc.create_text(key_info.key_name))
           el.add_child(kn)
         end
+        if key_info.key_value && !key_info.key_value.empty?
+          el.add_child(build_key_value(key_info.key_value, doc))
+        end
+        if key_info.x509_data
+          el.add_child(build_x509_data(key_info.x509_data, doc))
+        end
         key_info.raw_elements.each { |raw| el.add_child(raw.dup) }
+        el
+      end
+
+      def build_key_value(key_value, doc)
+        el = create_namespaced_element("KeyValue", doc)
+        if key_value.rsa_key_value
+          el.add_child(build_rsa_key_value(key_value.rsa_key_value, doc))
+        end
+        if key_value.dsa_key_value
+          el.add_child(build_dsa_key_value(key_value.dsa_key_value, doc))
+        end
+        if key_value.ec_key_value
+          el.add_child(build_ec_key_value(key_value.ec_key_value, doc))
+        end
+        if key_value.der_encoded_key_value
+          el.add_child(
+            build_sig11_text_element(
+              "DEREncodedKeyValue",
+              key_value.der_encoded_key_value.value,
+              doc,
+            ),
+          )
+        end
+        el
+      end
+
+      def build_rsa_key_value(rsa_kv, doc)
+        el = create_namespaced_element("RSAKeyValue", doc)
+        el.add_child(text_element("Modulus", rsa_kv.modulus, doc))
+        el.add_child(text_element("Exponent", rsa_kv.exponent, doc))
+        el
+      end
+
+      def build_dsa_key_value(dsa_kv, doc)
+        el = create_namespaced_element("DSAKeyValue", doc)
+        el.add_child(text_element("P", dsa_kv.p, doc))
+        el.add_child(text_element("Q", dsa_kv.q, doc))
+        el.add_child(text_element("G", dsa_kv.g, doc)) if dsa_kv.g
+        el.add_child(text_element("Y", dsa_kv.y, doc))
+        el.add_child(text_element("J", dsa_kv.j, doc)) if dsa_kv.j
+        el.add_child(text_element("Seed", dsa_kv.seed, doc)) if dsa_kv.seed
+        if dsa_kv.pgen_counter
+          el.add_child(text_element("PgenCounter", dsa_kv.pgen_counter, doc))
+        end
+        el
+      end
+
+      def build_ec_key_value(ec_kv, doc)
+        el = create_namespaced_element(
+          "ECKeyValue", doc, prefix: DSIG11_PREFIX, uri: DSIG11_NS
+        )
+        if ec_kv.named_curve_uri
+          nc = create_namespaced_element(
+            "NamedCurve", doc, prefix: DSIG11_PREFIX, uri: DSIG11_NS
+          )
+          nc["URI"] = ec_kv.named_curve_uri
+          el.add_child(nc)
+        end
+        if ec_kv.public_key
+          pk = create_namespaced_element(
+            "PublicKey", doc, prefix: DSIG11_PREFIX, uri: DSIG11_NS
+          )
+          pk.add_child(doc.create_text(ec_kv.public_key))
+          el.add_child(pk)
+        end
+        el
+      end
+
+      def build_x509_data(x509, doc)
+        el = create_namespaced_element("X509Data", doc)
+        if x509.issuer_serial
+          is = create_namespaced_element("X509IssuerSerial", doc)
+          is.add_child(text_element("X509IssuerName",
+                                    x509.issuer_serial.issuer_name, doc))
+          is.add_child(text_element("X509SerialNumber",
+                                    x509.issuer_serial.serial_number, doc))
+          el.add_child(is)
+        end
+        if x509.subject_name
+          el.add_child(text_element("X509SubjectName", x509.subject_name,
+                                    doc))
+        end
+        if x509.subject_key_id
+          el.add_child(text_element("X509SKI", x509.subject_key_id, doc))
+        end
+        x509.certificates.each do |cert|
+          el.add_child(text_element("X509Certificate", cert, doc))
+        end
+        x509.crls.each do |crl|
+          el.add_child(text_element("X509CRL", crl, doc))
+        end
+        x509.digests.each do |digest|
+          d = create_namespaced_element(
+            "X509Digest", doc, prefix: DSIG11_PREFIX, uri: DSIG11_NS
+          )
+          d["Algorithm"] = digest.algorithm
+          d.add_child(doc.create_text(digest.digest.to_s))
+          el.add_child(d)
+        end
+        el
+      end
+
+      def text_element(name, value, doc)
+        el = create_namespaced_element(name, doc)
+        el.add_child(doc.create_text(value.to_s))
+        el
+      end
+
+      def build_sig11_text_element(name, value, doc)
+        el = create_namespaced_element(
+          name, doc, prefix: DSIG11_PREFIX, uri: DSIG11_NS
+        )
+        el.add_child(doc.create_text(value.to_s))
         el
       end
 
@@ -150,10 +316,11 @@ module Moxml
       # Create an element in the xmldsig# namespace with the conventional
       # `ds` prefix. The namespace declaration is added once on the
       # element itself; descendants inherit it.
-      def create_namespaced_element(local_name, doc)
+      def create_namespaced_element(local_name, doc, prefix: DS_PREFIX,
+                                    uri: DSIG_NS)
         el = doc.create_element(local_name)
-        el.add_namespace(DS_PREFIX, DSIG_NS)
-        el.namespace = { DS_PREFIX => DSIG_NS }
+        el.add_namespace(prefix, uri)
+        el.namespace = { prefix => uri }
         el
       end
     end
