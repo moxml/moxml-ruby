@@ -119,3 +119,16 @@ build, which only compiles under wasm32. Driving the dataset rows
 through the bundle caught both shapes immediately
 (leptris-rs#69). This is the standing argument for the runners: the
 same rows, executed in every environment the model promises.
+
+== Cross-runtime identity corpus
+
+Alongside this dataset, the cross-runtime identity corpus
+(https://github.com/moxml/moxml-testsuite[moxml-testsuite],
+`tests/identity-corpus.json`) pins the answers every runtime (Ruby,
+Rust, Python and TypeScript) must agree on: parse and serialize
+round-trips, XPath results, C14N bytes and digests, the error taxonomy,
+entities and namespaces, HTML5, XSD, RELAX NG, XSLT, streaming C14N and
+the YAML, JSON and TOML data-format faces (`yaml`, `json` and `toml`
+families). The Ruby runner is
+`spec/consistency/identity_corpus_spec.rb`; the data-format families
+are documented in link:format-faces.html[Format faces].
