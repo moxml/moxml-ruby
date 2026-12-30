@@ -41,6 +41,31 @@ RSpec.describe "Context#parse_html_fragment" do
       frag = ctx.parse_html_fragment("<p>x</p>")
       expect(frag.children.first.context).to eq(ctx)
     end
+
+    it "parses explicit HTML contexts through Nokogiri's context element" do
+      frag = ctx.parse_html_fragment("<td>cell</td>", context_tag: :tr)
+      expect(frag.children.map(&:name)).to eq(["td"])
+      expect(frag.children.first.text).to eq("cell")
+    end
+
+    it "parses foreign svg/math contexts" do
+      svg = ctx.parse_html_fragment("<g></g>", context_tag: "svg svg")
+      expect(svg.children.first.name).to eq("g")
+      expect(svg.children.first.namespace_uri)
+        .to eq(Moxml::HtmlFragmentContext::SVG_NAMESPACE)
+
+      desc = ctx.parse_html_fragment("<div>x</div>", context_tag: "svg desc")
+      expect(desc.children.first.name).to eq("div")
+      expect(desc.children.first.namespace_uri).to be_nil
+    end
+
+    it "parses noscript as raw text with scripting: true" do
+      frag = ctx.parse_html_fragment(
+        "<noscript><strong>A</strong></noscript>", scripting: true
+      )
+      expect(frag.children.map(&:name)).to eq(["noscript"])
+      expect(frag.children.first.text).to eq("<strong>A</strong>")
+    end
   end
 
   describe "leptris" do
@@ -62,9 +87,57 @@ RSpec.describe "Context#parse_html_fragment" do
       expect(frag.children.map(&:name)).to eq(%w[b])
     end
 
-    it "raises a named error for unknown context tags" do
-      expect { ctx.parse_html_fragment("<p/>", context_tag: :nope) }
-        .to raise_error(Moxml::AdapterError, /table context/)
+    it "accepts any HTML tag as a context" do
+      frag = ctx.parse_html_fragment("<p>x</p>", context_tag: :nope)
+      expect(frag.children.map(&:name)).to eq(["p"])
+    end
+
+    it "parses foreign svg and math contexts" do
+      svg = ctx.parse_html_fragment("<g></g>", context_tag: "svg svg")
+      expect(svg.children.first.name).to eq("g")
+      expect(svg.children.first.namespace_uri)
+        .to eq(Moxml::HtmlFragmentContext::SVG_NAMESPACE)
+
+      desc = ctx.parse_html_fragment("<div>x</div>", context_tag: "svg desc")
+      expect(desc.children.first.name).to eq("div")
+      expect(desc.children.first.namespace_uri).to be_nil
+
+      mtext = ctx.parse_html_fragment("<b>x</b>", context_tag: "math mtext")
+      expect(mtext.children.first.name).to eq("b")
+      expect(mtext.children.first.namespace_uri).to be_nil
+    end
+
+    it "lifts foreign-content breakout elements to the fragment top level" do
+      frag = ctx.parse_html_fragment("<p>x", context_tag: "svg svg")
+      expect(frag.children.map(&:name)).to eq(["p"])
+      expect(frag.children.first.namespace_uri).to be_nil
+    end
+
+    it "handles table and row contexts" do
+      table = ctx.parse_html_fragment("<a><tr>", context_tag: :table)
+      expect(table.children.map(&:name)).to eq(%w[a tbody])
+
+      row = ctx.parse_html_fragment("</tr><td>", context_tag: :tr)
+      expect(row.children.map(&:name)).to eq(["td"])
+    end
+
+    it "parses noscript as raw text with scripting: true" do
+      frag = ctx.parse_html_fragment(
+        "<noscript><strong>A</strong></noscript><span>B</span>",
+        scripting: true,
+      )
+      expect(frag.children.map(&:name)).to eq(%w[noscript span])
+      expect(frag.children.first.text).to eq("<strong>A</strong>")
+    end
+
+    it "raises a named error for an unknown context namespace" do
+      expect { ctx.parse_html_fragment("<p/>", context_tag: "xhtml div") }
+        .to raise_error(Moxml::AdapterError, /unknown HTML fragment context namespace/)
+    end
+
+    it "raises a named error for a malformed context" do
+      expect { ctx.parse_html_fragment("<p/>", context_tag: "svg 1bad") }
+        .to raise_error(Moxml::AdapterError, /invalid HTML fragment context/)
     end
 
     it "drops table-structure elements, keeping their text" do

@@ -462,9 +462,10 @@ module Moxml
           .parameters.any? { |_, key| key == :indent }
 
       # Leptris::HTML.parse_fragment (leptris-ruby#422, engine
-      # in-body drops leptris#1638): the WHATWG fragment semantics
-      # composed over the binding's WHATWG lane. The face probe
-      # gates the ride — older bindings raise a named error.
+      # in-body drops leptris#1638): the binding's fragment face.
+      # moxml's own fragment contexts (#915) are composed over the
+      # WHATWG lane; the probe is kept for adapter-spec gating and
+      # consumers that feature-detect it.
       HTML_FRAGMENT =
         defined?(::Leptris::HTML) &&
         ::Leptris::HTML.respond_to?(:parse_fragment)
@@ -1736,6 +1737,8 @@ module Moxml
       # parts assembly, the entity-marker pipeline, and the bulk
       # materializer respectively.
       autoload :DocumentParts, "moxml/adapter/leptris/document_parts"
+      autoload :HtmlFragmentParser, "moxml/adapter/leptris/html_fragment_parser"
+      autoload :HtmlInput, "moxml/adapter/leptris/html_input"
       autoload :Markers, "moxml/adapter/leptris/markers"
       autoload :Materialize, "moxml/adapter/leptris/materialize"
       autoload :Serialize, "moxml/adapter/leptris/serialize"
@@ -2901,20 +2904,9 @@ module Moxml
           end
         end
 
-        def parse_html_fragment(html, context_tag = :body, _context = nil)
-          unless HTML_FRAGMENT
-            raise Moxml::AdapterError.new(
-              "HTML fragment parsing requires leptris >= 1.9.338.0 " \
-              "(got #{::Leptris::VERSION})",
-              adapter: name, operation: "parse_html_fragment",
-            )
-          end
-          begin
-            ::Leptris::HTML.parse_fragment(html, context: context_tag)
-          rescue ::ArgumentError => e
-            raise Moxml::AdapterError.new(e.message,
-                                          adapter: name, operation: "parse_html_fragment")
-          end
+        def parse_html_fragment(html, context_tag = :body, _context = nil,
+                                scripting: false)
+          HtmlFragmentParser.parse(html, context_tag, scripting: scripting)
         end
 
         def fragment_children(native_fragment)
@@ -2930,34 +2922,28 @@ module Moxml
         # stream into the document's diagnostic channel, which
         # parse_diagnostics reads. Face-probed — the zero-dep gem lets
         # consumers resolve bindings predating the kwarg.
-        COLLECT_ERRORS_NATIVE = ::Leptris::XML
-          .method(:parse_html).parameters.any? do |_, key|
-            key == :collect_errors
-          end
+        COLLECT_ERRORS_NATIVE = HtmlInput::COLLECT_ERRORS_NATIVE
 
         # The HTML parse is HTML5 (WHATWG) by default, the browser and
         # html5lib model; pass mode: :html4 for the libxml2/Nokogiri
-        # compatibility shape.
+        # compatibility shape. Pass scripting: true to parse noscript
+        # elements as RAWTEXT (what a browser with scripting does).
+        #
+        # HtmlInput prepares the source (CRLF normalisation, NUL
+        # handling, scripting stand-in) and normalises the parsed tree
+        # (NUL restoration, text-node coalescing) — engine-level gaps
+        # documented in issue #915.
         def parse_html(html, options = {}, _context = nil)
           html_string = html.is_a?(IO) || html.is_a?(StringIO) ? html.read : html.to_s
           mode = options.fetch(:mode, :whatwg)
-          native_doc = begin
-            if COLLECT_ERRORS_NATIVE && options[:collect_errors]
-              ::Leptris::XML.parse_html(
-                html_string,
-                mode: mode,
-                collect_errors: true,
-              )
-            else
-              ::Leptris::XML.parse_html(html_string, mode: mode)
-            end
-          rescue ::Leptris::XML::Error => e
-            # ParseError is the common class; other engine errors
-            # (invalid encoding bytes surface as the base class) are
-            # parse failures too — the facade names them all
-            # (taxonomy differential, malformed class).
-            raise Moxml::ParseError.new(e.message)
-          end
+          prepared = HtmlInput.prepare(html_string,
+                                       scripting: options[:scripting] == true)
+          native_doc = HtmlInput.parse_native(
+            prepared.text,
+            mode: mode,
+            collect_errors: options[:collect_errors] == true,
+          )
+          HtmlInput.restore_document(native_doc, prepared)
           attachments.set(native_doc, :entity_markers, false)
           bump_serialize_generation
           Wrappers::Document.new(native_doc, _context || Context.new(:leptris))

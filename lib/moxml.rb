@@ -153,6 +153,8 @@ module Moxml
   autoload :EntityReference, "moxml/entity_reference"
   autoload :DocumentBuilder, "moxml/document_builder"
   autoload :HtmlFragment, "moxml/html_fragment"
+  autoload :HtmlFragmentContext, "moxml/html_fragment_context"
+  autoload :HtmlScripting, "moxml/html_scripting"
   autoload :DocumentFragment, "moxml/document_fragment"
   autoload :Css, "moxml/css"
   autoload :Builder, "moxml/builder"
