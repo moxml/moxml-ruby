@@ -38,14 +38,14 @@ RSpec.describe "Moxml XML Encryption round trip" do
       model = Moxml::Encryption.encrypt(
         "<secret/>",
         key: cek, algorithm: "aes256-gcm",
-        id: "ED-1",
+        id: "ENC-1",
         type: Moxml::Encryption::ENC_ELEMENT_TYPE,
         mime_type: "application/xml",
         encoding: "UTF-8"
       )
       parsed = Moxml::Encryption::Parser.new(context: ctx)
         .parse(round_trip(model))
-      expect(parsed.id).to eq("ED-1")
+      expect(parsed.id).to eq("ENC-1")
       expect(parsed.type).to eq(Moxml::Encryption::ENC_ELEMENT_TYPE)
       expect(parsed.mime_type).to eq("application/xml")
       expect(parsed.encoding).to eq("UTF-8")
