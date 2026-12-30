@@ -43,6 +43,18 @@
       "default_severity": "error",
       "summary": "Schema validation reported a finding (XSD, RELAX NG or Schematron) with message and line/column/path where the engine reports them.",
       "doc_url": "https://www.precono.org/docs/"
+    },
+    "MOXML_DTD_SYNTAX_ERROR": {
+      "source": "moxml",
+      "default_severity": "error",
+      "summary": "DTD syntax or well-formedness constraint violation in the DTD subset (declaration grammar, parameter-entity nesting, recursive entities).",
+      "doc_url": "https://www.precono.org/docs/"
+    },
+    "MOXML_DTD_VALIDITY_ERROR": {
+      "source": "moxml",
+      "default_severity": "error",
+      "summary": "DTD validity constraint violation (element content, attributes, ID/IDREF, defaults, standalone declaration) with line/column/path where known.",
+      "doc_url": "https://www.precono.org/docs/"
     }
   },
   "extensions": {

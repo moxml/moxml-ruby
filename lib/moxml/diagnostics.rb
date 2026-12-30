@@ -142,11 +142,18 @@ module Moxml
         "Moxml::ParseError" => "MOXML_PARSE_ERROR",
         "Moxml::ValidationError" => "MOXML_VALIDATION_ERROR",
         "Moxml::XSD::ValidationError" => "MOXML_VALIDATION_ERROR",
+        "Moxml::DTD::ValidationError" => "MOXML_DTD_VALIDITY_ERROR",
       }.freeze
 
       # The declared Precono code for an error instance (walking the error
-      # class ancestry), or nil when no code is declared for it.
+      # class ancestry), or nil when no code is declared for it. An error
+      # carrying an explicit declared +code+ (DTD findings select syntax
+      # vs validity) answers that code first.
       def error_code(error)
+        if error.respond_to?(:code)
+          explicit = error.code
+          return explicit if explicit && PROFILE["codes"].key?(explicit)
+        end
         klass = error.class
         while klass
           code = ERROR_CODES[klass.name]
@@ -256,7 +263,9 @@ module Moxml
       def error_location(error)
         positional = error.is_a?(Moxml::ParseError) ||
           (defined?(Moxml::XSD::ValidationError) &&
-            error.is_a?(Moxml::XSD::ValidationError))
+            error.is_a?(Moxml::XSD::ValidationError)) ||
+          (defined?(Moxml::DTD::ValidationError) &&
+            error.is_a?(Moxml::DTD::ValidationError))
         return nil unless positional && error.line
 
         position_location(error.line, error.column)
