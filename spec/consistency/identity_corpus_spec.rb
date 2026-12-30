@@ -39,11 +39,6 @@ RSpec.describe "identity corpus (moxml#878)" do
   let(:c14n_rows) { corpus.dig("cases", "c14n") || [] }
   let(:error_rows) { corpus.dig("cases", "error_taxonomy") || [] }
   let(:entity_rows) { corpus.dig("cases", "entity_namespace") || [] }
-  let(:html5_rows) { corpus.dig("cases", "html5") || [] }
-  let(:xsd_rows) { corpus.dig("cases", "xsd") || [] }
-  let(:relaxng_rows) { corpus.dig("cases", "relaxng") || [] }
-  let(:xslt_rows) { corpus.dig("cases", "xslt") || [] }
-  let(:streaming_rows) { corpus.dig("cases", "streaming_c14n") || [] }
 
   def xpath_answer(value)
     case value
@@ -185,7 +180,7 @@ RSpec.describe "identity corpus (moxml#878)" do
   end
 
   it "parses and serializes every HTML5 row to the committed bytes" do
-    rows = html5_rows
+    rows = corpus.dig("cases", "html5") || []
     skip "corpus does not carry the HTML5 family" if rows.empty?
 
     failures = []
@@ -203,7 +198,7 @@ RSpec.describe "identity corpus (moxml#878)" do
   end
 
   it "answers every XSD verdict as the committed result" do
-    rows = xsd_rows
+    rows = corpus.dig("cases", "xsd") || []
     skip "corpus does not carry the XSD family" if rows.empty?
 
     failures = []
@@ -222,7 +217,7 @@ RSpec.describe "identity corpus (moxml#878)" do
   end
 
   it "answers every RELAX NG verdict as the committed result" do
-    rows = relaxng_rows
+    rows = corpus.dig("cases", "relaxng") || []
     skip "corpus does not carry the RELAX NG family" if rows.empty?
 
     failures = []
@@ -241,7 +236,7 @@ RSpec.describe "identity corpus (moxml#878)" do
   end
 
   it "transforms every XSLT row to the committed output" do
-    rows = xslt_rows
+    rows = corpus.dig("cases", "xslt") || []
     skip "corpus does not carry the XSLT family" if rows.empty?
 
     failures = []
@@ -260,7 +255,7 @@ RSpec.describe "identity corpus (moxml#878)" do
   end
 
   it "streams canonicalization and digest as the committed bytes" do
-    rows = streaming_rows
+    rows = corpus.dig("cases", "streaming_c14n") || []
     skip "corpus does not carry the streaming_c14n family" if rows.empty?
 
     failures = []
@@ -287,5 +282,4 @@ RSpec.describe "identity corpus (moxml#878)" do
     expect(failures).to be_empty,
                         "streaming_c14n failures:\n#{failures.join("\n")}"
   end
-
 end

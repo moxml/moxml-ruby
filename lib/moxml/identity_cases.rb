@@ -212,7 +212,6 @@ module Moxml
       "text-amp" => "<r>a&amp;b</r>",
     }.freeze
 
-
     HTML5_CASES = [
       ["paragraph-br", "<p>hi<br></p>"],
       ["implied-li-end", "<ul><li>one<li>two</ul>"],
@@ -248,7 +247,7 @@ module Moxml
        true],
     ].map(&:freeze).freeze
 
-    RELAXNG_SCHEMA = "<element name=\"note\" xmlns=\"http://relaxng.org/ns/structure/1.0\"><element name=\"to\"><text/></element></element>".freeze
+    RELAXNG_SCHEMA = "<element name=\"note\" xmlns=\"http://relaxng.org/ns/structure/1.0\"><element name=\"to\"><text/></element></element>"
 
     RELAXNG_CASES = [
       ["note-valid", "<note><to>x</to></note>", true],
@@ -397,6 +396,7 @@ module Moxml
         unless got == expected
           raise "identity: xsd #{id} answered #{got}, want #{expected}"
         end
+
         { "id" => id, "schema" => schema, "xml" => xml, "valid" => expected }
       end
     end
@@ -408,6 +408,7 @@ module Moxml
         unless got == expected
           raise "identity: relaxng #{id} answered #{got}, want #{expected}"
         end
+
         { "id" => id, "schema" => RELAXNG_SCHEMA, "xml" => xml,
           "valid" => expected }
       end
@@ -426,8 +427,7 @@ module Moxml
     # is omitted: the streaming writer preserves the CR in text where
     # the DOM path normalizes it (recorded identity divergence).
     def build_streaming_c14n
-      C14N_CASES.reject { |id, _xml, _wc| id == "crlf-text" }.map do
-        |id, xml, with_comments|
+      C14N_CASES.reject { |id, _xml, _wc| id == "crlf-text" }.map do |id, xml, with_comments|
         canonical = Moxml::Streaming.canonicalize(
           xml, with_comments: with_comments, adapter: :leptris
         )
