@@ -312,6 +312,9 @@ module Moxml
             c.namespace_uri == DSIG_NS
         end
       end
+
+      # Shared with Moxml::Encryption for ds:KeyInfo / OriginatorKeyInfo.
+      public :parse_key_info
     end
   end
 end
