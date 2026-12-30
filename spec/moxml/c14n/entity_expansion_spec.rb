@@ -159,7 +159,9 @@ RSpec.describe "Moxml::C14n internal-DTD entity expansion" do
   it "raises on undefined entity references" do
     xml = %(<!DOCTYPE d [<!ENTITY e "hello">]><d>&missing;</d>)
     Moxml::Adapter::AVAILABLE_ADAPTERS.each do |adapter|
-      doc = Moxml.new(adapter).parse(xml)
+      # Recover parse: the strict lane rejects the undeclared reference
+      # before a tree exists (#914).
+      doc = Moxml.new(adapter).parse(xml, strict: false)
       expect { Moxml::C14n.canonicalize(doc) }
         .to raise_error(Moxml::Error, /undefined entity &missing;/),
             "#{adapter}: undefined entity"
@@ -201,7 +203,9 @@ RSpec.describe "Moxml::C14n internal-DTD entity expansion" do
 
     Moxml::Adapter::AVAILABLE_ADAPTERS.each do |adapter|
       [self_ref, laughs].each do |xml|
-        doc = Moxml.new(adapter).parse(xml)
+        # Recover parse: the strict lane rejects recursive entities at
+        # parse time (#914).
+        doc = Moxml.new(adapter).parse(xml, strict: false)
         expect { Moxml::C14n.canonicalize(doc) }
           .to raise_error(Moxml::Error, /entity expansion limit exceeded/),
               "#{adapter}: #{xml[0, 40]}"

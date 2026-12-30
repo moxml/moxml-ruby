@@ -88,6 +88,12 @@ module InputGenerator
     body = +""
     depth = 1 + rng.rand(4)
     (1 + rng.rand(4)).times { body << child(rng, 0, depth, features, voids) }
+    # ns:x attributes need an in-scope binding for a namespace-well-formed
+    # document; declare it on the root when a drawn declaration misses it.
+    if (attrs.include?(" ns:x=") || body.include?(" ns:x=")) &&
+        !attrs.include?("xmlns:ns=")
+      attrs.insert(2, ' xmlns:ns="urn:n"')
+    end
     # a whitespace-only run between two constructs is recorded as a
     # feature so the differential can scope it
     features << :inter_element_ws if body.match?(%r{>\s+<})
