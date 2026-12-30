@@ -546,6 +546,33 @@ RSpec.describe Moxml::Catalog::Resolver do
     end
   end
 
+  describe "platform path normalization" do
+    it "treats Windows drive paths as paths, not URI schemes" do
+      utils = Moxml::Catalog::URIUtils
+      expect(utils.has_scheme?("D:/a/catalog.xml")).to be(false)
+      expect(utils.has_scheme?("D:\\a\\catalog.xml")).to be(false)
+      expect(utils.drive_path?("D:/a/catalog.xml")).to be(true)
+      expect(utils.network_uri?("D:/a/catalog.xml")).to be(false)
+      expect(utils.network_uri?("https://example.com/a.dtd")).to be(true)
+    end
+
+    it "normalizes local locations to file URIs and back" do
+      target = write("spaced catalog.xml", "<catalog/>")
+      location = Moxml::Catalog::URIUtils.normalize_location(target)
+      expect(location).to eq(file_uri(target))
+      expect(Moxml::Catalog::URIUtils.to_path(location))
+        .to eq(File.expand_path(target))
+    end
+
+    it "keeps relative references free of native separators" do
+      base = file_uri(File.join(dir, "sub", "doc.xml"))
+      target = file_uri(File.join(dir, "sub", "inc.xml"))
+      ref = Moxml::Catalog::URIUtils.relative_reference(target, base)
+      expect(ref).to eq("inc.xml")
+      expect(ref).not_to include("\\")
+    end
+  end
+
   describe "resource access posture" do
     let(:resolver) { described_class.new(catalogs: catalog) }
 
@@ -553,6 +580,23 @@ RSpec.describe Moxml::Catalog::Resolver do
       target = write("a.dtd", "<!ENTITY a 'b'>")
       expect(resolver.read(file_uri(target))).to eq("<!ENTITY a 'b'>")
       expect(resolver.read(target)).to eq("<!ENTITY a 'b'>")
+      expect(resolver.read_local(file_uri(target))).to eq("<!ENTITY a 'b'>")
+      expect(resolver.read_local(target)).to eq("<!ENTITY a 'b'>")
+    end
+
+    it "rejects non-local schemes on read_local and non-network on read_remote" do
+      expect { resolver.read_local("https://example.com/a.dtd") }
+        .to raise_error(Moxml::CatalogError) { |error|
+          expect(error.reason).to eq(:unsupported_scheme)
+        }
+      expect { resolver.read_remote(file_uri(catalog)) }
+        .to raise_error(Moxml::CatalogError) { |error|
+          expect(error.reason).to eq(:unsupported_scheme)
+        }
+      expect { resolver.read_remote("https://example.com/a.dtd") }
+        .to raise_error(Moxml::CatalogError) { |error|
+          expect(error.reason).to eq(:network_disabled)
+        }
     end
 
     it "raises CatalogError on missing files and unsupported schemes" do

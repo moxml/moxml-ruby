@@ -35,6 +35,8 @@ resolver.resolve_external(public_id: "-//Acme//DTD//EN",
 resolver.resolve_uri("http://example.com/schema.xsd")
 resolver.resolve_uri("inc.xsd", base_uri: "http://example.com/base/doc.xml")
 resolver.read("file:///tmp/doc.dtd")   # honours no_network/allow_local_files
+resolver.read_local("file:///tmp/doc.dtd")  # local files only
+resolver.read_remote("https://example.com/doc.dtd") # http(s) only
 ----
 
 === Catalog list and environment
@@ -244,5 +246,17 @@ element. `parse` values other than `xml`/`text`, `xpointer` with
 * `Resolver` defaults to `no_network: true` (remote catalog files and
   resources are refused with `:network_disabled`). `allow_local_files:
   false` refuses `file:` reads with `:local_file_disabled`.
+* Content fetched over http(s) cannot reach the local filesystem:
+  declarations parsed from a remote DTD or remote entity are kept
+  separate from local declarations, and a remote system identifier may
+  only resolve to another http(s) location. A remote reference that
+  would read a local file raises `Moxml::CatalogError` with reason
+  `:local_file_disabled`.
+* `Resolver#read` dispatches between `read_local` (local files only)
+  and `read_remote` (http(s) only), which enforce the corresponding
+  side of the file/network policy.
+* Local paths and file URIs are normalized through `file:` URIs on
+  every platform; Windows drive-letter paths (`D:/...`) are treated as
+  filesystem paths, not URI schemes.
 * `Moxml::XInclude.process` defaults to `no_network: true`; when no
   catalog resolver is supplied, hrefs are read from local files only.

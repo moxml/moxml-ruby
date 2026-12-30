@@ -194,6 +194,38 @@ module Moxml
         end
       end
 
+      # Reads a local resource (a file: URI or filesystem path) through
+      # the local-file policy. Raises Moxml::CatalogError on refusal or
+      # I/O failure.
+      def read_local(location)
+        raise disabled_error(location) if disabled?
+
+        str = location.to_s
+        if !windows_path?(str) && URIUtils.has_scheme?(str) &&
+            !URIUtils.file_uri?(str)
+          raise CatalogError.new(
+            "unsupported local resource scheme for #{str}",
+            uri: str, reason: :unsupported_scheme,
+          )
+        end
+        read_file(str)
+      end
+
+      # Reads a remote resource over http(s) through the network policy.
+      # Raises Moxml::CatalogError on refusal or I/O failure.
+      def read_remote(location)
+        raise disabled_error(location) if disabled?
+
+        str = location.to_s
+        unless URIUtils.network_uri?(str)
+          raise CatalogError.new(
+            "unsupported remote resource scheme for #{str}",
+            uri: str, reason: :unsupported_scheme,
+          )
+        end
+        read_network(str)
+      end
+
       private
 
       def normalize_prefer(value)
@@ -554,7 +586,7 @@ module Moxml
       end
 
       def windows_path?(str)
-        !File::ALT_SEPARATOR.nil? && str.match?(Moxml::RactorLocal.regexp(/\A[A-Za-z]:[\\\/]/))
+        URIUtils.drive_path?(str)
       end
 
       def disabled_error(location)
