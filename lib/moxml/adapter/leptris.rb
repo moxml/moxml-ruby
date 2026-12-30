@@ -1095,17 +1095,29 @@ module Moxml
               # generation re-derives; stamps die with their wrappers
               # (wrapper lifetime = doc scope).
               def doc_state_stamp(gen = ::Moxml::Adapter::Leptris.serialize_generation)
-                stamp = @doc_entity_stamp
+                stamp = embedded_doc_stamp
                 return stamp if stamp && (stamp >> 2) == gen
 
                 bearing = ::Moxml::Adapter::Leptris.entity_bearing?(self)
                 keep = ::Moxml::Adapter::Leptris.native_keep_entity_refs?(self)
-                @doc_entity_stamp =
+                self.embedded_doc_stamp =
                   (gen << 2) | (bearing ? 2 : 0) | (keep ? 1 : 0)
               end
 
+              # Document-state stamp slot: plain wrappers keep it in an
+              # ivar; the Embedded module overrides these with the
+              # native struct slot (leptris-ruby#808), so a cold-walk
+              # wrapper takes no Ruby ivar table.
+              def embedded_doc_stamp
+                @doc_entity_stamp
+              end
+
+              def embedded_doc_stamp=(value)
+                @doc_entity_stamp = value
+              end
+
               def doc_entity_bearing?
-                stamp = @doc_entity_stamp
+                stamp = embedded_doc_stamp
                 gen = ::Moxml::Adapter::Leptris.serialize_generation
                 return stamp.allbits?(2) if stamp && (stamp >> 2) == gen
 
@@ -1126,7 +1138,7 @@ module Moxml
                 # hoists the parent's stamp; a parent without the
                 # leptris Identity stamp protocol (a plain wrapper)
                 # makes the child resolve its own state.
-                @doc_entity_stamp =
+                self.embedded_doc_stamp =
                   if stamp
                     stamp
                   elsif parent.respond_to?(:doc_state_stamp)
@@ -1182,6 +1194,11 @@ module Moxml
                   value, ::Moxml::Adapter::Leptris.native_entity_marker_key(self)
                 )
               end
+
+              # C hot element `text` fallback (leptris-ruby#808): the
+              # C face handles the marker-free UTF-8 branch inline and
+              # delegates the entity-bearing / non-UTF-8 cases here.
+              alias_method :__text_ruby, :text
             end
             ELEMENT.include(Reads)
             TEXT.include(Reads)
@@ -1214,7 +1231,7 @@ module Moxml
                   return value if value
 
                   value = text_read
-                  stamp = @doc_entity_stamp
+                  stamp = embedded_doc_stamp
                   if stamp && (stamp >> 2) == ::Moxml::Adapter::Leptris.serialize_generation
                     if stamp.allbits?(2)
                       value = ::Moxml::Adapter::Leptris.restore_entities(
@@ -1253,12 +1270,15 @@ module Moxml
             if NN.method_defined?(:children_read)
               module ChildReads
                 def children
-                  ctx = @context || context
+                  ctx = context
                   generation = ctx.children_generation
-                  if @children_gen != generation
-                    @children = nil
-                    @children_gen = generation
+                  if children_gen != generation
+                    children_memo_clear
+                    self.children_gen = generation
                   end
+                  memo = children_memo
+                  return memo if memo
+
                   adapter = ::Moxml::Adapter::Leptris
                   # Stamp low bits (entity-bearing = 2, keep-entity-
                   # refs = 1) are document-level facts resolved once
@@ -1271,24 +1291,132 @@ module Moxml
                   # five kinds and answers any other as a base shell
                   # without its kind, so the reference came back a
                   # plain Node.
-                  @children ||= if doc_state_stamp.anybits?(3) ||
-                      # Splice-unsafe builds (1.9.381.0,
-                      # leptris-ruby#545): the cached face's
-                      # child list no longer reflects
-                      # splices — the adapter crossing is
-                      # the correctness path, and the
-                      # no-crossing contract is probed off
-                      # for those builds.
-                      !adapter.children_read_splice_safe?
-                                  super
-                                else
-                                  NodeSet.new(children_read, ctx, self,
-                                              prewrapped: true)
-                                end
+                  self.children_memo =
+                    if doc_state_stamp.anybits?(3) ||
+                        # Splice-unsafe builds (1.9.381.0,
+                        # leptris-ruby#545): the cached face's
+                        # child list no longer reflects
+                        # splices — the adapter crossing is
+                        # the correctness path, and the
+                        # no-crossing contract is probed off
+                        # for those builds.
+                        !adapter.children_read_splice_safe?
+                      super
+                    else
+                      NodeSet.new(children_read, ctx, self, prewrapped: true)
+                    end
+                end
+
+                # Ruby fallback for the C hot children face
+                # (leptris-ruby#808): the generic NodeBehavior children
+                # contract owns the entity-bearing adapter split.
+                def __children_ruby
+                  __generic_children
                 end
               end
               ELEMENT.include(ChildReads)
               TEXT.include(ChildReads)
+            end
+
+            # Embedded contract state (leptris-ruby#808): the walk
+            # contract's per-wrapper state (native self, context,
+            # adapter, node type, parent link, document-state stamp,
+            # children memo and its generation) lives in the C native
+            # struct, reached through the binding's contract_* faces.
+            # A TypedData wrapper takes no Ruby ivar table, so the cold
+            # walk allocates only wrappers, child arrays, NodeSets and
+            # text strings. Face-probed: older bindings keep the
+            # NodeBehavior ivar protocol unchanged.
+            if NN.method_defined?(:contract_prime)
+              module Embedded
+                # Slot-first readers with the legacy ivar fallback: a
+                # few C build/xpath faces prime @native/@context/@adapter
+                # ivars directly (kept for consumer compatibility), so
+                # a wrapper primed by those still answers here.
+                def primed?
+                  contract_primed? || instance_variable_defined?(:@context)
+                end
+
+                def native
+                  v = contract_native
+                  v.nil? ? @native : v
+                end
+
+                def native=(new_native)
+                  contract_native_set(new_native)
+                end
+
+                def context
+                  v = contract_context
+                  v.nil? ? @context : v
+                end
+
+                def adapter
+                  a = contract_adapter
+                  a = @adapter if a.nil?
+                  a || context.config.adapter
+                end
+
+                def prime_contract(native, context, adapter = nil,
+                                   node_type = nil)
+                  contract_prime(context, adapter)
+                  contract_native_set(native) unless native.equal?(self)
+                  contract_node_type_set(node_type) unless node_type.nil?
+                  self
+                end
+
+                def parent_node
+                  contract_parent
+                end
+
+                def parent_node=(node)
+                  contract_parent_set(node)
+                end
+
+                def children_memo
+                  contract_children
+                end
+
+                def children_memo=(value)
+                  contract_children_set(value)
+                end
+
+                def children_memo_clear
+                  contract_children_set(nil)
+                end
+
+                def children_gen
+                  contract_children_gen
+                end
+
+                def children_gen=(value)
+                  contract_children_gen_set(value)
+                end
+
+                def embedded_doc_stamp
+                  contract_stamp
+                end
+
+                def embedded_doc_stamp=(value)
+                  contract_stamp_set(value)
+                end
+
+                private
+
+                def node_type_cached
+                  t = contract_node_type
+                  return t unless t.nil?
+
+                  t = adapter.node_type(native)
+                  contract_node_type_set(t) unless t.nil?
+                  t
+                end
+              end
+              ELEMENT.include(Embedded)
+              TEXT.include(Embedded)
+              CDATA.include(Embedded)
+              COMMENT.include(Embedded)
+              PROCESSING_INSTRUCTION.include(Embedded)
             end
           end
 
@@ -1650,6 +1778,15 @@ module Moxml
       SERIALIZE_GENERATION_KEY = :__moxml_leptris_serialize_generation__
       @serialize_generation = 0
 
+      # Native-side serialize epoch (#808): the C hot children path
+      # validates an inherited document stamp against this Ractor-local
+      # counter as well as the children generation, so a serialize
+      # generation bump (entity-marker state move) retires inherited
+      # stamps without a Ruby call per node. Absent on older bindings.
+      SERIALIZE_EPOCH_NATIVE =
+        defined?(::Leptris::XML::Native) &&
+        ::Leptris::XML::Native.respond_to?(:bump_serialize_epoch)
+
       # Hot path: one Ractor-local slot read. The RactorLocal
       # helper chain (available? + get) doubled the per-call cost,
       # and every guarded read (bare attribute / text) and every
@@ -1662,6 +1799,7 @@ module Moxml
         def self.bump_serialize_generation
           ::Ractor.current[SERIALIZE_GENERATION_KEY] =
             (::Ractor.current[SERIALIZE_GENERATION_KEY] || 0) + 1
+          ::Leptris::XML::Native.bump_serialize_epoch if SERIALIZE_EPOCH_NATIVE
         end
       else
         def self.serialize_generation
@@ -1670,6 +1808,7 @@ module Moxml
 
         def self.bump_serialize_generation
           @serialize_generation += 1
+          ::Leptris::XML::Native.bump_serialize_epoch if SERIALIZE_EPOCH_NATIVE
         end
       end
 
@@ -3143,6 +3282,9 @@ module Moxml
                 ::Leptris::XML::Native.respond_to?(:define_hot_readers)
               hot_el = Class.new(Identity::ELEMENT)
               ::Leptris::XML::Native.define_hot_readers(hot_el)
+              if ::Leptris::XML::Native.respond_to?(:define_hot_text)
+                ::Leptris::XML::Native.define_hot_text(hot_el)
+              end
               hot_el.remove_method(:attribute)
               hot_tx = Class.new(Identity::TEXT)
               ::Leptris::XML::Native.define_hot_readers(hot_tx)
@@ -6413,6 +6555,34 @@ module Moxml
           ReaderRecordTable.open(xml_string)
         end
 
+        # Embedded contract install (leptris-ruby#808): replace the Ruby
+        # children path on the Identity element/text classes with the C
+        # hot face (generation-stamped memo, document-stamp validation,
+        # bulk slot adoption, prewrapped NodeSet build). Runs once at
+        # load, after every helper is defined; the splice-safety probe
+        # uses binding faces only. Non-main Ractors skip the class
+        # mutation (they never register hot mint classes either).
+        def install_embedded_contract!
+          return if @embedded_contract_installed
+          return if RactorLocal.available? && !RactorLocal.main?
+          return unless NATIVE_READ_LAYER
+          return unless NN.method_defined?(:contract_prime)
+
+          native_mod = ::Leptris::XML::Native
+          return unless native_mod.respond_to?(:define_hot_children)
+          return unless children_read_splice_safe?
+
+          native_mod.define_hot_children(Identity::ELEMENT, Moxml::NodeSet,
+                                         Moxml::Node)
+          native_mod.define_hot_children(Identity::TEXT, Moxml::NodeSet,
+                                         Moxml::Node)
+          if native_mod.respond_to?(:define_node_set_each) &&
+              Moxml::NodeSet.method_defined?(:__each_ruby)
+            native_mod.define_node_set_each(Moxml::NodeSet)
+          end
+          @embedded_contract_installed = true
+        end
+
         private
 
         # The variable-length \s* gap after \A defeats Onigmo's anchor
@@ -6434,6 +6604,8 @@ module Moxml
           attachments.set(native_doc, :had_source_declaration, had)
         end
       end
+
+      install_embedded_contract!
     end
   end
 end

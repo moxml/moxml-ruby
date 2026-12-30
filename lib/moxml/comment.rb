@@ -5,13 +5,13 @@ module Moxml
     include Node
 
     def content
-      adapter.comment_content(@native)
+      adapter.comment_content(native)
     end
 
     def content=(text)
       text = normalize_xml_value(text)
       adapter.validate_comment_content(text)
-      adapter.set_comment_content(@native, text)
+      adapter.set_comment_content(native, text)
     end
 
     # See Moxml::Text#text — Node#text's base is "" for non-elements.
