@@ -9,7 +9,7 @@ require "rbconfig"
 # rubocop:disable-next RSpec/MultipleExpectations
 RSpec.describe "Moxml::Native" do
   before do
-    skip "Moxml::Native extension not built (run: bundle exec rake native:build)" unless Moxml::Native.available?
+    skip "Moxml::Native extension not available (run: bundle exec rake native:build)" unless Moxml::Native.available?
   end
 
   def parse(xml)
