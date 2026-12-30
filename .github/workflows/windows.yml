@@ -59,14 +59,41 @@ jobs:
         run: |
           bundle config build.libxml-ruby --with-xml2-include=C:/msys64/ucrt64/include/libxml2 --with-xml2-lib=C:/msys64/ucrt64/lib --with-iconv-include=C:/msys64/ucrt64/include --with-iconv-lib=C:/msys64/ucrt64/lib
 
-      # A failed libxml-ruby build reports only "The compiler failed to
-      # generate an executable file"; its mkmf transcript stays on the
-      # runner. Probe the compiler mkmf resolves, and keep the transcript
-      # in the job log when the build fails.
-      - name: Probe the libxml-ruby build toolchain
+      # Ruby prepends its RubyInstaller devkit to PATH, so a plain `gcc`
+      # resolves to the devkit's UCRT64 toolchain, whose crt2.o references
+      # __xp_a/__xp_z that its own runtime does not define — even a trivial
+      # executable fails to link ("The compiler failed to generate an
+      # executable file"). The MSYS2 UCRT64 toolchain installed above is
+      # consistent, so pin mkmf's CC/LDSHARED (taken from
+      # RbConfig::MAKEFILE_CONFIG) to it for the dependency build.
+      - name: Pin the extension compiler to the MSYS2 UCRT64 toolchain
         shell: pwsh
         run: |
-          ruby -e 'p %w[CC LIBS LDFLAGS].to_h { |key| [key, RbConfig::CONFIG[key]] }'
+          @'
+            require "rbconfig"
+
+            bin = ENV.fetch("MOXML_UCRT64_BIN")
+            {
+              "CC" => ["gcc", "gcc.exe"],
+              "CXX" => ["g++", "g++.exe"],
+              "LDSHARED" => ["gcc -shared", nil],
+              "LDSHAREDXX" => ["g++ -shared", nil],
+            }.each do |key, (command, tool)|
+              next unless RbConfig::MAKEFILE_CONFIG[key] == command
+
+              pinned =
+                if tool
+                  File.join(bin, tool)
+                else
+                  File.join(bin, "#{command.split.first}.exe") +
+                    command.delete_prefix(command.split.first)
+                end
+              RbConfig::MAKEFILE_CONFIG[key] = pinned
+              RbConfig::CONFIG[key] = pinned
+            end
+          '@ | Set-Content "$env:RUNNER_TEMP\mkmf_toolchain.rb"
+          $env:MOXML_UCRT64_BIN = "C:/msys64/ucrt64/bin"
+          ruby -r"$env:RUNNER_TEMP\mkmf_toolchain.rb" -e 'p %w[CC LDSHARED].to_h { |key| [key, RbConfig::MAKEFILE_CONFIG[key]] }'
           gcc --version | Select-Object -First 1
           New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\cc-probe" | Out-Null
           Set-Content "$env:RUNNER_TEMP\cc-probe\conftest.c" 'int main(void) { return 0; }'
@@ -77,8 +104,14 @@ jobs:
           } finally { Pop-Location }
 
       - name: Install dependencies
-        run: bundle install --jobs 4
+        shell: pwsh
+        run: |
+          $ENV:MOXML_UCRT64_BIN = "C:/msys64/ucrt64/bin"
+          $ENV:RUBYOPT = "-r$($env:RUNNER_TEMP -replace '\\', '/')/mkmf_toolchain.rb"
+          bundle install --jobs 4
 
+      # Keep the libxml-ruby mkmf transcript in the job log when the
+      # dependency build fails (it otherwise stays on the runner).
       - name: Show the libxml-ruby build transcript
         if: failure()
         shell: pwsh
