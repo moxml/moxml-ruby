@@ -45,7 +45,7 @@ RSpec.describe "node source positions and spans" do
       expect(created.byte_offset).to be_nil
       expect(created.source_span).to be_nil
       # Engines that track lines answer 0 (or nil) for created nodes.
-      expect([nil, 0]).to include(created.line_number)
+      expect(created.line_number).to(be_nil.or(eq(0)))
     end
   end
 
