@@ -184,6 +184,7 @@ module Moxml
   autoload :Compat, "moxml/compat"
   autoload :XSD, "moxml/xsd"
   autoload :RelaxNG, "moxml/relaxng"
+  autoload :DTD, "moxml/dtd"
 
   # Error hierarchy — each subclass autoloads from the same file
   autoload :Error, "moxml/error"

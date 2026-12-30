@@ -11,6 +11,7 @@ module Moxml
       @has_xml_declaration = false
       @base_uri = nil
       @retained_documents = nil
+      @source = nil
     end
 
     # The URI the document was parsed with (model §Parsing): nil when
@@ -401,6 +402,62 @@ module Moxml
 
     def find_all(xpath)
       xpath(xpath).to_a
+    end
+
+    # The source text the document was parsed from (nil for constructed
+    # documents). DTD validation uses it for source-position reporting and
+    # character-reference provenance.
+    attr_reader :source
+
+    def source=(text)
+      @source = text.is_a?(String) ? text : nil
+    end
+
+    # DTD validation findings (issue #917): an array of
+    # Moxml::DTD::ValidationError; empty when the document is valid
+    # against its DOCTYPE's internal and external subsets. A document with
+    # no DTD is invalid ("no DTD found"), matching `xmllint --valid`.
+    #
+    # Options: base_uri: overrides the document base URI used to resolve
+    # the external subset; resolver: a callable resolving external
+    # resources; materialize_defaults: true (alias apply_defaults: true)
+    # materializes declared attribute defaults onto the tree first.
+    def dtd_errors(**options)
+      Moxml::DTD.validate(self, **options)
+    end
+
+    # True when the document is valid against its DTD.
+    def dtd_valid?(**options)
+      dtd_errors(**options).empty?
+    end
+
+    # Raise Moxml::DTD::ValidationError when the document is not DTD-valid;
+    # returns self when valid.
+    def validate_dtd!(**options)
+      errors = dtd_errors(**options)
+      return self if errors.empty?
+
+      raise Moxml::DTD::ValidationError.new(findings: errors)
+    end
+
+    # Naming-parity entry point: validate(:dtd) returns the findings array
+    # (like XSD::Schema#validate); other targets raise ArgumentError.
+    def validate(target = nil, **options)
+      case target
+      when :dtd
+        dtd_errors(**options)
+      when nil
+        raise ArgumentError, "validate requires a target, e.g. validate(:dtd)"
+      else
+        raise ArgumentError, "unsupported validation target: #{target.inspect}"
+      end
+    end
+
+    # Materialize declared default (and #FIXED) attribute values onto the
+    # DOM elements that omit them; returns self.
+    def apply_dtd_defaults!(**options)
+      Moxml::DTD.apply_defaults(self, **options)
+      self
     end
 
     private
