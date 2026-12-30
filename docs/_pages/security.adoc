@@ -88,9 +88,15 @@ same codes the attack corpus pins.
 The profile also parses strictly (recovery disabled) and never
 materializes DTD `ATTLIST` defaults. XInclude, XML catalogs and network
 access are off: an `xi:include` element stays an element and its `href` is
-never read. Large but linear inputs (long text, many attributes) are
-accepted and preserved without truncation — they do not amplify, and are
-bounded by their own size. (moxml-ts's DOM bridge separately refuses
+never read, and a parse carrying a `catalog:` option never consults it.
+Outside the profile both are opt-in
+(link:xml-catalogs-and-xinclude.html[XML catalogs and XInclude]):
+`Context#parse(..., catalog:)` resolves external DTD subsets and
+external entities through a catalog resolver, `xinclude: true` (or
+`Context#xinclude`) processes XInclude, and the resolver defaults to
+`no_network: true`. Large but linear inputs (long text, many attributes)
+are accepted and preserved without truncation — they do not amplify, and
+are bounded by their own size. (moxml-ts's DOM bridge separately refuses
 elements over 255 attributes as an engine representation limit.)
 
 === Adapter notes

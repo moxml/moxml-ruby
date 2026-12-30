@@ -515,6 +515,54 @@ XSLT 1.0 through engines that ship a processor (libxslt; leptris
 `Moxml::XsltError`s. Engines without a processor raise
 `Moxml::NotImplementedError` — the face is never silently absent.
 
+=== XML catalogs (OASIS XML Catalogs 1.1)
+
+Pins:: `spec/moxml/catalog/resolver_spec.rb`, `spec/moxml/catalog_integration_spec.rb`
+
+Moxml ships a pure-Ruby OASIS XML Catalogs 1.1 resolver
+(`Moxml::Catalog::Resolver`, see
+link:../_pages/xml-catalogs-and-xinclude[XML catalogs and XInclude]).
+The resolver implements the `system`, `rewriteSystem`, `systemSuffix`,
+`public`, `rewriteURI`, `uri`, `uriSuffix`, `delegateSystem`,
+`delegatePublic`, `delegateURI`, `nextCatalog` and `group` entries,
+`xml:base` resolution, `prefer` (`public`/`system`), public identifier
+whitespace normalization and RFC 3151 `urn:publicid:` unwrapping, and
+URI normalization per XML Catalogs 1.1 §6.3. Catalog files are cached
+by file fingerprint and revalidated on change; `nextCatalog` and
+delegations are cycle-guarded; resource failures recover per §8. The
+catalog list defaults to `XML_CATALOG_FILES` when `catalogs:` is
+omitted. The resolver is wired into external DTD subset and external
+entity resolution (`Context#parse(..., catalog:)`, `resolve_external:
+true`, `Moxml::Reference.parse(..., resolver:)`), XSD
+`xs:include`/`xs:import`/`xs:redefine`/`xs:override`
+(`Context#xsd_file`/`#xsd_set` with `catalog:`), XSLT
+`xsl:include`/`xsl:import` (`Context#xslt`/`#xslt_file` with
+`catalog:`/`base_uri:`) and XInclude hrefs. `no_network` (default on)
+and `allow_local_files` govern resource reads; a resolver built with
+the untrusted-document profile (`policy: :untrusted` or
+`with_policy`) is inert — no catalog file is loaded, no URI is opened.
+
+=== XInclude (XInclude 1.0)
+
+Pins:: `spec/moxml/x_include_spec.rb`
+
+XInclude processing is a pure-Ruby facade pass (`Moxml::XInclude`,
+`Context#xinclude`, or the opt-in `xinclude: true` parse option) so
+every adapter gets identical semantics. `xi:include` is never processed
+unless requested. Supported: `href` (defaulting to the containing
+document), `parse="xml"` (default) and `parse="text"` with `encoding`,
+`xpointer` (`element()`, `xpointer()` full pointers with `xmlns()`
+parts, `xpath()`, and `id()`), `xi:fallback` for resource errors,
+`xml:base` fixup relative to the include parent, namespace fixup
+preserving in-scope bindings, inclusion-loop detection over
+`(include location, xpointer)` pairs (fatal `Moxml::XIncludeError`),
+and recursive processing of included content. `accept` and
+`accept-language` are content-negotiation hints and are ignored.
+XInclude hrefs resolve through a catalog resolver when supplied and
+read through its local-file/`no_network` posture. Under the
+untrusted-document profile XInclude stays inert and an `xi:include`
+element remains an element with its `href` unread.
+
 === SAX
 
 Pins:: `spec/moxml/sax_spec.rb`

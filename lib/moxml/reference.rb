@@ -126,9 +126,16 @@ module Moxml
     # UTF-8 string the facade hands it.
     module_function
 
-    # Parse an XML string into a reference Document.
-    def parse(xml)
-      Parser.new(xml).parse
+    # Parse an XML string into a reference Document. When +resolver+ is
+    # given, external DTD subsets and external entities are resolved
+    # through the Moxml::Catalog resolver (moxml#918) before parsing.
+    def parse(xml, resolver: nil, base_uri: nil)
+      source = xml.to_s
+      if resolver
+        source = Catalog::Preprocessor.new(Catalog.resolve(resolver))
+          .process(source, base_uri: base_uri)
+      end
+      Parser.new(source).parse
     end
 
     # Document-order element names (the ordering face; bare local

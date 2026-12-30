@@ -1,0 +1,248 @@
+---
+title: XML catalogs and XInclude
+nav_order: 14
+---
+
+== XML catalogs and XInclude
+
+Moxml ships two document-composition standards in pure Ruby, uniform
+across adapters: an OASIS XML Catalogs 1.1 resolver and an XInclude 1.0
+processor. Both are **opt-in** — nothing is resolved or fetched unless
+requested through a parse option or an explicit API call — and both
+stay inert under the
+link:security.html[untrusted-document profile].
+
+== OASIS XML Catalogs 1.1
+
+`Moxml::Catalog::Resolver` maps external identifiers (DTDs, external
+entities, schemas, stylesheets, XInclude hrefs) and URI references
+through one or more OASIS XML Catalog entry files.
+
+[source,ruby]
+----
+resolver = Moxml::Catalog::Resolver.new(
+  catalogs: ["catalog.xml"],  # nil => XML_CATALOG_FILES
+  prefer: :public,            # :public (default) or :system
+  no_network: true,           # default: http(s) refused
+  allow_local_files: true,    # default: file: URIs readable
+)
+
+resolver.resolve_public("-//OASIS//DTD DocBook XML V4.1.2//EN")
+# => "file:///share/dtds/docbookx.dtd"
+resolver.resolve_system("http://example.com/doc.dtd")
+resolver.resolve_external(public_id: "-//Acme//DTD//EN",
+                          system_id: "acme.dtd")
+resolver.resolve_uri("http://example.com/schema.xsd")
+resolver.resolve_uri("inc.xsd", base_uri: "http://example.com/base/doc.xml")
+resolver.read("file:///tmp/doc.dtd")   # honours no_network/allow_local_files
+----
+
+=== Catalog list and environment
+
+* `catalogs:` (aliases `catalog_files:`, `paths:`) accepts a path, a
+  URI, an array of them, or a pre-parsed `Moxml::Catalog::Document`.
+* When `catalogs:` is omitted, the whitespace-separated paths in
+  `XML_CATALOG_FILES` are used (`Moxml::Catalog.default` /
+  `Moxml::Catalog.from_env` read it fresh). An empty
+  `XML_CATALOG_FILES` means no catalogs. Pass `env: false` to ignore
+  the environment.
+* `Moxml::Catalog.resolve(option)` coerces the `catalog:` parse option:
+  a `Resolver` passes through, a path/URI or Array becomes a catalog
+  list, a Hash is resolver keyword arguments, and `true`/`:env` reads
+  `XML_CATALOG_FILES`.
+
+=== Supported entries
+
+[cols="2,4"]
+|===
+| Entry | Behavior
+
+| `system`
+| Exact normalized `systemId` match (first in document order).
+
+| `rewriteSystem`
+| Longest matching `systemIdStartString` prefix replaced by
+  `rewritePrefix`.
+
+| `systemSuffix`
+| Longest matching `systemIdSuffix` suffix; returns the entry's `uri`.
+
+| `public`
+| Normalized `publicId` match (whitespace collapsed; RFC 3151
+  `urn:publicid:` URNs unwrapped on both sides).
+
+| `rewriteURI`, `uri`, `uriSuffix`
+| URI-reference resolution: exact `uri`, longest `rewriteURI` prefix,
+  longest `uriSuffix` suffix.
+
+| `delegateSystem`, `delegatePublic`, `delegateURI`
+| Delegates to the matching catalogs ordered by longest start string;
+  a failed delegation returns no match (it does not resume in the
+  calling catalog).
+
+| `nextCatalog`
+| Appends the referenced catalog(s) to the working list immediately
+  after the current catalog, in document order.
+
+| `group`
+| Inherits `prefer` and `xml:base` for contained entries; entry order
+  is unchanged.
+|===
+
+Resolution follows XML Catalogs 1.1 §7: system identifiers try
+`system`, `rewriteSystem`, `systemSuffix`, `delegateSystem`; public
+identifiers try `public`, `delegatePublic`; URI references try `uri`,
+`rewriteURI`, `uriSuffix`, `delegateURI`; `nextCatalog` catalogs are
+examined after the current catalog. `prefer="public"` (the default)
+considers public entries even when a system identifier is present;
+`prefer="system"` ignores them in that case. `xml:base` resolves on
+catalogs, groups and entries (including `nextCatalog`/`delegate*`
+`catalog` attributes); relative `uri`/`rewritePrefix` values are
+absolutized. Invalid, missing or non-catalog resources are ignored
+per §8, and delegation / `nextCatalog` cycles are guarded.
+
+=== Catalog cache
+
+Parsed catalog files are cached process-wide (`Moxml::Catalog::Cache`)
+keyed by resolved location and revalidated against the file's stat
+fingerprint (inode, size, mtime, ctime, realpath): editing a catalog
+file is picked up on the next resolution without an explicit reset.
+`Moxml::Catalog::Cache.clear!` (alias `reset!`) drops the cache;
+`cache: false` builds an uncached resolver.
+
+=== Wiring into parsing and schemas
+
+[source,ruby]
+----
+resolver = Moxml::Catalog::Resolver.new(catalogs: "catalog.xml")
+
+# External DTD subset + external entities (pure Ruby, before the adapter)
+doc = ctx.parse(xml, catalog: resolver, base_uri: path)
+doc = ctx.parse(xml, resolve_external: true, base_uri: path) # no catalog
+
+# Engine-free reference parser
+ref = Moxml::Reference.parse(xml, resolver: resolver, base_uri: path)
+
+# XSD xs:include / xs:import / xs:redefine / xs:override
+schema = ctx.xsd_file("main.xsd", catalog: resolver)
+schema = ctx.xsd_file("http://example.com/main.xsd", catalog: resolver)
+schema = ctx.xsd_set("main.xsd", "aux.xsd", catalog: resolver)
+
+# XSLT xsl:include / xsl:import
+sheet = ctx.xslt_file("style.xsl", catalog: resolver)
+sheet = ctx.xslt(source, base_uri: "style.xsl", catalog: resolver)
+
+# XInclude hrefs
+doc = ctx.parse(xml, xinclude: true, catalog: resolver)
+----
+
+* **External DTD and entities.** With `catalog:` (or
+  `resolve_external: true`) the DOCTYPE external subset is resolved
+  through the catalog or against the base URI, read through the
+  resolver, and its general entity declarations are folded into the
+  internal subset. Parameter entities in the DTD — including external
+  modules — are expanded. External general entity references in the
+  document are resolved and spliced with nesting and size limits.
+* **XSD.** The schema graph (root schema plus `xs:include`,
+  `xs:import`, `xs:redefine`, `xs:override` `schemaLocation`s) is
+  resolved through the catalog and prepared in a private temporary
+  directory with relative sibling file names, so engines resolve the
+  composition; the temporary directory is removed after compilation.
+* **XSLT.** `xsl:include` and `xsl:import` modules are fetched through
+  the catalog and inlined in document order, preserving stylesheet
+  namespace bindings; include cycles raise `Moxml::XsltError`.
+
+Failures to load a cataloged resource raise `Moxml::CatalogError` with
+`#uri` and a `#reason` code (`:resource_error`, `:network_disabled`,
+`:local_file_disabled`, `:unresolved_dtd`, `:policy_disabled`,
+`:unsupported_scheme`).
+
+== XInclude 1.0
+
+XInclude processing is opt-in:
+
+[source,ruby]
+----
+doc = ctx.parse(xml, xinclude: true)                    # parse option
+doc = ctx.parse(xml, xinclude: true, catalog: resolver)
+doc = ctx.xinclude(doc_or_xml, resolver: nil, base_uri: nil)
+Moxml::XInclude.process(doc, resolver: resolver, no_network: true)
+----
+
+Without one of these, an `xi:include` element is left untouched.
+
+[cols="2,4"]
+|===
+| Feature | Behavior
+
+| `href`
+| Resolved against the include element's base URI (document base plus
+  ancestor and own `xml:base`). Omitted or empty `href` selects from the
+  source document (requires `xpointer`; `parse="text"` includes the
+  serialized document).
+
+| `parse="xml"`
+| Default. The resource (or XPointer selection) is parsed, recursively
+  processed for nested `xi:include`, and merged into the tree.
+
+| `parse="text"`
+| The resource is decoded (UTF-8 default, or the `encoding` attribute)
+  and inserted as character data with no markup interpretation. No
+  `xml:base` fixup applies.
+
+| `xpointer`
+| `element()` child sequences and `element(id/...)`, `xpointer()`
+  full XPointers with leading `xmlns(prefix=uri)` parts, `xpath()`,
+  and simple `id('...')` expressions; `xpointer(/)` selects the whole
+  document. Unsupported schemes, failed evaluation and empty matches
+  are resource errors.
+
+| `xi:fallback`
+| Used on resource errors (unreadable or missing resource, malformed
+  included XML, XPointer failure). Fallback children are processed as
+  if they replaced the include. More than one fallback, or a stray
+  fallback, is a fatal error.
+
+| `xml:base` fixup
+| Top-level included elements whose base URI differs from the include
+  parent's base URI receive an `xml:base` equivalent (relative when
+  both are local files). An included element's own `xml:base` is
+  combined; selected elements inherit ancestor `xml:base` values.
+
+| Namespace fixup
+| In-scope namespace bindings needed by the included subtree are
+  carried on the top-level included element; an element in no default
+  namespace gains `xmlns=""` inside a host default namespace.
+
+| Inclusion loops
+| Processing tracks `(include location, xpointer)` pairs in the
+  inclusion chain; a repeat raises `Moxml::XIncludeError` with
+  `reason: :inclusion_loop` (fatal). Same resource with a different
+  xpointer is allowed.
+
+| `accept`, `accept-language`
+| Content-negotiation hints; ignored.
+|===
+
+A document-level `xi:include` is replaced by its single included
+element. `parse` values other than `xml`/`text`, `xpointer` with
+`parse="text"`, and unsupported `encoding` names raise
+`Moxml::XIncludeError` (`reason: :malformed_include` or
+`:fatal_error`). Unhandled resource errors raise
+`Moxml::XIncludeError` (`reason: :resource_error`) carrying `#href`.
+
+== Security posture
+
+* The untrusted-document profile (`policy: :untrusted`) keeps XML
+  catalogs and XInclude **off**: a `catalog:` option is never
+  consulted, external DTDs/entities are rejected by the policy guard
+  (`Moxml::ExternalEntityError`), and `xinclude: true` leaves
+  `xi:include` elements untouched without reading `href`.
+* A resolver created with `policy: :untrusted` (or via `with_policy`)
+  is inert: `disabled?` is true, resolutions return nil, and reads
+  raise `Moxml::CatalogError` (`reason: :policy_disabled`).
+* `Resolver` defaults to `no_network: true` (remote catalog files and
+  resources are refused with `:network_disabled`). `allow_local_files:
+  false` refuses `file:` reads with `:local_file_disabled`.
+* `Moxml::XInclude.process` defaults to `no_network: true`; when no
+  catalog resolver is supplied, hrefs are read from local files only.

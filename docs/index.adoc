@@ -33,6 +33,8 @@ differences are tracked in the link:_pages/divergences[divergence register].
 * **High performance** - Efficient node mapping and adapter optimization
 * **Thread-safe** - Safe for concurrent operations
 * **Complete node support** - Handle all XML node types
+* **XML Catalogs and XInclude** - OASIS XML Catalogs 1.1 resolution and
+  XInclude 1.0 processing in pure Ruby, uniform across adapters
 
 == Quick example
 

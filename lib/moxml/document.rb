@@ -296,6 +296,13 @@ module Moxml
     # Nokogiri-compatible: renaming a document node is a no-op
     def name=(_value); end
 
+    # Process XInclude 1.0 in this document (opt-in; see
+    # Moxml::XInclude). Returns self.
+    def xinclude(resolver: nil, base_uri: nil, no_network: true)
+      Moxml::XInclude.process(self, resolver: resolver, base_uri: base_uri,
+                                    no_network: no_network)
+    end
+
     def add_child(node)
       node = prepare_node(node)
 
