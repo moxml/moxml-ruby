@@ -199,6 +199,33 @@ Pins:: `spec/consistency/base_uri_spec.rb`, `spec/consistency/eol_normalization_
 
 * Modes: strict (errors raise) and recover (errors surface via
   `parse_diagnostics` / `parse_errors`, both `[{kind:, message:}]`).
+* Strict-lane well-formedness (#914): on the leptris lane a strict
+  parse runs `Moxml::StrictWF` before the engine. It checks the XML 1.0
+  (5th edition) / XML 1.1 grammar and the Namespaces in XML 1.0 / 1.1
+  constraints: names and QNames, character and entity references,
+  comments, processing instructions, CDATA, the XML declaration,
+  DOCTYPE and internal-subset grammar (ELEMENT, ATTLIST, ENTITY,
+  NOTATION, parameter entities), entity recursion and declared/parsed
+  entity rules, attribute-value normalization, `xml`/`xmlns` prefix and
+  URI constraints, attribute uniqueness by expanded name, character
+  validity and line-end normalization. Violations raise
+  `Moxml::ParseError` with `line`, `column`, `offset` and the violated
+  rule in the message (`(rule: <name>)`).
+* `Moxml::StrictWF.validate!(xml, skip_dup_detection: false)` validates
+  and returns nil; `Moxml::StrictWF.check!(xml, skip_dup_detection:
+  false)` validates and returns the text for the engine — the original
+  object untouched when no preparation is needed, otherwise a UTF-8
+  copy decoded from the BOM or declared encoding, line-end normalized,
+  with the declaration's encoding rewritten to `UTF-8` (and an
+  implausible version to `1.0`) and XML 1.1 restricted character
+  references materialized.
+* Entity preservation exemption: documents without a DOCTYPE keep
+  moxml's named-entity preservation contract — undeclared HTML entities
+  (`&nbsp;`, `&copy;`, ...) are passed through, not rejected. A DOCTYPE
+  internal subset (unless it has an external subset or parameter-entity
+  references, or the declaration says `standalone="yes"`) enforces the
+  entity-declared WFC.
+* Recover mode (`strict: false`) does not call the validator.
 * HUGE mode: over-cap text (> 10 MB) parses completely.
 * EOL normalization (XML 1.0 §2.11): CRLF → LF; bare CR → LF in text,
   CDATA, and parsed content; attribute-value CRLF collapses to one

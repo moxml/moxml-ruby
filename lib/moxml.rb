@@ -133,6 +133,7 @@ module Moxml
   autoload :VersionCompare, "moxml/version_compare"
   autoload :Context, "moxml/context"
   autoload :ParsePolicy, "moxml/parse_policy"
+  autoload :StrictWF, "moxml/strict_wf"
   autoload :Node, "moxml/node"
   autoload :Wrappers, "moxml/wrappers"
   autoload :NodeSet, "moxml/node_set"

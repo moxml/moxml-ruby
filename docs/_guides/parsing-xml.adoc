@@ -61,6 +61,39 @@ doc = Moxml.new.parse(xml, encoding: 'ISO-8859-1')
 doc = Moxml.new.parse(possibly_invalid_xml, strict: false)
 ----
 
+=== Strict well-formedness validation
+
+In strict mode the leptris lane runs `Moxml::StrictWF` before the
+engine builds the tree. It enforces the XML 1.0 (5th edition) / XML 1.1
+well-formedness grammar and Namespaces in XML 1.0 / 1.1 constraints,
+raising `Moxml::ParseError` with the violated rule name in the message:
+
+[source,ruby]
+----
+begin
+  Moxml.new(:leptris).parse('<r a="1" a="2"/>', strict: true)
+rescue Moxml::ParseError => e
+  # e.message includes "(rule: duplicate_attribute)"
+  puts e.line, e.column, e.offset
+end
+----
+
+The validator can also be called directly. `validate!` answers `nil`
+or raises; `check!` validates and returns the text for the engine,
+preparing UTF-16 and declared legacy encodings, line ends and XML 1.1
+restricted character references when needed:
+
+[source,ruby]
+----
+Moxml::StrictWF.validate!(xml)
+engine_xml = Moxml::StrictWF.check!(xml)
+----
+
+Recover-mode parsing (`strict: false`) is unchanged and does not run
+the validator. Documents without a DOCTYPE keep moxml's named-entity
+preservation (`&nbsp;`, `&copy;`); see the processing model reference
+for the full rule list and the entity-declared exemption.
+
 === Handling parse errors
 
 Catch and handle parsing errors:

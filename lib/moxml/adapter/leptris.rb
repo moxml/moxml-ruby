@@ -2684,6 +2684,20 @@ module Moxml
 
         def parse(xml, options = {}, _context = nil)
           xml_string = xml.is_a?(IO) || xml.is_a?(StringIO) ? xml.read : xml.to_s
+          # Strict-lane well-formedness pre-validation (issue #914): the
+          # engine's strict parser admits several XML 1.0/1.1 + Namespaces
+          # well-formedness errors, so the facade validates the document
+          # grammar before the engine sees it. check! also returns the
+          # engine-ready text: the original string when no preparation is
+          # needed, otherwise a UTF-8 copy with the declaration encoding
+          # rewritten and XML 1.1 restricted character references
+          # materialized. Recover mode (strict: false) is untouched.
+          if options[:strict]
+            xml_string = StrictWF.check!(
+              xml_string,
+              skip_dup_detection: options[:skip_dup_detection] == true,
+            )
+          end
           # Strict parse raises on bytes invalid in the effective
           # encoding (default UTF-8; declared non-UTF-8 encodings own
           # their validity) — the validating engines do this at load
