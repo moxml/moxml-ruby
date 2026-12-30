@@ -160,6 +160,44 @@ the model instead of calling the engines directly:
 | `Moxml::TOML.parse(input, strict: :toml_1_0)` (same strict TOML 1.0 grammar mode)
 |===
 
+== Identity corpus
+
+The format faces are pinned in the cross-runtime identity corpus
+(https://github.com/moxml/moxml-testsuite[moxml-testsuite],
+`tests/identity-corpus.json`) as three families — `yaml`, `json` and
+`toml` — asserted row-for-row by
+`spec/consistency/identity_corpus_spec.rb` here and by the Rust,
+Python and TypeScript runners:
+
+[cols="2,4,5"]
+|===
+| Family | Row shape | What each row commits
+
+| `yaml`
+| `id`, `input`, `value`; `id`, `input`, `documents`; `id`, `input`, `reject`
+| YAML 1.2 core-schema values (scalar tags, sequences, quoted and block scalars, comments, document markers), multi-document streams (`documents`; `null` for an empty document, `[]` for an empty stream) and rejected inputs.
+
+| `json`
+| `id`, `input`, `value`; `id`, `input`, `reject`
+| Strict RFC 8259 values (scalar types, nesting, string and Unicode escapes, exponent numbers, top-level scalars) and rejected inputs.
+
+| `toml`
+| `id`, `input`, `value`; `id`, `input`, `reject`
+| TOML tables (nested, dotted keys, inline tables and arrays of tables), string forms, integer radices, floats, the empty document and rejected inputs.
+|===
+
+Every row with `value` also asserts the semantic round-trip through
+the same face: parsing the serialized value answers the committed
+value again. Serialization bytes are not pinned by the identity
+corpus — the external TOML, YAML and JSON suites pin conformance,
+while the identity gate pins cross-runtime agreement on
+JSON-representable values. Datetime-bearing TOML rows are omitted
+because the runtimes materialize the four datetime shapes as different
+host types. The TypeScript engine faces (`yeptris-ts`) currently accept
+YAML flow syntax on JSON input and do not resolve YAML aliases, so
+alias rows and JSON-syntax-only rejections are omitted from the shared
+corpus and recorded as identity divergences in moxml-testsuite.
+
 == Errors
 
 Format parse failures raise `Moxml::FormatParseError`, a subclass of

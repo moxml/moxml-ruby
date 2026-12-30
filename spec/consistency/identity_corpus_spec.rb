@@ -63,6 +63,56 @@ RSpec.describe "identity corpus (moxml#878)" do
     end
   end
 
+  # The data-format families (yaml, json, toml): each row parses to its
+  # committed `value` and round-trips through the serializer (bytes are
+  # not pinned), or carries `documents` for a YAML stream, or `reject`
+  # for an input every runtime refuses. Every row runs through both the
+  # module face and the top-level convenience functions.
+  def format_failures(rows, parse:, serialize:, parse_stream: nil)
+    rows.filter_map do |row|
+      failure = format_row_failure(row, parse, serialize, parse_stream)
+      "#{row['id']}: #{failure}" if failure
+    rescue StandardError => e
+      "#{row['id']}: errored #{e.class}: #{e.message.lines.first}"
+    end
+  end
+
+  def format_row_failure(row, parse, serialize, parse_stream)
+    if row["reject"]
+      reject_failure(row, parse)
+    elsif row.key?("documents")
+      documents_failure(row, parse_stream)
+    else
+      value_failure(row, parse, serialize)
+    end
+  end
+
+  def reject_failure(row, parse)
+    parse.call(row["input"])
+    "parsed without error, want rejection"
+  rescue Moxml::ParseError
+    nil
+  end
+
+  def documents_failure(row, parse_stream)
+    got = parse_stream.call(row["input"])
+    return nil if got == row["documents"]
+
+    "documents got #{got.inspect}, want #{row['documents'].inspect}"
+  end
+
+  def value_failure(row, parse, serialize)
+    got = parse.call(row["input"])
+    unless got == row["value"]
+      return "got #{got.inspect}, want #{row['value'].inspect}"
+    end
+
+    reparse = parse.call(serialize.call(got))
+    return nil if reparse == row["value"]
+
+    "round-trip got #{reparse.inspect}, want #{row['value'].inspect}"
+  end
+
   it "carries the schema version and declared families" do
     expect(corpus["schema"]).to eq(Moxml::IdentityCases::SCHEMA)
     expect(corpus["generator"]).to match(/\Amoxml \S+\z/)
@@ -280,6 +330,59 @@ RSpec.describe "identity corpus (moxml#878)" do
       IdentityCorpusResults.record("streaming_c14n", failures)
       expect(failures).to be_empty,
                           "streaming_c14n failures:\n#{failures.join("\n")}"
+    end
+  end
+
+  it "answers every YAML row as the committed value, documents or rejection" do
+    rows = corpus.dig("cases", "yaml") || []
+    unless rows.empty?
+      failures = format_failures(
+        rows,
+        parse: Moxml::YAML.method(:parse),
+        serialize: Moxml::YAML.method(:serialize),
+        parse_stream: Moxml::YAML.method(:parse_stream),
+      ) + format_failures(
+        rows,
+        parse: Moxml.method(:parse_yaml),
+        serialize: Moxml.method(:serialize_yaml),
+        parse_stream: Moxml.method(:parse_yaml_all),
+      )
+      IdentityCorpusResults.record("yaml", failures)
+      expect(failures).to be_empty, "yaml failures:\n#{failures.join("\n")}"
+    end
+  end
+
+  it "answers every JSON row as the committed value or rejection" do
+    rows = corpus.dig("cases", "json") || []
+    unless rows.empty?
+      failures = format_failures(
+        rows,
+        parse: Moxml::JSON.method(:parse),
+        serialize: Moxml::JSON.method(:serialize),
+      ) + format_failures(
+        rows,
+        parse: Moxml.method(:parse_json),
+        serialize: Moxml.method(:serialize_json),
+      )
+      IdentityCorpusResults.record("json", failures)
+      expect(failures).to be_empty, "json failures:\n#{failures.join("\n")}"
+    end
+  end
+
+  it "answers every TOML row as the committed value or rejection" do
+    rows = corpus.dig("cases", "toml") || []
+    unless rows.empty?
+      failures = format_failures(
+        rows,
+        parse: Moxml::TOML.method(:parse),
+        serialize: Moxml::TOML.method(:serialize),
+      ) + format_failures(
+        rows,
+        parse: Moxml.method(:parse_toml),
+        serialize: Moxml.method(:serialize_toml),
+      )
+      IdentityCorpusResults.record("toml", failures)
+      expect(failures).to be_empty, "toml failures:\n#{failures.join("\n")}"
     end
   end
 end
