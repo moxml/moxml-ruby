@@ -87,6 +87,59 @@ lowercased (engine conformance note leptris/leptris#1013).
 Adapters without an engine HTML mode (REXML, LibXML) raise
 `Moxml::AdapterError`; Nokogiri parses through libxml2's HTML mode.
 
+The WHATWG input preprocessing runs on every `parse_html`:
+CRLF and lone CR normalise to LF; U+0000 is ignored in HTML content
+and becomes U+FFFD in foreign content, raw-text/RCDATA elements,
+comments and attribute values; consecutive text nodes produced by
+the engine are coalesced into one (DOM character insertion semantics).
+
+`parse_html(html, scripting: true)` evaluates the scripting flag:
+`noscript` content is parsed as raw text, as in a scripting browser.
+With the flag left off, `noscript` children parse as HTML.
+
+[source,ruby]
+----
+doc = Moxml.new(:leptris).parse_html(
+  %(<p><noscript><strong>A</strong></noscript></p>), scripting: true,
+)
+doc.at_xpath("//noscript").text   # => "<strong>A</strong>"
+----
+
+=== HTML fragments
+
+`Context#parse_html_fragment(html, context_tag: :body, scripting: false)`
+parses a WHATWG fragment under a context element (issue #353) and
+returns an `Moxml::HtmlFragment`. The context is an HTML tag name
+(`:body`, `:td`, `:select`, ...), including the table insertion
+modes, or a foreign context in html5lib's `<prefix> <tag>` form:
+
+[source,ruby]
+----
+fragment = Moxml.new(:leptris).parse_html_fragment("<g></g>", context_tag: "svg svg")
+fragment.children.first.namespace_uri
+# => "http://www.w3.org/2000/svg"
+
+desc = Moxml.new(:leptris).parse_html_fragment("<div>x</div>", context_tag: "svg desc")
+desc.children.first.name   # => "div" (SVG HTML integration point)
+----
+
+Supported prefixes are `html` (the default), `svg` and `math`; the
+MathML text integration points (`mi`, `mo`, `mn`, `ms`, `mtext`) and
+SVG integration points (`foreignObject`, `desc`, `title`) process
+their content with HTML rules, and foreign-content breakout tags
+surface at the fragment top level. The Nokogiri adapter passes a real
+context element to `Nokogiri::HTML5.fragment` and supports the same
+contexts (including `scripting: true` through Gumbo's
+`parse_noscript_content_as_text` option); its libxml2 HTML4
+`parse_html` lane has no scripting mode and raises for
+`scripting: true`.
+
+Conformance measured against html5lib-tests tree-construction is
+tracked in `moxml-testsuite` reports; the remaining engine-level
+divergences (fragment context scope checks, the current select
+parsing rules, foreign attribute namespaces, and template content
+serialization) are documented on moxml/moxml-ruby issue #915.
+
 == Streaming iteration — `iterparse`
 
 `Context#iterparse(xml, mode:)` / `iterparse_file(path, mode:)`
