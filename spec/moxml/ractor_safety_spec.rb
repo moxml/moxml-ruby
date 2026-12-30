@@ -699,6 +699,10 @@ RSpec.describe "Ractor safety" do
         require "moxml"
         Moxml::Adapter.load(:leptris)
         unresolved = Moxml.constants(false).select { |name| Moxml.autoload?(name) }
+        # Moxml::Native (the opt-in magnus engine) stays lazy by design:
+        # lib/moxml.rb leaves its autoload unresolved so the native
+        # extension loads only when the host opts in.
+        unresolved -= [:Native]
         [
           Moxml::Adapter::Leptris,
           Moxml::Adapter::CustomizedLeptris,
