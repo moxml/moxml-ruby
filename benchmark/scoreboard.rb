@@ -45,29 +45,19 @@ module Scoreboard
   # Measurement tolerance for the absolute parity gate: ratios move a
   # few percent run to run; a row must stay at or above this floor.
   PARITY_FLOOR = 0.95
-  # Rows under a known upstream regression or a decided permanent trade
-  # stay measured and published, but are paused from the lock's fail
-  # decision — otherwise the 10% trend tolerance flaps on the value and
-  # the lock signal is lost. Remove a regression entry when its issue
-  # lands; a permanent-trade entry (moxml#834) names the mechanism that
-  # sets the floor and stays.
-  # tiny-us rows: the ratio swings ~40% with the runner profile
-  # (nokogiri moves identically - 2026-10-26/27 investigation), so the
-  # 10% lock cannot hold on them; tracked, not gated.
+  # Rows whose ratio swings with the runner window are logged as paused
+  # and stay published without failing the lock (the 10% trend
+  # tolerance cannot hold on them). The structural traversal/build rows
+  # became parity rows with moxml-ruby#921 (lazy identity rows, the
+  # IdentityRowSet fast lane, the unprimed construction crossing, the
+  # per-context compiled XPath cache, the Builder markup face), so
+  # their old permanent-trade pauses are gone — a regression now fails
+  # the lock.
   KNOWN_REGRESSIONS = {
     "xpath //field (count)" =>
       "runner-window variance (2026-10-26/27: 1.91x-3.39x across runs)",
-    "xpath //field (each)" =>
-      "permanent trade #834: per-result wrapper mint repaid per sample " \
-      "after GC.start (engine C bulk mint; a materialized set iterates " \
-      "at parity)",
     "attr pairs listing" =>
       "runner-window variance (2026-10-26/27: 6.17x-8.48x across runs)",
-    "walk+read (warm)" =>
-      "runner-window variance (2026-10-26/27: 0.54x-0.76x across runs)",
-    "build add_element" =>
-      "permanent trade #834: engine add_element_full construction " \
-      "crossing (59% of the build; 0.82x-0.91x across runs)",
   }.freeze
 
   Field = Struct.new(:name, :unit, :value)
@@ -212,8 +202,9 @@ module Scoreboard
                                     -> { baseline_doc.xpath("//field").size },
                                     -> { moxml_doc.xpath("//field").size }],
         # Materialized results: what a consumer iterating the set pays.
-        # Structural (tracked, not parity): per-result wrapper mint.
-        "xpath //field (each)" => [:structural,
+        # Parity since #921: deferred bulk mint, lazy identity rows,
+        # per-context compiled XPath cache.
+        "xpath //field (each)" => [:parity,
                                    -> { baseline_doc.xpath("//field").each(&:name) },
                                    -> { moxml_doc.xpath("//field").each(&:name) }],
         "attr pairs listing" => [:parity,
@@ -223,22 +214,25 @@ module Scoreboard
                                    end
                                  end,
                                  -> { moxml_records.each(&:attribute_pairs) }],
-        # Structural (tracked, not parity): engine mint + GC.
-        "build add_element" => [:structural,
+        # Parity since #921: unprimed single-crossing construction.
+        "build add_element" => [:parity,
                                 -> { build_nokogiri },
                                 -> { build_moxml(moxml_ctx) }],
-        # Warm traversal is near parity but not reliably above it on
-        # every machine: tracked, not parity-gated.
-        "walk+read (warm)" => [:structural,
+        # Parity since #921: the Builder markup face.
+        "build Builder DSL" => [:parity,
+                                -> { build_builder_nokogiri },
+                                -> { build_builder_moxml(moxml_ctx) }],
+        # Parity since #921: lazy identity rows, no per-node ivar
+        # table, hot entity-safe readers, IdentityRowSet.
+        "walk+read (warm)" => [:parity,
                                -> { walk_nokogiri(baseline_doc) },
                                -> { walk_moxml(moxml_doc) }],
-        # Structural (tracked, not parity): per-node wrapper mint.
-        "walk+read (cold)" => [:structural,
+        "walk+read (cold)" => [:parity,
                                -> { walk_nokogiri(Nokogiri::XML(xml)) },
                                -> { walk_moxml(moxml_ctx.parse(xml)) }],
-        # Structural row: recurse through `children` and filter
-        # elements — the NodeSet machinery cost, cold.
-        "children recursion (cold)" => [:structural,
+        # Parity since #921: lazy element filtered rows and
+        # IdentityRowSet (children recursion, cold).
+        "children recursion (cold)" => [:parity,
                                         -> { children_nokogiri(Nokogiri::XML(xml)) },
                                         -> { children_moxml(moxml_ctx.parse(xml)) }],
         # The data-API row: the compiled plan against the typed
@@ -284,6 +278,38 @@ module Scoreboard
       end
     end
     doc
+  end
+
+  def build_builder_nokogiri
+    Nokogiri::XML::Builder.new do |xml|
+      xml.catalog do
+        300.times do |i|
+          xml.record(id: "r#{i}", kind: "k#{i % 3}") do
+            4.times do |j|
+              xml.field(name: "f#{j}", unit: "u#{j}") do
+                xml.text "value #{i}.#{j}"
+              end
+            end
+          end
+        end
+      end
+    end.doc
+  end
+
+  def build_builder_moxml(ctx)
+    ctx.build do
+      catalog do
+        300.times do |i|
+          record(id: "r#{i}", kind: "k#{i % 3}") do
+            4.times do |j|
+              field(name: "f#{j}", unit: "u#{j}") do
+                text "value #{i}.#{j}"
+              end
+            end
+          end
+        end
+      end
+    end
   end
 
   def walk_nokogiri(doc)
@@ -510,10 +536,11 @@ module Scoreboard
     lines << adoc_table(results)
     lines << ""
     lines << "*Parity rows* must stay at or above the 0.95 measurement " \
-             "floor. *Structural rows* are measured and trend-locked " \
-             "(10% regression tolerance); the rows still below parity " \
-             "are a decided permanent trade (moxml-ruby#834), not " \
-             "evaluator work. *Data API* rows are informational."
+             "floor; the structural traversal and build rows joined " \
+             "parity with moxml-ruby#921 (lazy identity rows, the " \
+             "IdentityRowSet fast lane, unprimed construction, the " \
+             "per-context compiled XPath cache, the Builder markup " \
+             "face). *Data API* rows are informational."
     lines << ""
     block = "#{ADOC_BEGIN}\n#{lines.join("\n")}#{ADOC_END}"
     File.write(ADOC_PATH, text.sub(pattern, block))
@@ -531,11 +558,10 @@ module Scoreboard
       "",
       markdown_table(results),
       "",
-      "Parity rows are the commitment (0.95 measurement floor); " \
-      "structural rows are tracked (10% regression tolerance) — " \
-      "remaining rows below parity are a decided permanent trade " \
-      "(wrapper mint; moxml-ruby#834), documented in " \
-      "`benchmark/README.md`.",
+      "Parity rows are the commitment (0.95 measurement floor); the " \
+      "structural traversal and build rows joined parity with " \
+      "moxml-ruby#921 (lazy identity rows, IdentityRowSet, unprimed " \
+      "construction, per-context XPath cache, Builder markup face).",
     ]
     File.write(MARKDOWN_PATH, "#{lines.join("\n")}\n")
     warn "scoreboard: wrote #{MARKDOWN_PATH}"

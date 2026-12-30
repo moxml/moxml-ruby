@@ -7,18 +7,42 @@ nav_order: 11
 
 === State of the art, honestly stated
 
-Moxml wins every parity row on the published scoreboard — parse
-3.05x, attr pairs listing 7.35x, xpath count 3.04x, serialize 1.62x
-of raw nokogiri — and loses exactly the structural rows, all at one
-known place: the per-node wrapper mint and the per-read Ruby frame
-(the facade's reads sit at ~331ns; the binding's own native read is
-71ns — the difference is one `bind_call` frame, the same cost every
-Ruby-level wrapper pays). The asks that remove the last frame are
-filed upstream with the floor tables (leptris-ruby#622: hot C reads
-parameterized by subclass or a hydrated columnar walk,
-klass-injected result mint, C set-attribute); adoption is
-face-probed and lands behind gates the day upstream ships, the same
-pattern as the six bulk-crossing surfaces already adopted.
+In a `SCORE_FORCE=1` smoke run of this branch on a busy shared M1
+(Ruby 4.1.0, leptris 1.10.27.0, 1-minute load 92.8, 9 repetitions),
+moxml meets raw nokogiri at parity on every scoreboard row, including
+the structural traversal and build rows that were the last gap
+(moxml-ruby#921): parse 2.98x, serialize 1.95x, attr pairs listing
+7.33x, xpath count 1.76x, xpath each 1.46x, build add_element 1.09x,
+Builder DSL 2.15x, walk+read warm 1.26x, walk+read cold 0.97x,
+children recursion 1.23x. The generated block below is the committed
+2026-12-28 quiet-machine baseline (measured on the pre-#921 code);
+the performance and release workflows refresh both the baseline JSON
+and the blocks with a publishable measurement.
+
+The structural win is architectural, not a timing trick:
+
+* The engine walk hands out lazy identity rows — C-minted wrappers
+  with no Ruby ivar table until a caller touches them. Document-level
+  entity/keep flags and the context live in one shared per-document
+  state word read by reference; a clean-parsed document that later
+  turns entity-bearing deopts the hot raw text reader so `text` still
+  restores markers.
+* `NodeSet::IdentityRowSet` serves `children`/`elements` rows without
+  per-node adoption or priming; element lists filter the primed child
+  memo instead of paying the C element-children crossing per element.
+* Compiled XPath handles and expression gate verdicts are cached per
+  `Context` (one Hash lookup, not three shared-LRU Mutex probes),
+  namespace evaluation reuses the cached pairs-set pointer, and the
+  deferred bulk row mint is promoted once on iteration.
+* The build path mints through an unprimed single crossing (no
+  contract ivars per node), skips the wrapper-side parent link the
+  engine resolves natively, skips the document-wide wrapper-cache
+  clear for childless text writes, and the Builder markup face writes
+  straight into one buffer with escape-fast text/attribute checks.
+* The pure-Ruby lane's remaining gap is the `elements` accessor on a
+  cold tree (~0.6x; warm ~1.6x): the C element-children face has no
+  version memo and every leaf pays a NodeSet boundary. `children`
+  recursion — the walk shape — is at parity.
 
 Speed is the declared non-semantic channel: none of it is bought
 with answers. The link:conformance.html[conformance dataset] runs
@@ -53,6 +77,42 @@ Measurement: Ruby 3.3.14, leptris 1.10.19.0, nokogiri 1.20.0, 2026-12-28T07:38:2
 
 *Parity rows* must stay at or above the 0.95 measurement floor. *Structural rows* are measured and trend-locked (10% regression tolerance); the rows below parity are a decided permanent trade (moxml-ruby#834) — the per-node / per-result wrapper mint (leptris C mint; ask leptris-ruby#808), not evaluator work. *Data API* rows are informational.
 // SCOREBOARD:END
+
+Measurement note: the generated block above is the committed
+2026-12-28 quiet-machine baseline (`benchmark/scoreboard.json`,
+ruby 3.3.14, leptris 1.10.19.0), measured before moxml-ruby#921. The
+current branch was smoke-measured with `SCORE_FORCE=1` on a busy
+shared M1 (the load gate refuses publishable numbers above half the
+CPU count; these are directional, not publishable): Ruby 4.1.0,
+leptris 1.10.27.0, nokogiri 1.20.0, 1-minute load 92.82, 9
+repetitions.
+
+[cols="2,1,1",options="header"]
+|===
+| Row | Ratio | Kind
+| `parse` | 2.98x | parity
+| `serialize` | 1.95x | parity
+| `xpath //field (count)` | 1.76x | parity
+| `xpath //field (each)` | 1.46x | parity
+| `attr pairs listing` | 7.33x | parity
+| `build add_element` | 1.09x | parity
+| `build Builder DSL` | 2.15x | parity
+| `walk+read (warm)` | 1.26x | parity
+| `walk+read (cold)` | 0.97x | parity
+| `children recursion (cold)` | 1.23x | parity
+| `plan records (typed)` | 1.09x | data
+|===
+
+Every parity row measured at or above the 0.95 floor; the structural
+traversal and build rows joined parity with moxml-ruby#921 (lazy
+identity rows, the IdentityRowSet fast lane, unprimed construction,
+the per-context compiled XPath cache, the Builder markup face).
+Re-run `SCORE_PUBLISH=1 bundle exec ruby benchmark/scoreboard.rb` on a
+quiet machine (or the `performance` workflow) to refresh the
+committed baseline and the generated block. The allocation-budget
+gates in `spec/performance/structural_parity_spec.rb` (run by
+`rake spec:performance` in CI) fail a regression that reintroduces
+per-node adoption, priming, or per-query cache churn.
 
 === Native engine lane (`Moxml::Native`)
 
@@ -94,7 +154,13 @@ lane, the leptris adapter lane and raw Nokogiri on the same catalog
 with the scoreboard protocol (CPU-time medians, interleaved, warmups
 discarded, GC between samples, load gate; `SCORE_FORCE=1` is a smoke
 override and numbers are not publishable). `SCORE_LOCK=1` requires
-every native row to be at or above 1.0x raw Nokogiri.
+every native row to be at or above 1.0x raw Nokogiri. The optional
+`native` CI workflow builds the extension with `rake native:build` on
+Ruby 3.3 and runs the native specs; a local Ruby 3.3 build of the same
+magnus 0.9.5 extension loads (`Moxml::Native.available?` is true) and
+serves parse/xpath, with the native rows in the table below at parity
+(the leptris column predates moxml-ruby#921 — see the smoke table
+above for current leptris ratios).
 
 [cols="2,1,1,1,1,1",options="header"]
 |===
