@@ -21,7 +21,7 @@ module Moxml
     # @return [String, nil] the DOCTYPE name
     # @raise [NotImplementedError] if the adapter doesn't implement doctype_name
     def name
-      adapter.doctype_name(@native)
+      adapter.doctype_name(native)
     end
 
     # Returns the DOCTYPE external ID
@@ -29,7 +29,7 @@ module Moxml
     # @return [String, nil] the external ID
     # @raise [NotImplementedError] if the adapter doesn't implement doctype_external_id
     def external_id
-      adapter.doctype_external_id(@native)
+      adapter.doctype_external_id(native)
     end
 
     # Returns the DOCTYPE system ID
@@ -37,7 +37,7 @@ module Moxml
     # @return [String, nil] the system ID
     # @raise [NotImplementedError] if the adapter doesn't implement doctype_system_id
     def system_id
-      adapter.doctype_system_id(@native)
+      adapter.doctype_system_id(native)
     end
 
     # Returns the DOCTYPE internal subset source text (without the
@@ -46,7 +46,7 @@ module Moxml
     #
     # @return [String, nil]
     def internal_subset
-      adapter.doctype_internal_subset(@native)
+      adapter.doctype_internal_subset(native)
     end
 
     # Returns the primary identifier for this doctype

@@ -318,6 +318,16 @@ module Moxml
         defined?(::Leptris::XML::NativeNode) &&
         ::Leptris::XML::NativeNode.method_defined?(:add_element_full)
 
+      # The unprimed construction face: same single-crossing
+      # create+attach+attributes mint (plus the engine version bump),
+      # but the wrapper carries NO contract ivars — lazy identity rows
+      # read the document state by reference, so the build path pays
+      # no ivar-table allocation per node.
+      ADD_ELEMENT_WRAPPED =
+        defined?(::Leptris::XML::Native) &&
+        ::Leptris::XML::Native.respond_to?(:create_element_with_attrs_wrapped)
+      EMPTY_ATTRS = [].freeze
+
       # leptris-ruby#460: set-text by document+address, kind-dispatched
       # in C — no binding twin mint per write. Face-probed, not
       # version-gated (the floor admits bindings without it).
@@ -558,6 +568,24 @@ module Moxml
       BINDING_OF_CAP = 8_192
       BINDING_OF_KEY = :__moxml_leptris_binding_of__
       NATIVE_DOC_ROOTS_KEY = :__moxml_leptris_native_doc_roots__
+
+      # Per-document contract state for lazy identity rows (see
+      # identity_state): the state is a two-slot array stored on the
+      # binding document's native_cache under DOC_STATE_KEY (the
+      # cache's other keys are Integer addresses, so no collision).
+      # Flags word:
+      #   bit 0  entity-marker bearing (:entity_markers != false)
+      #   bit 1  retains native entity references (:keep_entity_refs)
+      #   bit 2  children_read splice-safe on this binding
+      DOC_STATE_KEY = :__moxml_document_state__
+      DOC_STATE_NO_DOCUMENT = [0, nil].freeze
+      DOC_STATE_ENTITY_BEARING = 1
+      DOC_STATE_KEEP_REFS = 2
+      DOC_STATE_SPLICE_SAFE = 4
+      DOC_STATE_XPATH_NAME_STALE = 8
+      DOC_STATE_CLEAN_FAST = 4 # entity-free (bits 0-1 clear) + splice-safe
+      DOC_STATE_ENTITY_BITS =
+        [DOC_STATE_ENTITY_BEARING, DOC_STATE_KEEP_REFS].freeze
 
       class << self
         # The engine capability report (#493): one structured face
@@ -867,13 +895,127 @@ module Moxml
         end
 
         def mark_entity_markers(native_document)
-          doc = if native_document.is_a?(NN)
-                  to_binding(native_document)
-                else
-                  native_document
-                end
-          attachments.set(doc, :entity_markers, true)
+          doc = binding_document_for_state(native_document)
+          return unless doc
+
+          set_entity_markers(doc, true)
           bump_serialize_generation
+        end
+
+        # Per-document contract state for lazy identity rows. The state
+        # lives on the binding document's own native_cache under a
+        # Symbol key (native_cache's address keys are Integers, so no
+        # collision) and is shared by every identity row of the
+        # document by reference:
+        #
+        #   state[0] — flags word:
+        #     bit 0  entity-marker bearing (:entity_markers != false;
+        #            conservative default for an unrecorded document)
+        #     bit 1  retains native entity references (:keep_entity_refs)
+        #     bit 2  children_read splice-safe on this binding
+        #   state[1] — facade Context
+        #
+        # Every flag write goes through set_entity_markers /
+        # set_keep_entity_refs so the word never drifts from the
+        # document's attachments; rows read it by reference, so a flip
+        # needs no per-wrapper stamp invalidation. The state dies with
+        # the binding document, like the attachment record.
+        def binding_document_for_state(native_document)
+          if native_document.is_a?(::Leptris::XML::Document)
+            native_document
+          elsif native_document.is_a?(NN)
+            native_document.native_document
+          elsif native_document.is_a?(::Moxml::Node)
+            native = native_document.native
+            native if native.is_a?(::Leptris::XML::Document)
+          elsif NATIVE_READ_LAYER
+            to_binding(native_document)
+          end
+        rescue ::Leptris::XML::Error, NoMethodError
+          nil
+        end
+
+        def attachment_document_flags(doc)
+          flags = 0
+          flags |= DOC_STATE_ENTITY_BEARING unless
+            attachments.get(doc, :entity_markers) == false
+          flags |= DOC_STATE_KEEP_REFS if
+            attachments.get(doc, :keep_entity_refs) == true
+          flags |= DOC_STATE_SPLICE_SAFE if children_read_splice_safe?
+          flags |= DOC_STATE_XPATH_NAME_STALE if
+            attachments.get(doc, :xpath_name_stale)
+          flags
+        end
+
+        def identity_state(node)
+          doc = node.native_document
+          return DOC_STATE_NO_DOCUMENT unless doc
+
+          cache = doc.native_cache
+          state = cache[DOC_STATE_KEY]
+          return state if state
+
+          state = [attachment_document_flags(doc), nil]
+          cache[DOC_STATE_KEY] = state
+          state
+        end
+
+        # Called when a Document wrapper is built: records the context
+        # and seeds the flags from the current attachments.
+        def register_document_state(native_document, context)
+          return unless NATIVE_READ_LAYER
+
+          doc = binding_document_for_state(native_document)
+          return unless doc.is_a?(::Leptris::XML::Document)
+
+          cache = doc.native_cache
+          state = cache[DOC_STATE_KEY]
+          if state
+            state[1] = context if context
+          else
+            cache[DOC_STATE_KEY] = [attachment_document_flags(doc), context]
+          end
+          doc
+        rescue ::Leptris::XML::Error, NoMethodError
+          nil
+        end
+
+        def set_entity_markers(native_document, value)
+          doc = binding_document_for_state(native_document)
+          return unless doc
+
+          attachments.set(doc, :entity_markers, value)
+          update_document_state_flag(doc, DOC_STATE_ENTITY_BEARING, value != false)
+        end
+
+        def set_keep_entity_refs(native_document, value)
+          doc = binding_document_for_state(native_document)
+          return unless doc
+
+          attachments.set(doc, :keep_entity_refs, value)
+          update_document_state_flag(doc, DOC_STATE_KEEP_REFS, value == true)
+        end
+
+        def update_document_state_flag(doc, bit, on)
+          return unless NATIVE_READ_LAYER
+
+          state = doc.native_cache[DOC_STATE_KEY]
+          return unless state
+
+          flags = state[0]
+          was_on = flags.anybits?(bit)
+          state[0] = on ? (flags | bit) : (flags & ~bit)
+          # A clean-parsed document that later becomes entity-bearing
+          # (moved markers, retained entity references) invalidates the
+          # hot classes' raw text reader: the hot classes exist only
+          # for entity-free parses, and their fast text reader skips
+          # the marker restore. Removing the hot reader restores the
+          # inherited state-checked Element#text for every wrapper.
+          if on && !was_on &&
+              DOC_STATE_ENTITY_BITS.include?(bit) &&
+              !(RactorLocal.available? && !RactorLocal.main?)
+            deopt_hot_text!
+          end
         end
 
         def to_binding(node)
@@ -993,8 +1135,52 @@ module Moxml
             # overrides below plain-dispatch the native reads
             # (leptris-ruby#463 completed the surface: every contract
             # face is a C method at 50-84ns).
+            # Lazy identity contract (structural-perf): rows handed out
+            # by the C mint and children_read are identity wrappers with
+            # NO Ruby ivars until a caller touches them. @native is self
+            # (unset = self), the adapter is the class itself, and the
+            # context plus document-level entity flags come from the
+            # document's shared contract state (registered when the
+            # Document wrapper is built, updated on every flag flip) —
+            # so a fresh row answers the full node contract without an
+            # ivar table allocation.
+            module LazyContract
+              def native
+                @native || self
+              end
+
+              def adapter
+                ::Moxml::Adapter::Leptris
+              end
+
+              def context
+                @context || ::Moxml::Adapter::Leptris.identity_state(self)[1]
+              end
+
+              def identity_native?
+                native.equal?(self)
+              end
+
+              def entity_bearing?
+                ::Moxml::Adapter::Leptris.identity_state(self)[0]
+                  .anybits?(::Moxml::Adapter::Leptris::DOC_STATE_ENTITY_BEARING)
+              end
+
+              def entity_marker_key
+                return @entity_marker_key if defined?(@entity_marker_key)
+
+                doc = native_document
+                @entity_marker_key =
+                  ::Moxml::Adapter::Leptris.entity_marker_key(doc)
+              end
+            end
+
             ELEMENT = Class.new(::Leptris::XML::NativeNode) do
               alias_method :native_name, :name
+              # Unshadowed element-children face: Element#elements
+              # aliases the contract #element_children onto #elements,
+              # so the bulk C face is captured before the includes.
+              alias_method :native_element_children, :element_children
               # The C nn_document (the BINDING document handle) is
               # captured before Moxml::Node#document shadows it —
               # the construction fast path needs the binding doc,
@@ -1002,6 +1188,12 @@ module Moxml
               alias_method :native_document, :document
               include ::Moxml::Node
               include ::Moxml::Element
+              include LazyContract
+
+              def node_type_cached
+                :element
+              end
+              private :node_type_cached
 
               # Memo form kept: a warm read is an ivar hit (~30ns
               # vs the C call's 84ns); the cold read drops the
@@ -1009,11 +1201,71 @@ module Moxml
               def name
                 @name ||= native_name
               end
+
+              # Element#text fast path: the C text_read face serves the
+              # aggregated text from the binding's version-stamped read
+              # memo (no allocation, no adapter crossing, no per-wrapper
+              # ivar memo for the common entity-free document — the
+              # wrapper stays ivar-free through a walk). Entity-bearing
+              # documents take the generic contract (memo + restore).
+              def text
+                doc = native_document
+                state = doc &&
+                  doc.native_cache[::Moxml::Adapter::Leptris::DOC_STATE_KEY]
+                state ||= ::Moxml::Adapter::Leptris.identity_state(self)
+                return super if state[0].anybits?(1)
+
+                text_read
+              end
+
+              # Element-only children on a clean document: the subtree
+              # prime already memoized this element's child array
+              # (children_read), and every element-kind child is an
+              # identity wrapper carrying Moxml::Element — so the
+              # elements face filters that memo instead of paying the
+              # C element-children crossing's per-call buffer fetch.
+              # The same mutation clock gates the memo; documents that
+              # are not clean take the generic contract.
+              def elements
+                doc = native_document
+                state = doc &&
+                  doc.native_cache[::Moxml::Adapter::Leptris::DOC_STATE_KEY]
+                state ||= ::Moxml::Adapter::Leptris.identity_state(self)
+                unless (state[0] & 7) ==
+                    ::Moxml::Adapter::Leptris::DOC_STATE_CLEAN_FAST
+                  return super
+                end
+
+                ctx = state[1]
+                return super unless ctx
+
+                generation = ctx.children_generation
+                if @elements_gen != generation
+                  @elements = nil
+                  @elements_gen = generation
+                end
+                return @elements if @elements
+
+                kids = children_read
+                rows = if kids.all?(::Moxml::Element)
+                         kids
+                       else
+                         kids.grep(::Moxml::Element)
+                       end
+                @elements = NodeSet::IdentityRowSet.new(rows, ctx, self)
+              end
             end
             TEXT = Class.new(::Leptris::XML::NativeNode) do
               alias_method :native_content, :content
+              alias_method :native_document, :document
               include ::Moxml::Node
               include ::Moxml::Text
+              include LazyContract
+
+              def node_type_cached
+                :text
+              end
+              private :node_type_cached
 
               # Text#content's memo + entity restore and raw_content's
               # re-key are the contract; the backing read drops the
@@ -1023,8 +1275,15 @@ module Moxml
             end
             CDATA = Class.new(::Leptris::XML::NativeNode) do
               alias_method :native_content, :content
+              alias_method :native_document, :document
               include ::Moxml::Node
               include ::Moxml::Cdata
+              include LazyContract
+
+              def node_type_cached
+                :cdata
+              end
+              private :node_type_cached
 
               def content
                 native_content
@@ -1032,8 +1291,15 @@ module Moxml
             end
             COMMENT = Class.new(::Leptris::XML::NativeNode) do
               alias_method :native_content, :content
+              alias_method :native_document, :document
               include ::Moxml::Node
               include ::Moxml::Comment
+              include LazyContract
+
+              def node_type_cached
+                :comment
+              end
+              private :node_type_cached
 
               # The nil bridge stays for floor-admitted bindings
               # where the native face answers nil for comment-kind
@@ -1047,8 +1313,15 @@ module Moxml
             end
             PROCESSING_INSTRUCTION = Class.new(::Leptris::XML::NativeNode) do
               alias_method :native_content, :content
+              alias_method :native_document, :document
               include ::Moxml::Node
               include ::Moxml::ProcessingInstruction
+              include LazyContract
+
+              def node_type_cached
+                :processing_instruction
+              end
+              private :node_type_cached
 
               # Same nil bridge as Comment (leptris-ruby#344); the
               # separating whitespace after the target is not content
@@ -1083,26 +1356,21 @@ module Moxml
             # Bindings >= 1.9.194.1 (the floor) carry unshadowed
 
             module Reads
-              # Document-level traversal facts are memoized per
-              # wrapper in one Integer stamp ivar:
+              # Document-level traversal facts in the stamp shape the
+              # prewrapped traversal and the embedded contract slots
+              # (leptris-ruby#808) carry:
               #   (generation << 2) | (entity_bearing ? 2 : 0) |
               #                        (keep_entity_refs ? 1 : 0)
-              # — an ivar read + compare per bare read, versus the
-              # old doc-WeakMap hit which cost a bind_call plus a map
-              # lookup, more than the attribute read itself. Both
-              # facts are document-level, so the prewrapped traversal
-              # hands the stamp down the tree: a fresh child skips
-              # its own document climb and keep-refs probe. A stale
-              # generation re-derives; stamps die with their wrappers
-              # (wrapper lifetime = doc scope).
+              # Derived from the document's shared contract state, so
+              # a flag flip is visible by reference without a
+              # per-wrapper stamp write.
               def doc_state_stamp(gen = ::Moxml::Adapter::Leptris.serialize_generation)
-                stamp = embedded_doc_stamp
-                return stamp if stamp && (stamp >> 2) == gen
-
-                bearing = ::Moxml::Adapter::Leptris.entity_bearing?(self)
-                keep = ::Moxml::Adapter::Leptris.native_keep_entity_refs?(self)
-                self.embedded_doc_stamp =
-                  (gen << 2) | (bearing ? 2 : 0) | (keep ? 1 : 0)
+                flags = ::Moxml::Adapter::Leptris.identity_state(self)[0]
+                bearing =
+                  flags.anybits?(::Moxml::Adapter::Leptris::DOC_STATE_ENTITY_BEARING)
+                keep =
+                  flags.anybits?(::Moxml::Adapter::Leptris::DOC_STATE_KEEP_REFS)
+                (gen << 2) | (bearing ? 2 : 0) | (keep ? 1 : 0)
               end
 
               # Document-state stamp slot: plain wrappers keep it in an
@@ -1117,36 +1385,27 @@ module Moxml
                 @doc_entity_stamp = value
               end
 
+              # Marker presence is a document-level fact held in the
+              # document's shared contract state: one array slot read
+              # by reference, no per-wrapper stamp ivar and no
+              # generation hop. A flag flip updates the word every
+              # identity row already points at.
               def doc_entity_bearing?
-                stamp = embedded_doc_stamp
-                gen = ::Moxml::Adapter::Leptris.serialize_generation
-                return stamp.allbits?(2) if stamp && (stamp >> 2) == gen
-
-                doc_state_stamp(gen).allbits?(2)
+                ::Moxml::Adapter::Leptris.identity_state(self)[0]
+                  .anybits?(::Moxml::Adapter::Leptris::DOC_STATE_ENTITY_BEARING)
               end
 
-              # The resolved stamp; the prewrapped traversal hands it
-              # down the tree so a fresh child skips its own document
-              # climb.
+              # The verdict in the stamp shape the generic prewrapped
+              # adoption compares.
               def doc_entity_stamp
-                doc_state_stamp
+                ::Moxml::Adapter::Leptris.identity_state(self)[0] &
+                  ::Moxml::Adapter::Leptris::DOC_STATE_ENTITY_BEARING
               end
 
-              def inherit_document_state(parent, stamp = nil)
-                # The parent's own children call resolved the
-                # document-level state for this generation, and
-                # parent and child share the document. The traversal
-                # hoists the parent's stamp; a parent without the
-                # leptris Identity stamp protocol (a plain wrapper)
-                # makes the child resolve its own state.
-                self.embedded_doc_stamp =
-                  if stamp
-                    stamp
-                  elsif parent.respond_to?(:doc_state_stamp)
-                    parent.doc_state_stamp
-                  else
-                    doc_state_stamp
-                  end
+              def inherit_document_state(_parent, _stamp = nil)
+                # Document-level state is read by reference from the
+                # document's shared contract state; nothing to copy
+                # per wrapper.
               end
 
               def [](key)
@@ -1201,8 +1460,6 @@ module Moxml
               # delegates the entity-bearing / non-UTF-8 cases here.
               alias_method :__text_ruby, :text
             end
-            ELEMENT.include(Reads)
-            TEXT.include(Reads)
 
             # leptris-ruby#503: name_read joins attr_read/text_read as
             # the unshadowed contract faces. With them, the hot reads
@@ -1223,23 +1480,18 @@ module Moxml
 
             if NN.method_defined?(:text_read)
               module TextContractReads
-                # The stamp fast path is inlined (same ivar protocol
-                # as Reads#doc_entity_bearing?, which stays the
-                # single writer on recompute) — the two frames it
-                # saves are ~20% of the cold read.
+                # Content memo stays (a repeated read is an ivar hit);
+                # the entity verdict comes from the shared document
+                # state instead of a per-wrapper generation stamp.
                 def content
                   value = @content
                   return value if value
 
                   value = text_read
-                  stamp = embedded_doc_stamp
-                  if stamp && (stamp >> 2) == ::Moxml::Adapter::Leptris.serialize_generation
-                    if stamp.allbits?(2)
-                      value = ::Moxml::Adapter::Leptris.restore_entities(
-                        value, ::Moxml::Adapter::Leptris.native_entity_marker_key(self)
-                      )
-                    end
-                  elsif doc_entity_bearing?
+                  flags = ::Moxml::Adapter::Leptris.identity_state(self)[0]
+                  if flags.anybits?(
+                    ::Moxml::Adapter::Leptris::DOC_STATE_ENTITY_BEARING,
+                  )
                     value = ::Moxml::Adapter::Leptris.restore_entities(
                       value, ::Moxml::Adapter::Leptris.native_entity_marker_key(self)
                     )
@@ -1270,42 +1522,23 @@ module Moxml
             # address faces serve direct adapter consumers.
             if NN.method_defined?(:children_read)
               module ChildReads
+                # Clean-document fast lane: the shared state word says
+                # entity-free, no retained entity refs, splice-safe on
+                # this binding — hand the C children array to NodeSet
+                # as lazy identity rows (no per-child adoption or
+                # priming; wrappers materialize on access). Every other
+                # document state takes the generic path.
                 def children
-                  ctx = context
-                  generation = ctx.children_generation
-                  if children_gen != generation
-                    children_memo_clear
-                    self.children_gen = generation
+                  doc = native_document
+                  state = doc &&
+                    doc.native_cache[::Moxml::Adapter::Leptris::DOC_STATE_KEY]
+                  state ||= ::Moxml::Adapter::Leptris.identity_state(self)
+                  if (state[0] & 7) ==
+                      ::Moxml::Adapter::Leptris::DOC_STATE_CLEAN_FAST
+                    NodeSet::IdentityRowSet.new(children_read, state[1], self)
+                  else
+                    super
                   end
-                  memo = children_memo
-                  return memo if memo
-
-                  adapter = ::Moxml::Adapter::Leptris
-                  # Stamp low bits (entity-bearing = 2, keep-entity-
-                  # refs = 1) are document-level facts resolved once
-                  # per document generation and inherited down the
-                  # prewrapped walk — checking the stamp replaces the
-                  # per-element keep-refs probe (doc bind_call +
-                  # attachment lookup: ~500us on the cold walk). A
-                  # document retaining native entity references
-                  # cannot take the mint lane: the C mint registers
-                  # five kinds and answers any other as a base shell
-                  # without its kind, so the reference came back a
-                  # plain Node.
-                  self.children_memo =
-                    if doc_state_stamp.anybits?(3) ||
-                        # Splice-unsafe builds (1.9.381.0,
-                        # leptris-ruby#545): the cached face's
-                        # child list no longer reflects
-                        # splices — the adapter crossing is
-                        # the correctness path, and the
-                        # no-crossing contract is probed off
-                        # for those builds.
-                        !adapter.children_read_splice_safe?
-                      super
-                    else
-                      NodeSet.new(children_read, ctx, self, prewrapped: true)
-                    end
                 end
 
                 # Ruby fallback for the C hot children face
@@ -1340,7 +1573,7 @@ module Moxml
 
                 def native
                   v = contract_native
-                  v.nil? ? @native : v
+                  v.nil? ? (@native || self) : v
                 end
 
                 def native=(new_native)
@@ -1349,13 +1582,13 @@ module Moxml
 
                 def context
                   v = contract_context
-                  v.nil? ? @context : v
+                  v.nil? ? (@context || ::Moxml::Adapter::Leptris.identity_state(self)[1]) : v
                 end
 
                 def adapter
                   a = contract_adapter
                   a = @adapter if a.nil?
-                  a || context.config.adapter
+                  a || context&.config&.adapter || ::Moxml::Adapter::Leptris
                 end
 
                 def prime_contract(native, context, adapter = nil,
@@ -2015,6 +2248,7 @@ module Moxml
           doc = xpath_index_document(node)
           if doc && attachments.get(doc, XPATH_NAME_STALE)
             attachments.set(doc, XPATH_NAME_STALE, false)
+            update_document_state_flag(doc, DOC_STATE_XPATH_NAME_STALE, false)
           end
           return if native_xpath_index_fixed?
 
@@ -2025,6 +2259,7 @@ module Moxml
           doc = xpath_index_document(node)
           if doc && attachments.get(doc, XPATH_NAME_STALE)
             attachments.set(doc, XPATH_NAME_STALE, false)
+            update_document_state_flag(doc, DOC_STATE_XPATH_NAME_STALE, false)
           end
           return if native_xpath_index_fixed?
 
@@ -2038,22 +2273,38 @@ module Moxml
         # native XPath routes to the Ruby engine.
         def mark_xpath_name_stale(node)
           doc = xpath_index_document(node)
-          attachments.set(doc, XPATH_NAME_STALE, true) if doc
+          return unless doc
+
+          attachments.set(doc, XPATH_NAME_STALE, true)
+          update_document_state_flag(doc, DOC_STATE_XPATH_NAME_STALE, true)
         end
 
         def clear_xpath_name_stale(node)
           doc = xpath_index_document(node)
           if doc && attachments.get(doc, XPATH_NAME_STALE)
             attachments.set(doc, XPATH_NAME_STALE, false)
+            update_document_state_flag(doc, DOC_STATE_XPATH_NAME_STALE, false)
           end
         end
 
         def xpath_index_stale?(doc)
+          # Query-hot: on fixed bindings the stale verdict is one bit
+          # in the document's shared contract state (the same array
+          # identity rows read), not an attachment-record lookup per
+          # query.
+          if native_xpath_index_fixed?
+            return false unless doc
+
+            if NATIVE_READ_LAYER
+              state = doc.native_cache[DOC_STATE_KEY]
+              if state
+                return state[0].anybits?(DOC_STATE_XPATH_NAME_STALE)
+              end
+            end
+
+            return attachments.get(doc, XPATH_NAME_STALE) ? true : false
+          end
           return true if doc && attachments.get(doc, XPATH_NAME_STALE)
-          # leptris-ruby#519 is fixed upstream: on builds whose
-          # node-set index survives sibling insertion the stale mark
-          # is moot, and post-insert XPath stays on the native lane.
-          return false if native_xpath_index_fixed?
 
           doc && attachments.get(doc, XPATH_INDEX_STALE)
         end
@@ -2815,14 +3066,14 @@ module Moxml
           end
 
           record_source_declaration(native_doc, processed)
-          attachments.set(native_doc, :entity_markers, entity_markers)
+          set_entity_markers(native_doc, entity_markers)
           # Per-document marker key (#835): the markers this parse minted
           # verify only against it. Attached even when the parse saw no
           # entity markers: host_fragment_children reuses the document's
           # key, and minting a fresh one per fragment parse (an OS
           # urandom read each) cost seconds on a formula-heavy standard.
           attachments.set(native_doc, :entity_marker_key, marker_key) if marker_key
-          attachments.set(native_doc, :keep_entity_refs, entity_mode_keep)
+          set_keep_entity_refs(native_doc, entity_mode_keep)
           bump_serialize_generation
           attachments.set(native_doc, :parse_errors, recover_errors) if recover_errors
 
@@ -3097,7 +3348,7 @@ module Moxml
             collect_errors: options[:collect_errors] == true,
           )
           HtmlInput.restore_document(native_doc, prepared)
-          attachments.set(native_doc, :entity_markers, false)
+          set_entity_markers(native_doc, false)
           bump_serialize_generation
           Wrappers::Document.new(native_doc, _context || Context.new(:leptris))
         end
@@ -3283,7 +3534,20 @@ module Moxml
               hot_el = Class.new(Identity::ELEMENT)
               ::Leptris::XML::Native.define_hot_readers(hot_el)
               if ::Leptris::XML::Native.respond_to?(:define_hot_text)
+                # The binding's C hot text face handles the marker-free
+                # UTF-8 branch inline and delegates entity-bearing and
+                # non-UTF-8 cases to `__text_ruby` (leptris-ruby#808).
                 ::Leptris::XML::Native.define_hot_text(hot_el)
+              else
+                # Hot element text: the C content reader IS the
+                # element's aggregated text on entity-free documents
+                # (the only documents hot classes are registered on),
+                # so alias it without a Ruby frame. deopt_hot_text!
+                # removes the alias (falling back to the state-checked
+                # Element#text) the moment a hot document turns
+                # entity-bearing.
+                hot_el.alias_method(:text, :text_read)
+                @hot_text_aliased = true
               end
               hot_el.remove_method(:attribute)
               hot_tx = Class.new(Identity::TEXT)
@@ -3315,6 +3579,27 @@ module Moxml
               end
               hot_set
             end
+        end
+
+        # Removes the hot classes' raw text alias: from then on the
+        # inherited state-checked Element#text serves (entity restores
+        # apply). Called when a document that was hot-registered
+        # (clean parse) turns entity-bearing. Main Ractor only — hot
+        # classes are never registered on worker Ractors.
+        def deopt_hot_text!
+          return if RactorLocal.available? && !RactorLocal.main?
+          return unless @hot_text_aliased
+
+          klasses = @hot_kind_classes
+          return unless klasses
+
+          hot_el = klasses[0]
+          return unless hot_el.instance_method(:text).owner == hot_el
+
+          hot_el.remove_method(:text)
+          nil
+        rescue NameError
+          nil
         end
 
         def register_mint_klasses!(binding_doc, hot: false)
@@ -3398,7 +3683,7 @@ module Moxml
             # C-mint children lane registers five kinds and mints any
             # other as a base shell that has lost its kind, so its
             # trees take the binding children path (native_keep_entity_refs?).
-            attachments.set(owner_doc, :keep_entity_refs, true)
+            set_keep_entity_refs(owner_doc, true)
             return owner_doc.create_entity_reference(name.to_s)
           end
 
@@ -4063,10 +4348,26 @@ module Moxml
         # construction, no marker split needed.
         def element_children(node)
           if NATIVE_READ_LAYER && node.is_a?(::Leptris::XML::NativeNode)
+            if node.is_a?(Identity::ELEMENT)
+              return node.native_element_children.to_a
+            end
+
             return NN_ELEMENT_CHILDREN.bind_call(node).to_a
           end
 
           to_binding(node).element_children
+        end
+
+        # Whether the element-children rows are lazy-contract identity
+        # rows whose document state is clean (entity-free, no retained
+        # references, splice-safe): Element#elements hands them out as
+        # an IdentityRowSet.
+        def element_children_identity_rows?(node)
+          return false unless NATIVE_READ_LAYER &&
+            node.is_a?(::Leptris::XML::NativeNode)
+
+          state = identity_state(node)
+          (state[0] & 7) == DOC_STATE_CLEAN_FAST
         end
 
         # The compiled-bundle arm above mints registered Identity
@@ -4572,11 +4873,26 @@ module Moxml
         # contract-carrying row, or nil when this binding cannot
         # serve it (caller takes the legacy path).
         def add_element_full(parent, name, attrs)
+          # Fast path first: a lazy identity element parent (the
+          # builder hot path) mints through the unprimed construction
+          # crossing — no contract ivars, one attach crossing.
+          if ADD_ELEMENT_WRAPPED && parent.is_a?(Identity::ELEMENT)
+            validate_element_name(name)
+            flat = attrs.empty? ? EMPTY_ATTRS : attrs.flatten
+            minted = ::Leptris::XML::Native.create_element_with_attrs_wrapped(
+              parent.native_document, parent.address,
+              name.is_a?(String) ? name : name.to_s, flat
+            )
+            return minted unless minted.nil?
+          end
+
           return nil unless NATIVE_C_MINT && ADD_ELEMENT_FULL &&
             parent.is_a?(::Leptris::XML::NativeNode)
 
           validate_element_name(name)
-          parent.add_element_full(name.to_s, attrs.flatten, nil)
+          parent.add_element_full(name.to_s,
+                                  attrs.empty? ? EMPTY_ATTRS : attrs.flatten,
+                                  nil)
         end
 
         def create_element_with_attrs(parent, name, attrs)
@@ -5120,12 +5436,12 @@ module Moxml
                             true
                           end
           if child_bearing && attachments.get(parent_doc, :entity_markers) != true
-            attachments.set(parent_doc, :entity_markers, true)
+            set_entity_markers(parent_doc, true)
             changed = true
           end
           if attachments.get(child_doc, :keep_entity_refs) == true &&
               attachments.get(parent_doc, :keep_entity_refs) != true
-            attachments.set(parent_doc, :keep_entity_refs, true)
+            set_keep_entity_refs(parent_doc, true)
             changed = true
           end
           # The moved markers are signed under the source document's
@@ -5289,7 +5605,7 @@ module Moxml
                 ),
               )
               parent.add_child(marker)
-              attachments.set(doc, :entity_markers, true)
+              set_entity_markers(doc, true)
               bump_serialize_generation
               return child
             end
@@ -5298,7 +5614,7 @@ module Moxml
               # another document, or a detached one) puts the parent's
               # document on the binding children path too — see
               # create_native_entity_reference.
-              attachments.set(parent.document, :keep_entity_refs, true)
+              set_keep_entity_refs(parent.document, true)
             end
             if NATIVE_MUTATIONS_COHERENT && parent.is_a?(NN) && child.is_a?(NN)
               # 1.9.304 (leptris-ruby#376): the plain C add rejects
@@ -5552,16 +5868,26 @@ module Moxml
         # cached content). Drop both caches after destructive writes.
         def invalidate_binding_wrappers(node)
           doc = if NATIVE_READ_LAYER && node.is_a?(NN)
-                  NN_DOCUMENT.bind_call(node)
+                  node.native_document
                 elsif node.is_a?(::Leptris::XML::Document)
                   node
+                elsif node.is_a?(::Moxml::Node)
+                  binding_document_for_state(node)
                 elsif node.is_a?(::Leptris::XML::Node)
                   node.document
                 end
           return unless doc.is_a?(::Leptris::XML::Document)
 
           doc.wrapper_cache.clear
-          doc.clear_native_cache if NATIVE_READ_LAYER
+          if NATIVE_READ_LAYER
+            # The document contract state rides the same cache under
+            # a Symbol key: drop the address entries but keep the
+            # state (rows reference it; dropping it would orphan the
+            # context and flags of every live wrapper).
+            state = doc.native_cache[DOC_STATE_KEY]
+            doc.clear_native_cache
+            doc.native_cache[DOC_STATE_KEY] = state if state
+          end
         rescue ::Leptris::XML::Error
           nil
         end
@@ -5815,8 +6141,17 @@ module Moxml
         def set_text_content(node, content)
           if SET_TEXT_NATIVE && node.is_a?(::Leptris::XML::NativeNode)
             begin
+              # A childless element loses no existing node to the
+              # write (only a new text child is born), so the
+              # document-wide wrapper caches hold nothing that could
+              # address-collide: the destructive-write clear is
+              # skipped. Elements that replace children (and every
+              # other kind) keep the clear — the wrapper-cache reuse
+              # contract.
+              childless = node.is_a?(::Moxml::Element) &&
+                node.children_read.empty?
               node.set_text_native(content.to_s)
-              invalidate_binding_wrappers(node)
+              invalidate_binding_wrappers(node) unless childless
               return
             rescue ::Leptris::XML::Error => e
               # Same #401 contract as the fallback below: a detached
@@ -6029,135 +6364,65 @@ module Moxml
         # common Nokogiri idiom); every seam below — the "xmlns"
         # reserved-key check and the native pairs set — is
         # string-keyed (issue #395).
+        EMPTY_NAMESPACES = {}.freeze
+        private_constant :EMPTY_NAMESPACES
+
         def normalize_xpath_namespaces(namespaces)
           return namespaces unless namespaces.is_a?(Hash)
+          return EMPTY_NAMESPACES if namespaces.empty?
+
+          # String keys are already normalized: the common case (a
+          # fresh hash literal per query with the same vocabulary)
+          # pays no transform copy.
+          strings = true
+          namespaces.each_key do |key|
+            unless key.is_a?(String)
+              strings = false
+              break
+            end
+          end
+          return namespaces if strings
 
           namespaces.transform_keys(&:to_s)
         end
 
         # @return [Array, Object, nil] native results, or nil when the
         #   query must run on the Ruby engine
-        def native_xpath(node, expression, namespaces, first_only: false,
-                         context: nil)
-          # Canonical natives (the #219 unification) are bare TypedData
-          # wrappers — no Searchable methods, no document handle for
-          # the gates below. The memoized bridge recovers the binding
-          # identity; without it every element-context query fell to
-          # the Ruby engine (a silent native-path loss since #219).
-          if NATIVE_READ_LAYER && node.is_a?(::Leptris::XML::NativeNode)
-            node = to_binding(node)
-          end
-          return nil unless native_context_node?(node)
-          # A detached element (no parent) context: evaluating on the
-          # native engine builds the document's element index from the
-          # detached subtree's document; the index is not invalidated
-          # by element renames (leptris_element_set_name gap), leaving
-          # later queries stale. The Ruby engine walks the subtree.
-          return nil if node.is_a?(::Leptris::XML::Element) && node.parent.nil? &&
-            !(node.document && node.document.root.equal?(node))
-
-          # The reserved xmlns prefix (Nokogiri compat: xmlns:name
-          # addresses the default namespace) is resolved by the native
-          # engine from the binding hash, so a query that carries it
-          # and no binding is bound here to the root's default
-          # namespace URI. metanorma issues every document-wide query
-          # in that spelling without a hash; on the Ruby engine each
-          # such query re-sorted its result through the whole-document
-          # position index, rebuilt after every mutation of the
-          # presentation stage (762 rebuilds on a 2000-formula
-          # standard, 52% of its presentation CPU). Empty mappings
-          # (xmlns="") select no-namespace elements and stay on the
-          # Ruby engine — the C pairs-set rejects empty URIs. A
-          # document without a default namespace keeps the expression-
-          # keyed gate. Other shapes keep that gate as well.
-          namespaces = bind_default_xmlns(node, expression, namespaces)
-          return nil unless (namespaces.is_a?(Hash) &&
-                             namespaces["xmlns"].to_s.length.positive? &&
-                             xmlns_native?) ||
-            native_expression?(expression)
-          # Namespace-bound queries ride the native engine too: the
-          # engine resolves prefixed name tests through the binding
-          # hash passed to the eval seam (XPath 1.0 §2.3), matching
-          # the Ruby engine's results for name, wildcard, and
-          # predicate tests. The October 2026 blanket reroute
-          # (348b3f54: "m:*" matched every namespace) guarded an
-          # engine that has since grown correct prefix resolution —
-          # and cost metanorma's per-formula ".//m:mn" queries (the
-          # MathML binding is on every one) the native engine.
-          # Reverse axes answer reverse-ordered from the native
-          # engine; route them to the Ruby engine (document order).
-          # The parent step is the exception on fixed bindings
-          # (PARENT_AXIS_NATIVE): it answers the owner element and
-          # the hot consumers are element-context paths (#474).
-          if REVERSE_AXIS_CACHE.get_or_set(expression) do
-            expression_uses_reverse_axis?(expression)
-          end && !(PARENT_AXIS_NATIVE &&
-              !NON_PARENT_REVERSE_CACHE.get_or_set(expression) do
-                expression_uses_non_parent_reverse_axis?(expression)
-              end)
-            return nil
-          end
-
-          # The binding reports the root element parentless while moxml
-          # roots it at the document, so parent-axis queries from the
-          # root element keep the Ruby engine.
-          if node.is_a?(::Leptris::XML::Element) &&
-              node.document&.root.equal?(node) &&
-              PARENT_AXIS_CACHE.get_or_set(expression) do
-                expression_uses_parent_axis?(expression)
-              end
-            return nil
-          end
-
-          # The native engine answers union results in reverse document
-          # order when the context node is detached from its document
-          # (a remove'd subtree has no document root to order against);
-          # route those to the Ruby engine, which sorts by ancestry path.
-          return nil if expression.include?("|") &&
-            !context_reaches_document?(node)
-
-          compiled = NATIVE_XPATH_CACHE.get_or_set(expression) do
+        # Expression-intrinsic query verdict stored in the per-context
+        # cache: native-engine support, reverse-axis routing, the
+        # parent-axis guard, and the compiled handle (nil when
+        # compilation fails — cached so a bad expression does not
+        # recompile per query).
+        def build_xpath_entry(expression)
+          native_ok = native_expression?(expression)
+          reverse_blocked =
+            if expression_uses_reverse_axis?(expression)
+              !(PARENT_AXIS_NATIVE &&
+                !expression_uses_non_parent_reverse_axis?(expression))
+            else
+              false
+            end
+          parent_axis = expression_uses_parent_axis?(expression)
+          compiled = begin
             ::Leptris::XML::XPath.compile(expression)
+          rescue ::Leptris::XML::XPathError
+            nil
           end
-          document = node.is_a?(::Leptris::XML::Document) ? node : node.document
-          # A sibling insertion left the engine index stale; the
-          # reference engine walks the live tree (see the guard above).
-          return nil if xpath_index_stale?(document)
+          [compiled, native_ok, reverse_blocked, parent_axis].freeze
+        end
 
-          if namespaces && !namespaces.empty?
-            # Namespace-bound evaluation has no raw-pointer entry —
-            # Searchable resolves the ns set for both result shapes.
-            result = if first_only
-                       node.at_xpath(expression, namespaces)
-                     else
-                       compiled.eval(node, namespaces)
-                     end
-            return case result
-                   when ::Leptris::XML::NodeSet
-                     first_only ? result.first : result.extend(Moxml::LazyNodeSet)
-                   else
-                     result
-                   end
+        def xpath_query_cache(context)
+          if context.is_a?(::Moxml::Context)
+            context.xpath_cache
+          else
+            RactorLocal.fetch(:__moxml_leptris_bare_xpath_cache__) do
+              Moxml::XPath::ContextCache.new
+            end
           end
+        end
 
-          unless NATIVE_XPATH_SEAMS
-            result = compiled.eval(node)
-            return case result
-                   when ::Leptris::XML::NodeSet
-                     first_only ? result.first : result.extend(Moxml::LazyNodeSet)
-                   else
-                     result
-                   end
-          end
-
-          # eval_ptrs against raw pointers — the per-call
-          # EvaluationContext that #eval builds costs ~2us of Ruby
-          # on every query (leptris-ruby TODO.perf/15).
-          doc_ptr = node.is_a?(::Leptris::XML::Document) ? node.c_ptr : document.c_ptr
-          context_ptr = node.is_a?(::Leptris::XML::Document) ? nil : node.c_ptr
-          result_ptr = compiled.eval_ptrs(doc_ptr, context_ptr)
-          return nil if result_ptr.null?
-
+        def wrap_native_xpath_result(document, result_ptr, first_only:,
+                                    context: nil)
           if first_only
             # The single-result seam: nodeset entry 0 materializes
             # and frees in one C dispatch — no NodeSet container, no
@@ -6199,6 +6464,140 @@ module Moxml
             document, result_ptr
           )
           result.is_a?(::Leptris::XML::NodeSet) ? result.extend(Moxml::LazyNodeSet) : result
+        end
+
+        # @return [Array, Object, nil] native results, or nil when the
+        #   query must run on the Ruby engine
+        def native_xpath(node, expression, namespaces, first_only: false,
+                         context: nil)
+          # Canonical natives (the #219 unification) are bare TypedData
+          # wrappers — no Searchable methods, no document handle for
+          # the gates below. The memoized bridge recovers the binding
+          # identity; without it every element-context query fell to
+          # the Ruby engine (a silent native-path loss since #219).
+          if NATIVE_READ_LAYER && node.is_a?(::Leptris::XML::NativeNode)
+            node = to_binding(node)
+          end
+          return nil unless native_context_node?(node)
+          # A detached element (no parent) context: evaluating on the
+          # native engine builds the document's element index from the
+          # detached subtree's document; the index is not invalidated
+          # by element renames (leptris_element_set_name gap), leaving
+          # later queries stale. The Ruby engine walks the subtree.
+          return nil if node.is_a?(::Leptris::XML::Element) && node.parent.nil? &&
+            !(node.document && node.document.root.equal?(node))
+
+          # The reserved xmlns prefix (Nokogiri compat: xmlns:name
+          # addresses the default namespace) is resolved by the native
+          # engine from the binding hash, so a query that carries it
+          # and no binding is bound here to the root's default
+          # namespace URI. metanorma issues every document-wide query
+          # in that spelling without a hash; on the Ruby engine each
+          # such query re-sorted its result through the whole-document
+          # position index, rebuilt after every mutation of the
+          # presentation stage (762 rebuilds on a 2000-formula
+          # standard, 52% of its presentation CPU). Empty mappings
+          # (xmlns="") select no-namespace elements and stay on the
+          # Ruby engine — the C pairs-set rejects empty URIs. A
+          # document without a default namespace keeps the expression-
+          # keyed gate. Other shapes keep that gate as well.
+          namespaces = bind_default_xmlns(node, expression, namespaces)
+          xmlns_bound = namespaces.is_a?(Hash) &&
+            namespaces["xmlns"].to_s.length.positive? && xmlns_native?
+
+          # Per-context compiled handle + gate verdicts: one plain
+          # Hash lookup per query replaces the shared LRU probes
+          # (Mutex + LRU touch) for every gate below. Compiled handles
+          # are document-independent, so entries stay valid for the
+          # context's lifetime.
+          cache = xpath_query_cache(context)
+          entry = cache.fetch(expression) { build_xpath_entry(expression) }
+
+          return nil unless xmlns_bound || entry[1]
+          # Reverse axes answer reverse-ordered from the native
+          # engine; route them to the Ruby engine (document order).
+          # The parent step is the exception on fixed bindings
+          # (PARENT_AXIS_NATIVE): it answers the owner element and
+          # the hot consumers are element-context paths (#474).
+          return nil if entry[2]
+
+          # The binding reports the root element parentless while moxml
+          # roots it at the document, so parent-axis queries from the
+          # root element keep the Ruby engine.
+          if entry[3] && node.is_a?(::Leptris::XML::Element) &&
+              node.document&.root.equal?(node)
+            return nil
+          end
+
+          # The native engine answers union results in reverse document
+          # order when the context node is detached from its document
+          # (a remove'd subtree has no document root to order against);
+          # route those to the Ruby engine, which sorts by ancestry path.
+          return nil if expression.include?("|") &&
+            !context_reaches_document?(node)
+
+          compiled = entry[0]
+          return nil unless compiled
+
+          document = node.is_a?(::Leptris::XML::Document) ? node : node.document
+          # A sibling insertion left the engine index stale; the
+          # reference engine walks the live tree (see the guard above).
+          return nil if xpath_index_stale?(document)
+
+          # eval_ptrs against raw pointers — the per-call
+          # EvaluationContext that #eval builds costs ~2us of Ruby
+          # on every query (leptris-ruby TODO.perf/15).
+          doc_ptr = node.is_a?(::Leptris::XML::Document) ? node.c_ptr : document.c_ptr
+          context_ptr = node.is_a?(::Leptris::XML::Document) ? nil : node.c_ptr
+
+          if namespaces && !namespaces.empty?
+            if NATIVE_XPATH_SEAMS && !first_only
+              # Namespace-bound evaluation through the compiled
+              # handle and the cached pairs set: the same C entry the
+              # binding's #eval dispatches to, but the pairs-set
+              # pointer is reused (the binding rebuilt the wire key
+              # per query) and the result rides the one-crossing bulk
+              # row mint like the unbound lane.
+              ns_set = cache.ns_set_for(namespaces)
+              result_ptr = compiled.eval_ns_ptrs(doc_ptr, context_ptr,
+                                                 ns_set)
+              return nil if result_ptr.null?
+
+              return wrap_native_xpath_result(document, result_ptr,
+                                              first_only: false,
+                                              context: context)
+            end
+
+            # Namespace-bound evaluation with the binding's Searchable
+            # faces (first_only: at_xpath path; non-seam bindings).
+            result = if first_only
+                       node.at_xpath(expression, namespaces)
+                     else
+                       compiled.eval(node, namespaces)
+                     end
+            return case result
+                   when ::Leptris::XML::NodeSet
+                     first_only ? result.first : result.extend(Moxml::LazyNodeSet)
+                   else
+                     result
+                   end
+          end
+
+          unless NATIVE_XPATH_SEAMS
+            result = compiled.eval(node)
+            return case result
+                   when ::Leptris::XML::NodeSet
+                     first_only ? result.first : result.extend(Moxml::LazyNodeSet)
+                   else
+                     result
+                   end
+          end
+
+          result_ptr = compiled.eval_ptrs(doc_ptr, context_ptr)
+          return nil if result_ptr.null?
+
+          wrap_native_xpath_result(document, result_ptr,
+                                   first_only: first_only, context: context)
         rescue ::Leptris::XML::XPathError
           # Not supported by the native engine — the Ruby engine is a
           # full XPath 1.0 implementation, including Moxml's syntax

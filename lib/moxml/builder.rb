@@ -72,6 +72,12 @@ module Moxml
       @arity = nil
       @caller_context = nil
       @building = false
+      # Per-Ractor Regexp handles: the DSL resolves these on every
+      # tag/text/attribute, so a per-builder memo keeps the Ractor
+      # copy lookup out of the accumulation loop.
+      @reserved_re = Moxml::RactorLocal.regexp(RESERVED_METHOD_PATTERN)
+      @face_name_re = Moxml::RactorLocal.regexp(FACE_NAME)
+      @escape_re = Moxml::RactorLocal.regexp(FACE_ESCAPE_RE)
     end
 
     def strict?
@@ -369,8 +375,10 @@ module Moxml
     # Uses yield so blocks preserve the caller's self context.
     # Supported call shapes: (), (String), (Hash), (String, Hash).
     def method_missing(method_name, *args, &block)
-      return super if Moxml::RactorLocal.regexp(RESERVED_METHOD_PATTERN).match?(method_name.to_s)
-      if @caller_context.respond_to?(method_name)
+      name = method_name.name
+      return super if @reserved_re.match?(name)
+
+      unless @caller_context.nil? || !@caller_context.respond_to?(method_name)
         return @caller_context.public_send(method_name, *args, &block)
       end
 
@@ -385,7 +393,7 @@ module Moxml
 
       # Strip trailing underscore to allow reserved Ruby method names as tags
       # (e.g., type_, class_, id_ become <type>, <class>, <id>)
-      tag_name = method_name.to_s.chomp("_")
+      tag_name = name.end_with?("_") ? name.chop : name
 
       create_element_node(tag_name, attrs, text_content: text_content,
                                            block: block)
@@ -396,20 +404,34 @@ module Moxml
     # last content argument wins, nil is skipped, non-Strings are
     # stringified.
     def normalize_tag_args(args)
-      attrs = {}
-      content = nil
-      args.each do |arg|
+      case args.length
+      when 0
+        [EMPTY_TAG_ATTRS, nil]
+      when 1
+        arg = args[0]
         if arg.is_a?(Hash)
-          attrs = attrs.merge(arg)
-        elsif !arg.nil?
-          content = arg.to_s
+          [arg, nil]
+        elsif arg.nil?
+          [EMPTY_TAG_ATTRS, nil]
+        else
+          [EMPTY_TAG_ATTRS, arg.to_s]
         end
+      else
+        attrs = nil
+        content = nil
+        args.each do |arg|
+          if arg.is_a?(Hash)
+            attrs = attrs ? attrs.merge(arg) : arg
+          elsif !arg.nil?
+            content = arg.to_s
+          end
+        end
+        [attrs || EMPTY_TAG_ATTRS, content]
       end
-      [attrs, content]
     end
 
     def respond_to_missing?(method_name, _include_private = false)
-      return super if Moxml::RactorLocal.regexp(RESERVED_METHOD_PATTERN).match?(method_name.to_s)
+      return super if @reserved_re.match?(method_name.name)
 
       true
     end
@@ -418,6 +440,7 @@ module Moxml
     FACE_ESCAPE = { "&" => "&amp;", "<" => "&lt;", ">" => "&gt;",
                     '"' => "&quot;" }.freeze
     FACE_ESCAPE_RE = /[&<>"]/
+    EMPTY_TAG_ATTRS = {}.freeze
 
     private
 
@@ -431,7 +454,8 @@ module Moxml
     end
 
     def face_escape_text(value)
-      value.to_s.gsub(Moxml::RactorLocal.regexp(FACE_ESCAPE_RE), FACE_ESCAPE)
+      text = value.to_s
+      @escape_re.match?(text) ? text.gsub(@escape_re, FACE_ESCAPE) : text
     end
 
     # One element into the face markup; the face opens/closes around
@@ -440,53 +464,53 @@ module Moxml
     # manual escaping. Returns no wrapper: nothing exists until the
     # flush.
     def face_element(tag_name, attrs, text_content, block)
-      unless Moxml::RactorLocal.regexp(FACE_NAME).match?(tag_name)
+      unless @face_name_re.match?(tag_name)
         return face_raw_element(tag_name, attrs, text_content, block)
       end
 
-      face_attrs = {}
+      # One pass straight into the markup buffer: no per-element
+      # attribute hash copy and no temporary open-tag String. Attr
+      # escaping skips the gsub copy when the value has no escapable
+      # character (the common case).
+      markup = @face_markup
+      markup << "<" << tag_name
       attrs.each do |key, value|
-        k = key.to_s
+        k = key.is_a?(String) ? key : key.to_s
         if k == "xmlns" || k.start_with?("xmlns:")
-          face_attrs[k] = value.to_s
           @namespaces[k.delete_prefix("xmlns:")] = value.to_s
-        else
-          face_attrs[k] = value
         end
-      end
-      open = "<#{tag_name}"
-      face_attrs.each do |k, v|
-        open << " " << k << '="' << face_escape_text(v) << '"'
+        markup << " " << k << '="' << face_escape_text(value) << '"'
       end
       push_face_element(tag_name) do
         if block || text_content
-          @face_markup << open << ">"
+          @face_markup << ">"
           face_text(text_content) if text_content
           run_builder_block(block) if block
-          @face_markup << "</#{tag_name}>" if @face
+          @face_markup << "</" << tag_name << ">" if @face
         else
-          @face_markup << open << "></#{tag_name}>"
+          @face_markup << "></" << tag_name << ">"
         end
       end
     end
 
     def face_raw_element(tag_name, attrs, text_content, block)
-      open = "<#{tag_name}"
+      markup = @face_markup
+      markup << "<" << tag_name
       attrs.each do |key, value|
-        k = key.to_s
+        k = key.is_a?(String) ? key : key.to_s
         if k == "xmlns" || k.start_with?("xmlns:")
           @namespaces[k.delete_prefix("xmlns:")] = value.to_s
         end
-        open << " " << k << '="' << face_escape(value) << '"'
+        markup << " " << k << '="' << face_escape(value) << '"'
       end
       push_face_element(tag_name) do
         if block || text_content
-          @face_markup << open << ">"
+          @face_markup << ">"
           face_text(text_content) if text_content
           run_builder_block(block) if block
-          @face_markup << "</#{tag_name}>" if @face
+          @face_markup << "</" << tag_name << ">" if @face
         else
-          @face_markup << open << "/>"
+          @face_markup << "/>"
         end
       end
     end
@@ -536,7 +560,8 @@ module Moxml
     end
 
     def face_escape(value)
-      value.to_s.gsub(Moxml::RactorLocal.regexp(FACE_ESCAPE_RE), FACE_ESCAPE)
+      text = value.to_s
+      @escape_re.match?(text) ? text.gsub(@escape_re, FACE_ESCAPE) : text
     end
 
     def flush_face

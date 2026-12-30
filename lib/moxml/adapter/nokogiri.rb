@@ -862,7 +862,7 @@ module Moxml
           )
         end
 
-        def at_xpath(node, expression, namespaces = nil)
+        def at_xpath(node, expression, namespaces = nil, context: nil) # rubocop:disable Lint/UnusedMethodArgument
           node.at_xpath(expression, namespaces)
         rescue ::Nokogiri::XML::XPath::SyntaxError => e
           raise Moxml::XPathError.new(

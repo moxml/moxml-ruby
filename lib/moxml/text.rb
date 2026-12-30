@@ -34,7 +34,7 @@ module Moxml
     end
 
     def content=(text)
-      @content = nil
+      @content = nil unless @content.nil?
       adapter.set_text_content(native, normalize_xml_value(text))
     end
 

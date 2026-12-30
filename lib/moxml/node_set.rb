@@ -54,14 +54,20 @@ module Moxml
     # (relaton prepends document_order to every Node#xpath result)
     # otherwise pays a whole-document position index rebuild after every
     # tree mutation.
+    # identity_rows: the entries are lazy-contract identity rows (the
+    # leptris C mint / children_read faces) whose document state is
+    # read by reference — no per-row adoption or priming is needed on
+    # any traversal, so #each/#to_a serve the rows directly. Pushing a
+    # wrapper retires the flag (the set becomes buffer-aware).
     def initialize(nodes, context, parent_node = nil, prewrapped: false,
-                   ordered: false, wrapped: nil)
+                   ordered: false, wrapped: nil, identity_rows: false)
       @nodes = nodes.is_a?(Array) ? nodes : nil
       @lazy = @nodes ? nil : nodes
       @context = context
       @wrapped = wrapped
       @parent_node = parent_node
       @prewrapped = prewrapped
+      @identity_rows = identity_rows
       @document_ordered = ordered
       # Generation at which every element of @nodes was observed as an
       # in-place adopted Moxml::Node (no shell wrappers, full pass
@@ -84,6 +90,11 @@ module Moxml
     def each(&block)
       return to_enum(:each) unless block
 
+      if @identity_rows && @wrapped.nil?
+        (@nodes || @lazy).each(&block)
+        return self
+      end
+
       if @prewrapped || identity_prewrapped?
         gen = @context.children_generation
         if @nodes && @adopted_gen == gen
@@ -94,7 +105,12 @@ module Moxml
         if @parent_node.nil? && identity_rows?(rows)
           # Born-primed identity rows: @context/@adapter are set in C
           # and @native is self, so adoption is a no-op — yield the
-          # rows directly (#808).
+          # rows directly (#808). Promote the deferred bulk mint once
+          # so repeat iterations skip the lazy holder.
+          if @lazy && !@prewrapped
+            rows = @nodes = rows.to_a
+            @lazy = nil
+          end
           rows.each(&block)
           return self
         end
@@ -137,6 +153,10 @@ module Moxml
       when Integer
         actual = index.negative? ? native_size + index : index
         return nil unless actual >= 0 && actual < native_size
+
+        if @identity_rows && @wrapped.nil?
+          return (@nodes || @lazy)[actual]
+        end
 
         if @prewrapped || identity_prewrapped?
           node = (@nodes || @lazy)[actual]
@@ -263,6 +283,16 @@ module Moxml
     def document_order
       return self if @document_ordered || native_nodes.size < 2
 
+      if @identity_rows && @wrapped.nil?
+        rows = @nodes || @lazy
+        wrappers = rows.to_a
+        indices = Moxml::XPath::Ordering.document_order_indices(wrappers)
+        return self.class.new(
+          indices.map { |i| rows[i] }, @context, @parent_node,
+          prewrapped: true, ordered: true, identity_rows: true
+        )
+      end
+
       wrappers = to_a
       indices = Moxml::XPath::Ordering.document_order_indices(wrappers)
       self.class.new(indices.map { |i| @nodes[i] }, @context, @parent_node,
@@ -276,12 +306,20 @@ module Moxml
     end
 
     def to_a
+      if @identity_rows && @wrapped.nil?
+        return (@nodes || @lazy).to_a.dup
+      end
+
       if @prewrapped || identity_prewrapped?
         gen = @context.children_generation
         return @nodes.dup if @nodes && @adopted_gen == gen
 
         rows = @nodes || @lazy
         if @parent_node.nil? && identity_rows?(rows)
+          if @lazy && !@prewrapped
+            rows = @nodes = rows.to_a
+            @lazy = nil
+          end
           return rows.to_a.dup
         end
 
@@ -328,6 +366,7 @@ module Moxml
       wrapped_buffer << (node.is_a?(Node) ? node : nil)
       native_nodes << native_node
       @prewrapped = false
+      @identity_rows = false
       @adopted_gen = nil
       @document_ordered = false
       self
@@ -343,6 +382,20 @@ module Moxml
     # adapters share one native per declaration while the data model
     # gives each element its own node.
     def uniq_by_native
+      if @identity_rows && @wrapped.nil?
+        seen = {}.compare_by_identity
+        unique = (@nodes || @lazy).select do |row|
+          next false if seen.key?(row)
+
+          seen[row] = true
+          true
+        end
+        return self.class.new(
+          unique, @context, @parent_node,
+          prewrapped: true, ordered: @document_ordered, identity_rows: true
+        )
+      end
+
       # A set that carries no wrapper state (never wrapped, not a
       # prewrapped C-mint face) holds bare natives under one parent:
       # a namespace native adopted at wrap time always takes that
@@ -410,6 +463,115 @@ module Moxml
         native_nodes.delete(native_node)
       end
       self
+    end
+
+    # Lazy identity-row set (leptris structural-perf): the C mint and
+    # children_read faces hand out lazy-contract identity rows whose
+    # document state is read by reference, so the set carries only
+    # the row array, context and traversal parent — no wrapper
+    # buffer, adoption clock or ordering flag — and every traversal
+    # serves the rows directly. Mutation (push/delete) materializes
+    # the generic NodeSet state on first use.
+    class IdentityRowSet < NodeSet
+      # The producer vouches document order (children_read and
+      # element_children answer in tree order).
+      def initialize(nodes, context, parent_node = nil) # rubocop:disable Lint/MissingSuper
+        @nodes = nodes
+        @context = context
+        @parent_node = parent_node
+        @fast = true
+        @document_ordered = true
+      end
+
+      def each(&block)
+        return super unless @fast
+        return to_enum(:each) unless block
+
+        @nodes.each(&block)
+        self
+      end
+
+      def to_a
+        @fast ? @nodes.dup : super
+      end
+
+      def [](index)
+        if @fast && index.is_a?(Integer)
+          actual = index.negative? ? @nodes.size + index : index
+          return nil unless actual >= 0 && actual < @nodes.size
+
+          return @nodes[actual]
+        end
+
+        super
+      end
+
+      def document_order
+        return self if @document_ordered
+
+        rows = to_a
+        indices = Moxml::XPath::Ordering.document_order_indices(rows)
+        NodeSet.new(indices.map { |i| @nodes[i] }, @context, @parent_node,
+                    wrapped: indices.map { |i| rows[i] })
+      end
+
+      def uniq_by_native
+        return super unless @fast
+
+        seen = {}.compare_by_identity
+        unique = @nodes.select do |row|
+          next false if seen.key?(row)
+
+          seen[row] = true
+          true
+        end
+        self.class.new(unique, @context, @parent_node)
+      end
+
+      # Set algebra can mix rows from several producers: answer a
+      # plain NodeSet (the generic wrap path).
+      def -(other)
+        excluded = {}.compare_by_identity
+        other.native_nodes.each { |n| excluded[n] = true }
+        remaining = native_nodes.reject { |n| excluded.key?(n) }
+        NodeSet.new(remaining, @context, @parent_node)
+      end
+
+      def &(other)
+        included = {}.compare_by_identity
+        other.native_nodes.each { |n| included[n] = true }
+        common = native_nodes.select { |n| included.key?(n) }
+        NodeSet.new(common, @context, @parent_node)
+      end
+
+      def |(other)
+        seen = {}.compare_by_identity
+        merged = (native_nodes + other.native_nodes).select do |n|
+          next false if seen.key?(n)
+
+          seen[n] = true
+        end
+        NodeSet.new(merged, @context, @parent_node)
+      end
+
+      def +(other)
+        NodeSet.new(native_nodes + other.native_nodes, @context, @parent_node)
+      end
+
+      def <<(node)
+        # The C faces hand out their cached child arrays: copy before
+        # a NodeSet mutation touches it.
+        nodes = @nodes.dup
+        @nodes = nodes
+        @fast = false
+        super
+      end
+
+      def delete(node)
+        # Copy-on-write: the engine owns the produced array.
+        @nodes = @nodes.dup
+        super
+      end
     end
 
     private

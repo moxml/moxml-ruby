@@ -56,12 +56,23 @@ module Moxml
 
     def valid_element_names_cache
       if RactorLocal.available?
+        # Main Ractor: a module ivar memo (one Ractor.main? probe)
+        # instead of a Ractor-local storage fetch on every name.
+        return main_valid_element_names_cache if RactorLocal.main?
+
         RactorLocal.fetch(:__moxml_valid_element_names__) do
           {}.compare_by_identity
         end
       else
         VALID_ELEMENT_NAMES
       end
+    end
+
+    # Main-Ractor-only memo (workers take the Ractor-local branch and
+    # never touch it, so the unshareable Hash stays on the main
+    # Ractor).
+    def main_valid_element_names_cache
+      @main_valid_element_names_cache ||= {}.compare_by_identity
     end
 
     def validate_element_name(name)

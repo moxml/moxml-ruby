@@ -13,7 +13,7 @@ module Moxml
     end
 
     def name
-      adapter.entity_reference_name(@native)
+      adapter.entity_reference_name(native)
     end
 
     def to_xml(*)
@@ -21,7 +21,7 @@ module Moxml
     end
 
     def ==(other)
-      self.class == other.class && @native == other.native
+      self.class == other.class && native == other.native
     end
 
     def identifier

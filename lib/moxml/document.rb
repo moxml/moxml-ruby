@@ -8,6 +8,7 @@ module Moxml
 
     def initialize(native, context, adapter = nil, node_type = nil)
       super
+      self.adapter.register_document_state(native, context)
       @has_xml_declaration = false
       @base_uri = nil
       @retained_documents = nil
@@ -25,7 +26,7 @@ module Moxml
 
     def base_uri=(uri)
       @base_uri = uri&.to_s
-      adapter.set_document_base_uri(@native, @base_uri) if @base_uri
+      adapter.set_document_base_uri(native, @base_uri) if @base_uri
     end
 
     # Nokogiri-compatible: Document#url is the document URI.
@@ -77,7 +78,7 @@ module Moxml
         (owner.is_a?(Document) && owner.root.equal?(element))
       if owner.is_a?(Document) && attached &&
           !owner.equal?(self) && element.context.equal?(context)
-        installed = adapter.adopt_root(@native, element.native)
+        installed = adapter.adopt_root(native, element.native)
         if installed
           # The engine deep-copies the foreign subtree into this
           # document's pool (leptris >= 1.9.292, engine #1495) and the
@@ -104,7 +105,7 @@ module Moxml
         element.declared_namespaces.each do |prefix, uri|
           new_root.add_namespace(prefix, uri)
         end
-        adapter.set_root(@native, new_root.native)
+        adapter.set_root(native, new_root.native)
         new_root.parent_node = self
         element.children.to_a.each { |child| new_root.add_child(child) }
         # The source wrapper follows the installed root (#845): a write
@@ -117,7 +118,7 @@ module Moxml
         invalidate_children_cache!
         return
       end
-      adapter.set_root(@native, element.native)
+      adapter.set_root(native, element.native)
       element.parent_node = self
       # The root install retires structural memos (parent/siblings)
       # exactly like every other attach — the clock is their
@@ -127,7 +128,7 @@ module Moxml
     end
 
     def root
-      root_element = adapter.root(@native)
+      root_element = adapter.root(native)
       root_element ? Moxml::Node.wrap(root_element, context) : nil
     end
 
@@ -136,7 +137,7 @@ module Moxml
     # Node#text answered "" and silently emptied consumers'
     # content-preservation checks.
     def text
-      val = adapter.text_content(@native)
+      val = adapter.text_content(native)
       entity_bearing? ? adapter.restore_entities(val, entity_marker_key) : val
     end
 
@@ -162,7 +163,7 @@ module Moxml
     # use-after-free error; ordinary garbage-collected documents keep
     # working via the finalizer either way.
     def free
-      adapter.free_document(@native)
+      adapter.free_document(native)
       nil
     end
 
@@ -179,11 +180,11 @@ module Moxml
     # the list. [] when the parse was clean or the adapter has no
     # diagnostic surface.
     def parse_diagnostics
-      adapter.parse_diagnostics(@native)
+      adapter.parse_diagnostics(native)
     end
 
     def parse_errors
-      adapter.parse_errors(@native)
+      adapter.parse_errors(native)
     end
 
     # HTML serialization (issue #354): documents parsed through
@@ -198,7 +199,7 @@ module Moxml
     def to_html(options = {})
       return to_xhtml(options) if options[:xhtml]
 
-      result = adapter.serialize_html(@native, options)
+      result = adapter.serialize_html(native, options)
       apply_line_ending(result,
                         options.fetch(:line_ending, Config::LINE_ENDING_LF))
       result
@@ -214,7 +215,7 @@ module Moxml
     # save flag; canon pins engine-vs-Nokogiri parity on its display
     # corpus before flipping its lane.
     def to_xhtml(options = {})
-      result = adapter.serialize_xhtml(@native, options)
+      result = adapter.serialize_xhtml(native, options)
       apply_line_ending(result,
                         options.fetch(:line_ending, Config::LINE_ENDING_LF))
       result
@@ -229,37 +230,37 @@ module Moxml
       a = @adapter || (@adapter = context.config.adapter)
       primed = @mints_primed
       primed = (@mints_primed = a.mints_primed?) if primed.nil?
-      native = if primed
-                 a.create_primed_element(name, owner_doc: @native,
+      minted = if primed
+                 a.create_primed_element(name, owner_doc: native,
                                                context: context, adapter: a)
                else
-                 a.create_element(name, owner_doc: @native)
+                 a.create_element(name, owner_doc: native)
                end
       # leptris-ruby#508 mints registered klasses at create: the node
       # IS a contract-carrying identity (@native is self) — prime it
       # in place instead of shelling a second wrapper (a raw mint
       # reaching ==/adapter dies on the nil @context).
-      return native if primed && native.is_a?(Moxml::Node)
-      return native.prime_contract(native, context, a) if native.is_a?(Moxml::Node)
+      return minted if primed && minted.is_a?(Moxml::Node)
+      return minted.prime_contract(minted, context, a) if minted.is_a?(Moxml::Node)
 
-      Wrappers::Element.new(native, context)
+      Wrappers::Element.new(minted, context)
     end
 
     def create_text(content)
-      native = adapter.create_text(content, owner_doc: @native)
-      return native.prime_contract(native, context, adapter) if native.is_a?(Moxml::Node)
+      minted = adapter.create_text(content, owner_doc: native)
+      return minted.prime_contract(minted, context, adapter) if minted.is_a?(Moxml::Node)
 
-      Wrappers::Text.new(native, context)
+      Wrappers::Text.new(minted, context)
     end
 
     alias_method :create_text_node, :create_text
 
     def create_cdata(content)
-      Wrappers::Cdata.new(adapter.create_cdata(content, owner_doc: @native), context)
+      Wrappers::Cdata.new(adapter.create_cdata(content, owner_doc: native), context)
     end
 
     def create_comment(content)
-      Wrappers::Comment.new(adapter.create_comment(content, owner_doc: @native), context)
+      Wrappers::Comment.new(adapter.create_comment(content, owner_doc: native), context)
     end
 
     def create_doctype(name, external_id, system_id)
@@ -283,9 +284,9 @@ module Moxml
     end
 
     def create_entity_reference(name)
-      native = adapter.create_entity_reference(name, @native)
-      adapter.mark_entity_markers(@native)
-      Wrappers::EntityReference.new(native, context)
+      minted = adapter.create_entity_reference(name, native)
+      adapter.mark_entity_markers(native)
+      Wrappers::EntityReference.new(minted, context)
     end
 
     # Nokogiri-compatible: Document#name returns "document"
@@ -309,21 +310,21 @@ module Moxml
       if node.is_a?(Declaration)
         # A proper XML document carries at most one declaration
         # (issue #23).
-        if @has_xml_declaration || adapter.has_declaration?(@native, self)
+        if @has_xml_declaration || adapter.has_declaration?(native, self)
           raise Moxml::ValidationError, "Document already has an XML declaration"
         end
 
         @has_xml_declaration = true
-        adapter.add_child(@native, node.native)
+        adapter.add_child(native, node.native)
       elsif root && !node.is_a?(ProcessingInstruction) && !node.is_a?(Comment) && !node.is_a?(Doctype)
         raise Error, "Document already has a root element"
       else
-        adapter.add_child(@native, node.native)
+        adapter.add_child(native, node.native)
         # Refresh native for adapters where identity changes (e.g., LibXML doc.root=).
         # Native equality via the adapter, not wrapper !=: re-mints can
         # arrive without context primed (1.9.373 actual_native), and
         # wrapper == dispatches through the adapter (issue #409-class).
-        refreshed = adapter.actual_native(node.native, @native)
+        refreshed = adapter.actual_native(node.native, native)
         node.refresh_native!(refreshed) if refreshed &&
           !adapter.same_node?(refreshed, node.native)
       end
@@ -351,7 +352,7 @@ module Moxml
     def xpath(expression, namespaces = nil)
       expression = lax_document_path(expression) if relative_name_test?(expression)
 
-      result = adapter.xpath(@native, expression, namespaces,
+      result = adapter.xpath(native, expression, namespaces,
                              context: context)
 
       # Handle different result types:
@@ -379,7 +380,8 @@ module Moxml
     def at_xpath(expression, namespaces = nil)
       if adapter.native_at_xpath?
         expression = lax_document_path(expression) if relative_name_test?(expression)
-        result = adapter.at_xpath(@native, expression, namespaces)
+        result = adapter.at_xpath(native, expression, namespaces,
+                                  context: context)
         return result if scalar_result?(result)
 
         return Moxml::Node.wrap(result, context)

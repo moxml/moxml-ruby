@@ -15,6 +15,12 @@ module Moxml
 
     RESERVED_NAMESPACE_PREFIXES = %w[xml xmlns].freeze
 
+    # Shared default namespace map: a fresh `{}` default argument
+    # allocated a Hash on every xpath/at_xpath call on the query hot
+    # path. Callers never mutate it (adapters normalize copies when
+    # needed).
+    EMPTY_NAMESPACES = {}.freeze
+
     # Readers as methods (not attr_reader): the leptris Identity
     # wrapper classes store the contract state in embedded native
     # slots (leptris-ruby#808) and override these readers, so the
@@ -45,6 +51,16 @@ module Moxml
     # first access.
     def initialize(native, context, adapter = nil, node_type = nil)
       prime_contract(native, context, adapter, node_type)
+    end
+
+    # True for a wrapper whose native IS the wrapper itself (the
+    # leptris C-mint identity classes). Such a wrapper is a canonical
+    # contract node even before its @context/@native ivars are written
+    # — the identity classes derive those lazily — so NodeSet can hand
+    # the row out without a priming pass. Plain shells and value
+    # wrappers answer false.
+    def identity_native?
+      false
     end
 
     # Update native reference after identity-changing operations
@@ -200,8 +216,8 @@ module Moxml
       gen = context.children_generation
       if @next_sibling_gen != gen
         @next_sibling_gen = gen
-        native = adapter.next_sibling(self.native)
-        @next_sibling = native && Moxml::Node.wrap(native, context)
+        sibling_native = adapter.next_sibling(native)
+        @next_sibling = sibling_native && Moxml::Node.wrap(sibling_native, context)
       end
       @next_sibling
     end
@@ -210,8 +226,8 @@ module Moxml
       gen = context.children_generation
       if @previous_sibling_gen != gen
         @previous_sibling_gen = gen
-        native = adapter.previous_sibling(self.native)
-        @previous_sibling = native && Moxml::Node.wrap(native, context)
+        sibling_native = adapter.previous_sibling(native)
+        @previous_sibling = sibling_native && Moxml::Node.wrap(sibling_native, context)
       end
       @previous_sibling
     end
@@ -642,7 +658,7 @@ module Moxml
       end
     end
 
-    def xpath(expression, namespaces = {})
+    def xpath(expression, namespaces = EMPTY_NAMESPACES)
       result = adapter.xpath(native, expression, namespaces,
                              context: context)
       # Adapter contract: Array<native> | LazyNodeSet | scalar.
@@ -659,7 +675,7 @@ module Moxml
     # the wrapper, and the adapter entries take natives, so they
     # would evaluate an owner-less shell). The engine's answer keeps
     # the NodeSet contract of #xpath.
-    def reference_xpath(expression, namespaces = {})
+    def reference_xpath(expression, namespaces = EMPTY_NAMESPACES)
       result = Moxml::XPath.evaluate(self, expression, namespaces || {})
       case result
       when Array
@@ -690,9 +706,10 @@ module Moxml
     # boolean()) pass through unwrapped and uniform across adapters.
     # Adapters with a native first-only face use it (see
     # Document#at_xpath).
-    def at_xpath(expression, namespaces = {})
+    def at_xpath(expression, namespaces = EMPTY_NAMESPACES)
       if adapter.native_at_xpath?
-        result = adapter.at_xpath(native, expression, namespaces)
+        result = adapter.at_xpath(native, expression, namespaces,
+                                  context: context)
         return result if scalar_result?(result)
 
         return Moxml::Node.wrap(result, context)
@@ -710,11 +727,11 @@ module Moxml
     # at/search auto-detect XPath vs CSS; the XPath-first fallback
     # covers the dominant caller shape (XPath expression strings)
     # while css/at_css serve stylesheet-style selectors.
-    def at(expression, namespaces = {})
+    def at(expression, namespaces = EMPTY_NAMESPACES)
       at_css_or_xpath(expression, namespaces)
     end
 
-    def search(expression, namespaces = {})
+    def search(expression, namespaces = EMPTY_NAMESPACES)
       xpath(expression, namespaces)
     end
 
@@ -737,12 +754,13 @@ module Moxml
       Node.wrap(
         adapter.at_xpath(native,
                          Css.to_xpath(expressions.join(", "),
-                                      absolute: document?)),
+                                      absolute: document?),
+                         context: context),
         context,
       )
     end
 
-    def at_css_or_xpath(expression, namespaces = {})
+    def at_css_or_xpath(expression, namespaces = EMPTY_NAMESPACES)
       at_xpath(expression, namespaces)
     end
 
@@ -763,11 +781,11 @@ module Moxml
     end
 
     # Convenience find methods (aliases for xpath methods)
-    def find(xpath_expression, namespaces = {})
+    def find(xpath_expression, namespaces = EMPTY_NAMESPACES)
       at_xpath(xpath_expression, namespaces)
     end
 
-    def find_all(xpath_expression, namespaces = {})
+    def find_all(xpath_expression, namespaces = EMPTY_NAMESPACES)
       xpath(xpath_expression, namespaces).to_a
     end
 
@@ -1534,9 +1552,9 @@ module Moxml
       return nil if node.nil?
 
       # Identity natives ARE the canonical wrapper (leptris C-mint):
-      # @native is self, so canonicalization, the cache probes and
-      # the re-mint below all answer the receiver. One native ivar
-      # read decides; shells (@native != self) take the full path.
+      # native is self, so canonicalization, the cache probes and
+      # the re-mint below all answer the receiver. One method call
+      # decides; shells (native != self) take the full path.
       # The C mint leaves the node un-primed (@context unset) — prime
       # on first wrap. Conditionally: an already-primed identity (a
       # walked node) must not lose @parent_node to a re-prime.
