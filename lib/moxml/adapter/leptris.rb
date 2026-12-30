@@ -5986,8 +5986,15 @@ module Moxml
         end
 
         # Whether walking the binding parent chain from +node+ reaches
-        # its document (or the document's root, whose parent is the
-        # document wrapper in this binding).
+        # the document root. The binding reports the root element
+        # parentless (its parent is nil, not the Document wrapper), so
+        # the chain of a connected node ends at the document's root
+        # element; a detached subtree's chain ends at its own topmost
+        # element instead. Comparing the chain top against the root
+        # (by node identity) is what distinguishes the two — comparing
+        # against the Document wrapper never matched, which routed
+        # every element-context union expression to the Ruby engine
+        # (moxml#893).
         def context_reaches_document?(node)
           return true if node.is_a?(::Leptris::XML::Document)
 
@@ -5998,7 +6005,12 @@ module Moxml
           while (parent = current.parent)
             current = parent
           end
-          current.equal?(doc)
+          return true if current.equal?(doc)
+
+          root = doc.root
+          return false if root.nil?
+
+          current.equal?(root) || same_node?(current, root)
         end
 
         # Reverse axes answer in reverse document order from the
@@ -6035,6 +6047,16 @@ module Moxml
         end
 
         def contains_reverse_axis?(ast)
+          # Reverse axes matter for result order only in the result
+          # path. Inside a predicate they feed a boolean or positional
+          # test that the native engine evaluates with XPath axis
+          # semantics (position 1 of ancestor::x is the nearest
+          # ancestor), so a predicate subtree never forces the Ruby
+          # engine. Without this skip, metanorma's
+          # `//xmlns:tag[@attr][not(ancestor-or-self::*[local-name()='svg'])]`
+          # and `[not(ancestor::permission or ...)]` ran the interpreter
+          # over every node of the document (moxml#893).
+          return false if ast.type == :predicate
           return true if ast.type == :parent
           if ast.type == :axis && REVERSE_AXES.include?(ast.children.first)
             return true
@@ -6053,6 +6075,7 @@ module Moxml
         end
 
         def contains_non_parent_reverse_axis?(ast)
+          return false if ast.type == :predicate
           if ast.type == :axis && NON_PARENT_REVERSE_AXES.include?(ast.children.first)
             return true
           end
