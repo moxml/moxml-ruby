@@ -13,7 +13,7 @@ module Moxml
           @key_name = key_name
           @key_value = key_value
           @x509_data = x509_data
-          @raw_elements = raw_elements
+          @raw_elements = Array(raw_elements)
         end
       end
     end

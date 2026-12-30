@@ -52,6 +52,8 @@ module Moxml
           dsa_public_key(key_value.dsa_key_value)
         elsif key_value.ec_key_value
           ec_public_key(key_value.ec_key_value)
+        elsif key_value.der_encoded_key_value
+          key_value.der_encoded_key_value.to_key
         end
       end
 

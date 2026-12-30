@@ -7,6 +7,7 @@ module Moxml
     # Robust against namespace prefix variations (ds:, dsig:, default ns).
     class Parser
       DS = { "ds" => DSIG_NS }.freeze
+      MODELLED_KEY_INFO_CHILDREN = %w[KeyName KeyValue X509Data].freeze
 
       attr_reader :context
 
@@ -53,10 +54,43 @@ module Moxml
           parameters[:hmac_output_length] = length if length
         end
 
+        rsapss_el = at_child_ns(elem, "RSAPSSParams", DSIG11_NS)
+        if rsapss_el
+          parameters[:rsapss] = parse_rsapss_params(rsapss_el)
+        end
+
         Model::AlgorithmMethod.new(
           algorithm: elem["Algorithm"],
           parameters: parameters,
         )
+      end
+
+      def parse_rsapss_params(elem)
+        params = {}
+        digest_el = at_child(elem, "DigestMethod")
+        params[:digest_method] = digest_el["Algorithm"] if digest_el
+
+        mgf_el = at_child_ns(elem, "MaskGenerationFunction", DSIG11_NS)
+        if mgf_el
+          params[:mgf_algorithm] = mgf_el["Algorithm"]
+          mgf_digest = at_child(mgf_el, "DigestMethod")
+          params[:mgf_digest_method] = mgf_digest["Algorithm"] if mgf_digest
+        end
+
+        salt_el = at_child_ns(elem, "SaltLength", DSIG11_NS)
+        params[:salt_length] = integer_text(salt_el&.text) if salt_el
+
+        trailer_el = at_child_ns(elem, "TrailerField", DSIG11_NS)
+        if trailer_el
+          params[:trailer_field] = integer_text(trailer_el.text)
+        end
+        params
+      end
+
+      def integer_text(text)
+        Integer(text.to_s.strip)
+      rescue StandardError
+        nil
       end
 
       def parse_reference(elem)
@@ -174,17 +208,21 @@ module Moxml
 
         rsa_el = at_child(elem, "RSAKeyValue")
         dsa_el = at_child(elem, "DSAKeyValue")
-        ec_el = elem.children.find do |c|
-          c.is_a?(::Moxml::Element) &&
-            c.name == "ECKeyValue" &&
-            c.namespace_uri == DSIG11_NS
-        end
+        ec_el = at_child_ns(elem, "ECKeyValue", DSIG11_NS)
+        der_el = at_child_ns(elem, "DEREncodedKeyValue", DSIG11_NS)
 
         Model::KeyValue.new(
           rsa_key_value: parse_rsa_key_value(rsa_el),
           dsa_key_value: parse_dsa_key_value(dsa_el),
           ec_key_value: parse_ec_key_value(ec_el),
+          der_encoded_key_value: parse_der_encoded_key_value(der_el),
         )
+      end
+
+      def parse_der_encoded_key_value(elem)
+        return nil unless elem
+
+        Model::Key::DEREncodedKeyValue.new(value: strip_base64(elem.text))
       end
 
       def parse_rsa_key_value(elem)
@@ -244,8 +282,11 @@ module Moxml
       def raw_key_info_children(elem)
         # Children we don't model explicitly are preserved for round-trip
         # fidelity (PGPData, SPKIData, MgmtData, dsig11:KeyInfoReference,
-        # dsig11:DEREncodedKeyValue, xenc:*).
-        elem.children.grep(::Moxml::Element).to_a
+        # xenc:*).
+        elem.children.grep(::Moxml::Element).reject do |c|
+          c.namespace_uri == DSIG_NS &&
+            MODELLED_KEY_INFO_CHILDREN.include?(c.name)
+        end.to_a
       end
 
       def at_child(parent, local_name)
@@ -253,6 +294,14 @@ module Moxml
           c.is_a?(::Moxml::Element) &&
             c.name == local_name &&
             c.namespace_uri == DSIG_NS
+        end
+      end
+
+      def at_child_ns(parent, local_name, namespace_uri)
+        parent.children.find do |c|
+          c.is_a?(::Moxml::Element) &&
+            c.name == local_name &&
+            c.namespace_uri == namespace_uri
         end
       end
 

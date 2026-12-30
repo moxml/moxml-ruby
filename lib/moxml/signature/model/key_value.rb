@@ -5,14 +5,22 @@ module Moxml
     module Model
       class KeyValue
         attr_accessor :rsa_key_value, :dsa_key_value, :ec_key_value,
-                      :raw_element
+                      :der_encoded_key_value, :raw_element
 
         def initialize(rsa_key_value: nil, dsa_key_value: nil,
-                       ec_key_value: nil, raw_element: nil)
+                       ec_key_value: nil, der_encoded_key_value: nil,
+                       raw_element: nil)
           @rsa_key_value = rsa_key_value
           @dsa_key_value = dsa_key_value
           @ec_key_value = ec_key_value
+          @der_encoded_key_value = der_encoded_key_value
           @raw_element = raw_element
+        end
+
+        # True when no typed key value is populated.
+        def empty?
+          [rsa_key_value, dsa_key_value, ec_key_value,
+           der_encoded_key_value].all?(&:nil?)
         end
       end
     end
