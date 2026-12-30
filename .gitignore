@@ -57,3 +57,9 @@ TODO*
 
 # Utility scripts (local only)
 /scripts/
+
+# Native Rust extension build outputs (magnus 0.9.5 engine)
+/ext/moxml_native/target/
+/lib/moxml/native/*.bundle
+/lib/moxml/native/*.so
+/lib/moxml/native/*.dll

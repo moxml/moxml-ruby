@@ -1,0 +1,7 @@
+# Ruby resolves extension symbols from the host process at load time.
+# macOS requires explicit dynamic lookup for undefined Ruby C API symbols.
+[target.aarch64-apple-darwin]
+rustflags = ["-C", "link-arg=-Wl,-undefined,dynamic_lookup"]
+
+[target.x86_64-apple-darwin]
+rustflags = ["-C", "link-arg=-Wl,-undefined,dynamic_lookup"]

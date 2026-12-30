@@ -197,6 +197,37 @@ namespace :benchmark do
   end
 end
 
+namespace :native do
+  desc "Build the magnus 0.9.5 Rust extension and install the shared object"
+  task :build do
+    require "fileutils"
+    require "rbconfig"
+
+    ext_dir = File.expand_path("ext/moxml_native", __dir__)
+    Dir.chdir(ext_dir) { sh "cargo", "build", "--release", "--locked" }
+
+    profile_dir = File.join(ext_dir, "target", "release")
+    candidates = %w[dylib so dll].map do |ext|
+      File.join(profile_dir, "libmoxml_native.#{ext}")
+    end
+    candidates << File.join(profile_dir, "moxml_native.dll")
+    source = candidates.find { |path| File.file?(path) }
+    abort "native:build: built library not found under #{profile_dir}" unless source
+
+    dest_dir = File.expand_path("lib/moxml/native", __dir__)
+    FileUtils.mkdir_p(dest_dir)
+    dest = File.join(dest_dir, "moxml_native.#{RbConfig::CONFIG['DLEXT']}")
+    FileUtils.cp(source, dest)
+    puts "native:build: installed #{dest}"
+  end
+
+  desc "Run the native engine specs (builds first unless MOXML_NATIVE_SKIP_BUILD=1)"
+  task :spec do
+    Rake::Task["native:build"].invoke unless ENV["MOXML_NATIVE_SKIP_BUILD"] == "1"
+    sh "bundle exec rspec spec/moxml/native_spec.rb spec/moxml/native_differential_spec.rb"
+  end
+end
+
 namespace :docs do
   desc "Regenerate the published model-coverage page from the matrix"
   task :coverage do

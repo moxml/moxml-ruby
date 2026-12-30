@@ -131,3 +131,23 @@ baseline is a reference measured on a shared machine — regenerate it
 on a quiet machine (the `performance` workflow uploads its measured
 `scoreboard.json` as an artifact) before treating a lock failure as
 a regression.
+
+## Native engine scoreboard (moxml-ruby#881)
+
+`benchmark/native_scoreboard.rb` applies the same protocol to the
+opt-in `Moxml::Native` Rust lane (magnus 0.9.5 / moxml-rs 0.1.19)
+against raw Nokogiri and the leptris adapter lane. Every repetition
+runs all three lanes back to back in a rotated order; warmups are
+discarded, GC runs between samples, and the same load gate applies
+(`SCORE_FORCE=1` is a smoke override only). The rows are the same
+operations as above; the native ratio is `median(nokogiri) /
+median(native)` and the leptris ratio is `median(nokogiri) /
+median(leptris)`.
+
+```bash
+bundle exec rake native:build
+bundle exec ruby benchmark/native_scoreboard.rb
+SCORE_ROWS="parse,serialize" bundle exec ruby benchmark/native_scoreboard.rb
+SCORE_JSON=/tmp/native-scoreboard.json bundle exec ruby benchmark/native_scoreboard.rb
+SCORE_LOCK=1 bundle exec ruby benchmark/native_scoreboard.rb  # native rows >= 1.0x
+```
