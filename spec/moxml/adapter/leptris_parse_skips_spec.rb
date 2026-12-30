@@ -23,14 +23,40 @@ RSpec.describe "Moxml leptris parse bookkeeping opt-outs" do
     expect(adapter.parse_diagnostics(doc.native)).to eq([])
   end
 
+  # Engine 1.10.27 carries the strict WFC duplicate-attribute check
+  # (leptris/leptris#2545, #2557): a strict parse raises "Attribute
+  # NAME redefined" (libxml2 parity) where earlier engines admitted
+  # the duplicate on the strict lane with the recover diagnostic. The
+  # recover lane (strict: false) keeps first-wins drop with the
+  # diagnostic on both. Probe the behavior instead of version-gating.
+  def strict_rejects_duplicates?
+    ctx.parse(DUP_XML)
+    false
+  rescue Moxml::ParseError
+    true
+  end
+
   it "keeps the duplicate-attribute diagnostic by default" do
-    doc = ctx.parse(DUP_XML)
+    doc =
+      if strict_rejects_duplicates?
+        expect { ctx.parse(DUP_XML) }
+          .to raise_error(Moxml::ParseError, /Attribute id redefined/)
+        ctx.parse(DUP_XML, strict: false)
+      else
+        ctx.parse(DUP_XML)
+      end
     expect(adapter.parse_diagnostics(doc.native).map { |d| d[:kind] }).to include(:recover)
   end
 
   it "first attribute wins either way" do
+    admitted =
+      if strict_rejects_duplicates?
+        ctx.parse(DUP_XML, strict: false)
+      else
+        ctx.parse(DUP_XML)
+      end
     expect(ctx.parse(DUP_XML, skip_dup_detection: true).root.children[1][:id])
-      .to eq(ctx.parse(DUP_XML).root.children[1][:id])
+      .to eq(admitted.root.children[1][:id])
   end
 
   it "keeps lines but degrades columns for skipped positions" do
