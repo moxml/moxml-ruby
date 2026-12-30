@@ -281,7 +281,8 @@ module Moxml
     # wrapper can be its own #native even when the set holds a binding
     # node, and re-wrapping would lose attribute and namespace owners.
     def document_order
-      return self if @document_ordered || native_nodes.size < 2
+      return self if @document_ordered || memoized_children_set? ||
+        native_nodes.size < 2
 
       if @identity_rows && @wrapped.nil?
         rows = @nodes || @lazy
@@ -356,6 +357,7 @@ module Moxml
 
     def <<(node)
       native_node = node.is_a?(Node) ? node.native : node
+      detach_produced_nodes!
       # Materialize the buffer first so it allocates at the pre-append
       # size and stays in lockstep with the natives.
       # A pushed wrapper is kept: stripping it to the native and
@@ -454,6 +456,7 @@ module Moxml
     # Delete a node from the set
     # Accepts both wrapped Moxml nodes and native nodes
     def delete(node)
+      detach_produced_nodes!
       native_node = node.is_a?(Node) ? node.native : node
       idx = native_nodes.index(native_node)
       if idx
@@ -575,6 +578,29 @@ module Moxml
     end
 
     private
+
+    # A prewrapped set can hand out an engine-owned row array (the C
+    # hot children face builds its NodeSet over the binding's cached
+    # child list) and the parent's children memo can be that very set.
+    # Mutating it copies the rows and retires the parent's memo, so
+    # the engine's cache and later #children reads stay untouched.
+    def detach_produced_nodes!
+      return unless @prewrapped
+
+      @nodes = @nodes.dup unless @nodes.nil?
+      parent = @parent_node
+      return unless parent && parent.children_memo.equal?(self)
+
+      parent.children_memo_clear
+    end
+
+    # The parent's live children memo is the binding's own ordered
+    # children set (leptris C hot children): document_order is the
+    # identity.
+    def memoized_children_set?
+      @prewrapped && @parent_node &&
+        @parent_node.children_memo.equal?(self)
+    end
 
     # Allocated on first wrapped access — .size/.empty? consumers of
     # large result sets never pay for the slot array.
