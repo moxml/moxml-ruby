@@ -1,28 +1,43 @@
 # frozen_string_literal: true
 
 module Moxml
-  # XSLT transformation. Implementation-agnostic over engines that
-  # ship an XSLT processor (currently nokogiri/libxslt and leptris;
-  # leptris additionally covers XSLT 2.0/3.0 per its engine).
+  # XSLT transformation. Two lanes share one public surface:
+  #
+  # * XSLT 1.0 stylesheets run on the adapter's native engine when it
+  #   ships one (nokogiri/libxslt and leptris).
+  # * XSLT 2.0/3.0 stylesheets run on the pure-Ruby lane
+  #   ({Moxml::XSLT2}) over the {Moxml::XPath2} engine, on every
+  #   adapter.
   #
   #     ctx    = Moxml.new(:nokogiri)
   #     sheet  = ctx.xslt(<<~XSL)
-  #       <xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+  #       <xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="2.0">
   #         <xsl:template match="/"><out><xsl:value-of select="count(//i)"/></out></xsl:template>
   #       </xsl:stylesheet>
   #     XSL
   #     sheet.apply_to(doc)          # => Moxml::Document (same adapter)
-  #     sheet.apply_to_string(doc)   # => String (engine-serialized output;
+  #     sheet.apply_to_string(doc)   # => String (serialized output;
   #                                  #    fragments and text output preserved)
   #
-  # Adapters without an engine raise Moxml::NotImplementedError at
-  # compile; Moxml::XSLT.supported?(context) answers without raising.
+  # The Ruby lane is also reachable directly, independent of the
+  # adapter, through {Moxml::XSLT.compile}:
   #
-  # Stylesheet top-level parameters are part of the contract but not
-  # every engine threads them yet — passing non-empty params to an
-  # engine without the face raises Moxml::XsltError (leptris:
+  #     sheet = Moxml::XSLT.compile(stylesheet_xml)
+  #     sheet.apply(doc)             # => Moxml::Document
+  #     sheet.apply_to_string(doc)   # => String
+  #
+  # Adapters without an engine raise Moxml::NotImplementedError at
+  # compile for XSLT 1.0 stylesheets; Moxml::XSLT.supported?(context)
+  # answers without raising.
+  #
+  # Stylesheet top-level parameters are part of the contract. On the
+  # Ruby lane every value is converted to an XPath item (a String is
+  # xs:string); on the native engines passing non-empty params raises
+  # Moxml::XsltError where the engine does not thread them (leptris:
   # leptris-ruby#360).
   module XSLT
+    XSLT_NAMESPACE = "http://www.w3.org/1999/XSL/Transform"
+
     autoload :Stylesheet, "moxml/xslt/stylesheet"
 
     SUPPORTED_ADAPTERS = %i[nokogiri leptris].freeze
@@ -35,6 +50,63 @@ module Moxml
         adapter = context.config.adapter
         adapter.const_defined?(:XSLT_SUPPORTED) &&
           adapter.const_get(:XSLT_SUPPORTED)
+      end
+
+      # Compile a stylesheet with the pure-Ruby XSLT 2.0/3.0 lane.
+      # Returns a {Stylesheet} whose #apply, #apply_to and
+      # #apply_to_string run without any native XSLT processor on any
+      # adapter.
+      #
+      # @param stylesheet [String, Moxml::Document] the stylesheet XML
+      # @param context [Moxml::Context, nil] context used to parse the
+      #   stylesheet and its modules; defaults to the default adapter
+      # @param base_uri [String, nil] base URI resolving xsl:import /
+      #   xsl:include hrefs and document() relative references
+      # @param resolver [#call, nil] callable `(href, base_uri) -> String`
+      #   returning module/document content
+      # @return [Stylesheet]
+      def compile(stylesheet, context: nil, base_uri: nil, resolver: nil)
+        compiled = XSLT2::Compiler.new(
+          context: context, base_uri: base_uri, resolver: resolver,
+        ).compile(stylesheet)
+        Stylesheet.new(compiled, context)
+      end
+
+      # Parse +stylesheet+ into an XSLT document for version detection;
+      # nil when the source is not parseable XML (the native engine
+      # path then reports the error).
+      # @api private
+      def stylesheet_document(stylesheet, context)
+        return stylesheet if stylesheet.is_a?(Moxml::Document)
+
+        context.parse(stylesheet.to_s)
+      rescue Moxml::ParseError
+        nil
+      end
+
+      # Whether the stylesheet document declares XSLT 2.0 or later and
+      # therefore belongs to the pure-Ruby lane.
+      # @api private
+      def ruby_lane?(document)
+        root = document.is_a?(Moxml::Document) ? document.root : nil
+        return false unless root.is_a?(Moxml::Element)
+        return false unless root.namespace_uri == XSLT_NAMESPACE
+        return false unless %w[stylesheet transform].include?(root.name)
+
+        version = nil
+        root.attributes.each do |attribute|
+          ns = attribute.namespace
+          next unless attribute.name == "version"
+          next unless ns.nil? || ns.uri.to_s.empty?
+
+          version = attribute.value
+          break
+        end
+        return false if version.nil?
+
+        Float(version) >= 2.0
+      rescue ArgumentError
+        false
       end
 
       # Quote XSLT top-level string parameters into the flat

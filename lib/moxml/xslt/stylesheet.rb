@@ -5,14 +5,27 @@ module Moxml
     # A compiled stylesheet bound to one adapter context. Apply to
     # documents parsed by the same adapter; cross-adapter documents
     # take the serialized path (to_xml -> engine -> parse).
+    #
+    # The same class wraps both lanes: native engine handles
+    # (nokogiri/libxslt, leptris) and compiled pure-Ruby stylesheets
+    # ({Moxml::XSLT2::CompiledStylesheet}).
     class Stylesheet
-      # @api adapter — the engine's compiled stylesheet handle
+      # @api adapter — the engine's compiled stylesheet handle (or the
+      #   compiled Ruby-lane stylesheet)
       attr_reader :native
 
-      def initialize(native_sheet, context)
+      def initialize(native_sheet, context = nil)
         @native = native_sheet
         @context = context
-        @adapter = context.config.adapter
+        @adapter = context&.config&.adapter
+        @compiled = if native_sheet.is_a?(Moxml::XSLT2::CompiledStylesheet)
+                      native_sheet
+                    end
+      end
+
+      # Whether this stylesheet runs on the pure-Ruby XSLT 2.0/3.0 lane.
+      def ruby_lane?
+        !@compiled.nil?
       end
 
       # Transform +document+ and return the result as a
@@ -26,6 +39,8 @@ module Moxml
       #   (name => string value); engines without a params face
       #   raise Moxml::XsltError when non-empty
       def apply_to(document, params: {})
+        return apply_ruby_to(document, params) if @compiled
+
         quoted = quote_params(params)
         return apply_cross_adapter(document, quoted) unless same_adapter?(document)
 
@@ -41,10 +56,22 @@ module Moxml
         wrapped
       end
 
+      # Alias of #apply_to — the public apply face of a compiled
+      # stylesheet (`Moxml::XSLT.compile(sheet).apply(doc)`).
+      def apply(document, params: {})
+        apply_to(document, params: params)
+      end
+
       # Transform +document+ and return the engine-serialized output.
       # Preserves result fragments and text output that the document
       # face cannot represent.
-      def apply_to_string(document, params: {})
+      #
+      # @param documents [Hash, nil] on the Ruby lane, a hash receiving
+      #   secondary results produced by xsl:result-document
+      #   (href => serialized string)
+      def apply_to_string(document, params: {}, documents: nil)
+        return apply_ruby_string(document, params, documents) if @compiled
+
         quoted = quote_params(params)
         return apply_cross_adapter_string(document, quoted) unless same_adapter?(document)
 
@@ -52,6 +79,24 @@ module Moxml
       end
 
       private
+
+      def apply_ruby_to(document, params)
+        context = @context || document.context
+        result = @compiled.transform(document, params: params, context: context)
+        raise XsltError, non_xml_message if %w[text json].include?(result.output_method)
+
+        context.parse(result.output)
+      rescue Moxml::ParseError
+        raise XsltError,
+              "transform output is not an XML document; use apply_to_string"
+      end
+
+      def apply_ruby_string(document, params, documents)
+        context = @context || document.context
+        @compiled.transform(
+          document, params: params, context: context, documents: documents
+        ).output
+      end
 
       def same_adapter?(document)
         document.context.config.adapter.equal?(@adapter)

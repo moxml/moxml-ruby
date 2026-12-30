@@ -180,6 +180,7 @@ module Moxml
   autoload :C14n, "moxml/c14n"
   autoload :Reference, "moxml/reference"
   autoload :XSLT, "moxml/xslt"
+  autoload :XSLT2, "moxml/xslt2"
   autoload :Compat, "moxml/compat"
   autoload :XSD, "moxml/xsd"
   autoload :RelaxNG, "moxml/relaxng"
