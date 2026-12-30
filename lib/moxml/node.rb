@@ -1267,7 +1267,10 @@ module Moxml
     # document without one answers nil — Entity falls back to the
     # process key.
     def entity_marker_key
-      return @entity_marker_key if defined?(@entity_marker_key)
+      # A parsed document without entity markers carries no key; a later
+      # entity-bearing fragment parse attaches one, so nil is not memoised.
+      return @entity_marker_key if defined?(@entity_marker_key) &&
+        @entity_marker_key
 
       native_doc = begin
         document.native

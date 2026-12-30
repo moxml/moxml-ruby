@@ -38,11 +38,11 @@ module Moxml
           processed_xml = xml.encode("UTF-8")
 
           # Preprocess entities to avoid double-escaping on output; the
-          # markers are keyed to this document (#835).
-          marker_key = Entity.mint_key
+          # markers are keyed to this document (#835) when any are minted.
+          marker_key = nil
           processed_xml, entity_markers = Entity.preprocess_with_marker_flag(
-            processed_xml, rewrite_encoding: true, key: marker_key
-          )
+            processed_xml, rewrite_encoding: true
+          ) { marker_key = Entity.mint_key }
 
           native_doc = begin
             ::REXML::Document.new(processed_xml)
