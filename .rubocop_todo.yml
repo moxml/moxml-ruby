@@ -406,6 +406,7 @@ RSpec/SpecFilePathFormat:
     - 'spec/moxml/xpath/ast/node_spec.rb'
     - 'spec/moxml/xpath/cache_spec.rb'
     - 'spec/moxml/xpath/compiler_spec.rb'
+    - 'spec/moxml/xpath/context_cache_spec.rb'
     - 'spec/moxml/xpath/context_spec.rb'
     - 'spec/moxml/xpath/conversion_spec.rb'
     - 'spec/moxml/xpath/lexer_spec.rb'
