@@ -87,7 +87,8 @@ RSpec.describe "XSLT 2.0 stylesheet modules" do
     output = compile_and_apply(xsl, "<r/>", resolver: resolver,
                                             base_uri: "/styles/main.xsl")
     expect(output).to include("<inner/>")
-    expect(requests.last).to eq(["inner.xsl", "/styles/sub/outer.xsl"])
+    expected_base = File.expand_path("sub/outer.xsl", File.dirname("/styles/main.xsl"))
+    expect(requests.last).to eq(["inner.xsl", expected_base])
   end
 
   it "loads modules and resolves base_uri from the filesystem" do

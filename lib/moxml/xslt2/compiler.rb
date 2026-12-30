@@ -205,7 +205,7 @@ module Moxml
 
       def resolve_path(href, current_base)
         href = href.delete_prefix("file://")
-        return href if href.match?(/\A[a-z][a-z0-9+.-]*:\/\//i)
+        return href if href.match?(Moxml::RactorLocal.regexp(/\A[a-z][a-z0-9+.-]*:\/\//i))
 
         base = current_base.to_s
         base = base.delete_prefix("file://")
@@ -477,7 +477,7 @@ module Moxml
         end
         maps = plain_attr(element, "use-character-maps")
         if maps
-          properties[:use_character_maps] = maps.split(/\s+/).reject(&:empty?)
+          properties[:use_character_maps] = maps.split(Moxml::RactorLocal.regexp(/\s+/)).reject(&:empty?)
         end
         item_separator = plain_attr(element, "item-separator")
         properties[:item_separator] = item_separator if item_separator
@@ -511,7 +511,7 @@ module Moxml
 
       def add_strip_rule(element, kind, precedence)
         namespaces = element_namespaces(element)
-        tokens = required_attr(element, "elements").split(/\s+/).reject(&:empty?)
+        tokens = required_attr(element, "elements").split(Moxml::RactorLocal.regexp(/\s+/)).reject(&:empty?)
         tokens.each do |token|
           prefix, local = parse_name_test(token, namespaces)
           @strip_rules << StripSpaceRule.new(
@@ -548,7 +548,7 @@ module Moxml
       end
 
       def parse_cdata_names(value, namespaces)
-        value.split(/\s+/).reject(&:empty?).map do |token|
+        value.split(Moxml::RactorLocal.regexp(/\s+/)).reject(&:empty?).map do |token|
           qualified = expanded_qname(token, namespaces, what: "cdata-section-elements")
           if qualified.start_with?("{")
             uri, local = qualified[1..].split("}", 2)
@@ -570,7 +570,7 @@ module Moxml
           case child
           when Moxml::Text, Moxml::Cdata
             text = child.content.to_s
-            if preserve_space || !text.match?(/\A\s*\z/)
+            if preserve_space || !text.match?(Moxml::RactorLocal.regexp(/\A\s*\z/))
               Instruction.new(kind: :text, attrs: {}, children: [],
                               meta: { text: text })
             end
@@ -659,7 +659,7 @@ module Moxml
         all = false
         default = false
         values.each do |value|
-          value.split(/\s+/).each do |token|
+          value.split(Moxml::RactorLocal.regexp(/\s+/)).each do |token|
             case token
             when "#all" then all = true
             when "#default" then default = true
@@ -684,7 +684,7 @@ module Moxml
           value = plain_attr(current, "extension-element-prefixes")
           value ||= xsl_attr(current, "extension-element-prefixes")
           if value
-            found = value.split(/\s+/).any? do |token|
+            found = value.split(Moxml::RactorLocal.regexp(/\s+/)).any? do |token|
               if token == "#default"
                 namespaces[""] == uri
               elsif !token.empty?
@@ -1263,21 +1263,67 @@ module Moxml
                             document-node()]
         return -0.5 if wildcard_forms.include?(pattern)
 
-        base = pattern.sub(/(\[.*\])+\z/, "").strip
+        base = strip_pattern_predicates(pattern)
         return -0.5 if wildcard_forms.include?(base)
-        return -0.5 if base.match?(/\A@?(?:[A-Za-z_][\w.-]*:)?\*\z/)
-        return -0.5 if base.match?(/\A\*:[A-Za-z_][\w.-]*\z/)
-        return -0.5 if base.match?(/\A(?:element|attribute)\(\s*(?:[A-Za-z_][\w.-]*:)?\*\s*\)\z/)
+        return -0.5 if base.match?(Moxml::RactorLocal.regexp(/\A@?(?:[A-Za-z_][\w.-]*:)?\*\z/))
+        return -0.5 if base.match?(Moxml::RactorLocal.regexp(/\A\*:[A-Za-z_][\w.-]*\z/))
+        return -0.5 if base.match?(Moxml::RactorLocal.regexp(/\A(?:element|attribute)\(\s*(?:[A-Za-z_][\w.-]*:)?\*\s*\)\z/))
         return 0.0 if single_named_pattern?(base)
 
         0.5
       end
 
+      # Strip trailing balanced predicate groups (`[pred][pred]`) from a
+      # pattern with a linear backwards scan (quotes respected).
+      def strip_pattern_predicates(pattern)
+        base_end = pattern.length
+        loop do
+          while base_end.positive? &&
+              pattern[base_end - 1].match?(Moxml::RactorLocal.regexp(/\s/))
+            base_end -= 1
+          end
+          break unless base_end.positive? && pattern[base_end - 1] == "]"
+
+          start = matching_open_bracket(pattern, base_end - 1)
+          break if start.nil?
+
+          base_end = start
+        end
+        pattern[0...base_end].strip
+      end
+
+      def matching_open_bracket(pattern, close_index)
+        depth = 0
+        quote = nil
+        index = close_index
+        while index >= 0
+          char = pattern[index]
+          if quote
+            if char == quote
+              if index.positive? && pattern[index - 1] == quote
+                index -= 2
+                next
+              end
+              quote = nil
+            end
+          elsif QUOTE_CHARS.include?(char)
+            quote = char
+          elsif char == "]"
+            depth += 1
+          elsif char == "["
+            depth -= 1
+            return index if depth.zero?
+          end
+          index -= 1
+        end
+        nil
+      end
+
       def single_named_pattern?(base)
-        return true if base.match?(/\A@?(?:[A-Za-z_][\w.-]*:)?[A-Za-z_][\w.-]*\z/)
-        return true if base.match?(/\A(?:element|attribute)\(\s*(?:[A-Za-z_][\w.-]*:)?[A-Za-z_][\w.-]*\s*\)\z/)
-        return true if base.match?(/\Aprocessing-instruction\(\s*(?:'[^']*'|"[^"]*")\s*\)\z/)
-        return true if base.match?(/\Adocument-node\(\s*element\(\s*(?:[A-Za-z_][\w.-]*:)?[A-Za-z_][\w.-]*\s*\)\s*\)\z/)
+        return true if base.match?(Moxml::RactorLocal.regexp(/\A@?(?:[A-Za-z_][\w.-]*:)?[A-Za-z_][\w.-]*\z/))
+        return true if base.match?(Moxml::RactorLocal.regexp(/\A(?:element|attribute)\(\s*(?:[A-Za-z_][\w.-]*:)?[A-Za-z_][\w.-]*\s*\)\z/))
+        return true if base.match?(Moxml::RactorLocal.regexp(/\Aprocessing-instruction\(\s*(?:'[^']*'|"[^"]*")\s*\)\z/))
+        return true if base.match?(Moxml::RactorLocal.regexp(/\Adocument-node\(\s*element\(\s*(?:[A-Za-z_][\w.-]*:)?[A-Za-z_][\w.-]*\s*\)\s*\)\z/))
 
         false
       end
@@ -1371,7 +1417,7 @@ module Moxml
           node.is_a?(Moxml::ProcessingInstruction)
         return false unless node.is_a?(Moxml::Text) || node.is_a?(Moxml::Cdata)
 
-        node.content.to_s.match?(/\A\s*\z/)
+        node.content.to_s.match?(Moxml::RactorLocal.regexp(/\A\s*\z/))
       end
 
       def xml_space_preserve?(element, inherited)
@@ -1417,7 +1463,7 @@ module Moxml
       def parse_qname_list(value, namespaces, what:)
         return [] if value.nil?
 
-        value.split(/\s+/).reject(&:empty?).map do |token|
+        value.split(Moxml::RactorLocal.regexp(/\s+/)).reject(&:empty?).map do |token|
           expanded_qname(token, namespaces, what: what)
         end
       end
@@ -1429,7 +1475,7 @@ module Moxml
         return :all if trimmed == "#all"
         return [nil] if ["#default", "#current"].include?(trimmed)
 
-        trimmed.split(/\s+/).map do |mode|
+        trimmed.split(Moxml::RactorLocal.regexp(/\s+/)).map do |mode|
           expanded_qname(mode, namespaces, what: "mode")
         end
       end
@@ -1443,7 +1489,7 @@ module Moxml
         return { kind: :all_but_me } if trimmed == "#all_but_current"
 
         namespaces = element_namespaces(element)
-        modes = trimmed.split(/\s+/).map do |mode|
+        modes = trimmed.split(Moxml::RactorLocal.regexp(/\s+/)).map do |mode|
           expanded_qname(mode, namespaces, what: "mode")
         end
         { kind: :modes, modes: modes }

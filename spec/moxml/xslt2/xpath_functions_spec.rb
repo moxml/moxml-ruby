@@ -65,6 +65,8 @@ RSpec.describe "XPath 2.0 functions added for XSLT" do
     static = Moxml::XPath2::Parser.parse("static-base-uri()", version: 2.0)
     expect(Moxml::XPath2.export(interpreter.evaluate(static, nil)))
       .to eq("/docs/style/main.xsl")
+    expect(ev(%(resolve-uri('c.xsl', 'http://example.com/a/b.xsl'))))
+      .to eq("http://example.com/a/c.xsl")
   end
 
   it "answers namespace and nilled queries over elements" do

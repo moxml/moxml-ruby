@@ -14,8 +14,8 @@ module Moxml
         media_type: nil,
         doctype_public: nil,
         doctype_system: nil,
-        cdata_section_elements: [],
-        use_character_maps: [],
+        cdata_section_elements: [].freeze,
+        use_character_maps: [].freeze,
         item_separator: "",
       }.freeze
 

@@ -35,10 +35,10 @@ module Moxml
         matches = []
         index = 0
         while index < picture.length
-          if picture[index].match?(TOKEN_CHAR)
+          if picture[index].match?(Moxml::RactorLocal.regexp(TOKEN_CHAR))
             start = index
             index += 1 while index < picture.length &&
-                picture[index].match?(TOKEN_CHAR)
+                picture[index].match?(Moxml::RactorLocal.regexp(TOKEN_CHAR))
             matches << [start, index]
           else
             index += 1
@@ -60,7 +60,7 @@ module Moxml
 
       def format_one(number, token, grouping_separator:, grouping_size:,
                      ordinal:)
-        if token.match?(/\A[0-9]+\z/)
+        if token.match?(Moxml::RactorLocal.regexp(/\A[0-9]+\z/))
           decimal(number, token,
                   grouping_separator: grouping_separator,
                   grouping_size: grouping_size, ordinal: ordinal)
@@ -128,7 +128,7 @@ module Moxml
         [1000, "m"], [900, "cm"], [500, "d"], [400, "cd"],
         [100, "c"], [90, "xc"], [50, "l"], [40, "xl"],
         [10, "x"], [9, "ix"], [5, "v"], [4, "iv"], [1, "i"]
-      ].freeze
+      ].map(&:freeze).freeze
 
       def roman(number)
         return number.to_s if number <= 0 || number > 3999
