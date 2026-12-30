@@ -1182,11 +1182,15 @@ The module faces are `Moxml::YAML` (`parse`, `parse_stream`,
 `serialize`, `document`), `Moxml::JSON` (`parse`, `serialize`,
 `serialize_with` for pretty output) and `Moxml::TOML` (`parse`,
 `serialize`, `serialize_json`, `document`). Values are plain Ruby
-objects; TOML datetimes materialize as `Time` / `Date` / local-time
-`String` per the engine contract. Parse failures raise
-`Moxml::FormatParseError` (a `Moxml::ParseError` subclass carrying
-`#format` plus the engine's `line`/`column`/`offset`); serialization
-refusals raise `Moxml::FormatSerializationError`.
+objects converted over the engines' data models: YAML scalars convert
+by their YAML 1.2 core tag (null/bool/int/float; timestamps and binary
+keep their scalar text), JSON rejects ill-formed UTF-8, and TOML
+datetimes materialize as `Time` / `Date` / local-time `String` per the
+engine contract (`Moxml::TOML.parse(input, strict: :toml_1_0)` selects
+the strict TOML 1.0 grammar used by the TOML 1.0 conformance corpus).
+Parse failures raise `Moxml::FormatParseError` (a `Moxml::ParseError`
+subclass carrying `#format` plus the engine's `line`/`column`/`offset`);
+serialization refusals raise `Moxml::FormatSerializationError`.
 `Moxml::Formats.capabilities` reports the faces
 (`{ yaml: true, json: true, toml: true }`).
 

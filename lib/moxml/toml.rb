@@ -11,11 +11,16 @@ module Moxml
     # materialize per the engine's contract: offset and local
     # datetimes as Time, local dates as Date, local times as the
     # "HH:MM:SS" String.
-    def parse(input)
+    #
+    # +strict: :toml_1_0+ selects the strict TOML 1.0 grammar (the
+    # toml-test TOML 1.0 corpus mode, the conformance runners' call);
+    # nil (the default) is the TOML 1.1 grammar, matching moxml-rs and
+    # moxml-ts `toml::parse`.
+    def parse(input, strict: nil)
       source = Formats.read_source(input)
       engine = Formats.teptris
       begin
-        engine::TOML.load(source)
+        engine::TOML.load(source, strict: strict)
       rescue ::Teptris::ParseError => e
         raise Formats.toml_parse_error(e)
       end
@@ -45,39 +50,42 @@ module Moxml
     end
 
     # Parses a TOML document into a retained Document handle. Mirrors
-    # moxml-rs `toml::document`.
-    def document(input)
+    # moxml-rs `toml::document`; +strict:+ is the grammar mode of
+    # #parse.
+    def document(input, strict: nil)
       source = Formats.read_source(input)
       engine = Formats.teptris
       native = begin
-        engine::TOML.load_doc(source)
+        engine::TOML.load_doc(source, strict: strict)
       rescue ::Teptris::ParseError => e
         raise Formats.toml_parse_error(e)
       end
-      Document.new(source, native)
+      Document.new(source, native, strict)
     end
 
     # A parsed TOML document (moxml-rs `toml::Document`): the retained
     # engine document, its Ruby value materialized on demand, and the
     # engine's canonical TOML / natural JSON emits.
     class Document
-      def self.parse(input)
-        Moxml::TOML.document(input)
+      def self.parse(input, strict: nil)
+        Moxml::TOML.document(input, strict: strict)
       end
 
-      def initialize(source, native)
+      def initialize(source, native, strict = nil)
         @source = source
         @native = native
+        @strict = strict
       end
 
       # The Ruby value tree (Hash with String keys; datetimes per the
-      # engine's contract), materialized once.
+      # engine's contract), materialized once under the document's
+      # grammar mode.
       def value
         return @value if defined?(@value)
 
         engine = Formats.teptris
         begin
-          @value = engine::TOML.load(@source)
+          @value = engine::TOML.load(@source, strict: @strict)
         rescue ::Teptris::ParseError => e
           raise Formats.toml_parse_error(e)
         end
