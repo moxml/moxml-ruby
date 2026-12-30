@@ -97,6 +97,18 @@ module ModelCoverage
       loud: { rexml: "Moxml::NotImplementedError",
               libxml: "Moxml::NotImplementedError" },
     },
+    "XML catalogs (OASIS XML Catalogs 1.1)" => {
+      section: "XML catalogs (OASIS XML Catalogs 1.1)",
+      pin: "spec/moxml/catalog/resolver_spec.rb",
+    },
+    "XML catalog integration (DTD, entities, XSD, XSLT)" => {
+      section: "XML catalogs (OASIS XML Catalogs 1.1)",
+      pin: "spec/moxml/catalog_integration_spec.rb",
+    },
+    "XInclude (XInclude 1.0)" => {
+      section: "XInclude (XInclude 1.0)",
+      pin: "spec/moxml/x_include_spec.rb",
+    },
     "SAX" => {
       section: "SAX",
       pin: "spec/moxml/sax_spec.rb",

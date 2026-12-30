@@ -123,6 +123,23 @@ into the engine. Top-level parameters are part of the contract
 (leptris-ruby#360) and raises `Moxml::XsltError` when non-empty params are
 passed.
 
+=== XML Catalogs and XInclude
+
+Resolve external DTDs/entities, XSD and XSLT includes/imports and
+XInclude hrefs through an OASIS XML Catalogs 1.1 resolver, and process
+XInclude 1.0 in pure Ruby (opt-in; inert under the untrusted profile):
+
+[source,ruby]
+----
+catalog = Moxml::Catalog::Resolver.new(catalogs: "catalog.xml")
+doc = Moxml.new.parse(xml, catalog: catalog, xinclude: true)
+schema = Moxml.new.xsd_file("main.xsd", catalog: catalog)
+sheet = Moxml.new.xslt_file("style.xsl", catalog: catalog)
+----
+
+See link:../pages/xml-catalogs-and-xinclude[XML catalogs and XInclude]
+for the full reference.
+
 See also:
 
 * link:../pages/compatibility[Adapter compatibility]

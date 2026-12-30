@@ -246,4 +246,48 @@ module Moxml
       super
     end
   end
+
+  # Raised when a catalog resolution or an external resource load fails
+  # under Moxml::Catalog (moxml#918). +uri+ names the location that
+  # could not be resolved or read; +reason+ is a stable code
+  # (:resource_error, :network_disabled, :local_file_disabled,
+  # :unresolved_dtd, :unsupported_scheme).
+  class CatalogError < Error
+    attr_reader :uri, :reason
+
+    def initialize(message, uri: nil, reason: nil)
+      @uri = uri
+      @reason = reason
+      super(message)
+    end
+
+    def to_s
+      msg = super
+      msg += "\n  URI: #{@uri}" if @uri
+      msg += "\n  Reason: #{@reason}" if @reason
+      msg
+    end
+  end
+
+  # Raised when XInclude processing encounters a fatal error
+  # (moxml#918): an inclusion loop, a malformed xi:include or
+  # xi:fallback element, or an unhandled resource error. #reason names
+  # the class (:resource_error, :malformed_include, :inclusion_loop,
+  # :fatal_error); #href is the include's href when known.
+  class XIncludeError < Error
+    attr_reader :reason, :href
+
+    def initialize(message, reason: nil, href: nil)
+      @reason = reason
+      @href = href
+      super(message)
+    end
+
+    def to_s
+      msg = super
+      msg += "\n  Reason: #{@reason}" if @reason
+      msg += "\n  Href: #{@href}" if @href
+      msg
+    end
+  end
 end

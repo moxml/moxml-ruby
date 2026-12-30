@@ -255,6 +255,26 @@ module Moxml
       policy = ParsePolicy.from_options(options)
       policy&.enforce!(xml_string)
 
+      # XML Catalogs (moxml#918): an explicit catalog resolver drives
+      # pure-Ruby external DTD/entity resolution before the adapter sees
+      # the document. Under the untrusted profile catalogs are off and
+      # the resolver is never consulted.
+      catalog_option = options[:catalog]
+      xinclude_requested = options[:xinclude] ? true : false
+      resolve_external = if options.key?(:resolve_external)
+                           options[:resolve_external] ? true : false
+                         else
+                           !catalog_option.nil?
+                         end
+      catalog_resolver = policy ? nil : Catalog.resolve(catalog_option)
+      if !policy && resolve_external
+        resolver = catalog_resolver ||
+          Catalog::Resolver.new(catalogs: [], no_network: true,
+                                allow_local_files: true, env: false)
+        xml_string = Catalog::Preprocessor.new(resolver)
+          .process(xml_string, base_uri: base_uri)
+      end
+
       # Parse with adapter, passing self (context) so adapter can use our config
       parsed_options = default_options.merge(options)
       if policy
@@ -264,6 +284,9 @@ module Moxml
         parsed_options[:strict] = true
         parsed_options[:recover] = false
         parsed_options[:dtdattr] = false
+      end
+      %i[catalog xinclude resolve_external].each do |key|
+        parsed_options.delete(key)
       end
       # libxml2 takes the document URL at parse only (no url= setter):
       # the File-derived URI must ride the options like an explicit one.
@@ -275,6 +298,12 @@ module Moxml
       doc.has_xml_declaration = has_declaration if doc.is_a?(Document)
       doc.base_uri = base_uri if base_uri && doc.is_a?(Document)
       doc.source = xml_string if doc.is_a?(Document)
+
+      # XInclude is opt-in and stays inert under the untrusted profile.
+      if xinclude_requested && !policy
+        Moxml::XInclude.process(doc, resolver: catalog_resolver,
+                                     base_uri: base_uri)
+      end
 
       Diagnostics.log(
         "moxml.parse",
@@ -384,19 +413,46 @@ module Moxml
     # The path is kept on the Schema (moxml#522): #validate resolves
     # the instance's xsi:schemaLocation hints against it and unions
     # the hinted documents into the compiled set.
-    def xsd_file(path, schema_version: nil)
+    #
+    # With +catalog:+ (a Moxml::Catalog::Resolver or catalog option)
+    # the schema path and every xs:include / xs:import / xs:redefine /
+    # xs:override schemaLocation are resolved through the catalog and
+    # compiled from a private temporary preparation (moxml#918).
+    def xsd_file(path, catalog: nil, schema_version: nil)
       version = Moxml::XSD.normalize_schema_version(schema_version)
-      handle = Moxml::XSD.compile_handle do
-        config.adapter.xsd_compile_file(path.to_s)
+      resolver = Catalog.resolve(catalog)
+      unless resolver
+        handle = Moxml::XSD.compile_handle do
+          config.adapter.xsd_compile_file(path.to_s)
+        end
+        source = File.read(path.to_s)
+        refuted = Moxml::XSD.check_compile!(
+          self, source, handle: handle, path: path.to_s,
+                        schema_version: version
+        )
+        return Moxml::XSD::Schema.new(
+          handle, self, source, path: path.to_s,
+          schema_version: version, refuted_engine_error: refuted
+        )
       end
-      source = File.read(path.to_s)
-      refuted = Moxml::XSD.check_compile!(
-        self, source, handle: handle, path: path.to_s,
-                      schema_version: version
-      )
-      Moxml::XSD::Schema.new(handle, self, source, path: path.to_s,
-                                                   schema_version: version,
-                                                   refuted_engine_error: refuted)
+
+      Catalog::Composition.new(resolver, context: self)
+        .with_prepared_xsd(path.to_s) do |prepared|
+          handle = Moxml::XSD.compile_handle do
+            config.adapter.xsd_compile_file(prepared.root_path)
+          end
+          source = prepared.root_source
+          refuted = Moxml::XSD.check_compile!(
+            self, source, handle: handle, path: prepared.root_path,
+                          schema_version: version
+          )
+          schema_path = File.exist?(path.to_s) ? path.to_s : nil
+          schema_path ||= Catalog::URIUtils.to_path(prepared.root_location)
+          Moxml::XSD::Schema.new(
+            handle, self, source, path: schema_path,
+            schema_version: version, refuted_engine_error: refuted
+          )
+        end
     end
 
     # Compile a SET of schema documents (paths) into one schema:
@@ -411,22 +467,45 @@ module Moxml
     # false-reporting components that live in a member.
     # Adapters without a set-capable engine raise
     # Moxml::NotImplementedError.
-    def xsd_set(*paths, schema_version: nil)
+    #
+    # With +catalog:+ every set member's schemaLocation references
+    # resolve through the catalog (moxml#918).
+    def xsd_set(*paths, catalog: nil, schema_version: nil)
       paths = paths.first if paths.size == 1 && paths.first.is_a?(Array)
       raise ArgumentError, "schema set needs at least one path" if paths.empty?
 
       version = Moxml::XSD.normalize_schema_version(schema_version)
-      handle = Moxml::XSD.compile_handle do
-        config.adapter.xsd_compile_set(paths.map(&:to_s))
+      resolver = Catalog.resolve(catalog)
+      unless resolver
+        handle = Moxml::XSD.compile_handle do
+          config.adapter.xsd_compile_set(paths.map(&:to_s))
+        end
+        source = File.read(paths.first.to_s)
+        refuted = Moxml::XSD.check_compile!(
+          self, source, handle: handle, paths: paths.map(&:to_s),
+                        schema_version: version
+        )
+        return Moxml::XSD::Schema.new(
+          handle, self, source, self_contained: false,
+          schema_version: version, refuted_engine_error: refuted
+        )
       end
-      source = File.read(paths.first.to_s)
-      refuted = Moxml::XSD.check_compile!(
-        self, source, handle: handle, paths: paths.map(&:to_s),
-                      schema_version: version
-      )
-      Moxml::XSD::Schema.new(handle, self, source, self_contained: false,
-                                                   schema_version: version,
-                                                   refuted_engine_error: refuted)
+
+      Catalog::Composition.new(resolver, context: self)
+        .with_prepared_xsd(paths.map(&:to_s)) do |prepared|
+          handle = Moxml::XSD.compile_handle do
+            config.adapter.xsd_compile_set(prepared.root_paths)
+          end
+          source = prepared.root_source
+          refuted = Moxml::XSD.check_compile!(
+            self, source, handle: handle, paths: prepared.root_paths,
+                          schema_version: version
+          )
+          Moxml::XSD::Schema.new(
+            handle, self, source, self_contained: false,
+            schema_version: version, refuted_engine_error: refuted
+          )
+        end
     end
 
     # Compile a RELAX NG schema from source or from a file path (the
@@ -442,20 +521,62 @@ module Moxml
       Moxml::RelaxNG::Schema.new(handle, self)
     end
 
-    def xslt(stylesheet)
-      # XSLT 2.0/3.0 stylesheets run on the pure-Ruby lane on every
-      # adapter; 1.0 stylesheets keep the adapter's native engine.
+    # Compile an XSLT stylesheet. When +base_uri+ or +catalog+ is
+    # given, xsl:include / xsl:import hrefs are resolved through the
+    # catalog (or against +base_uri+) and the included stylesheet
+    # modules are inlined before compilation (moxml#918). XSLT 2.0/3.0
+    # stylesheets run on the pure-Ruby lane on every adapter.
+    def xslt(stylesheet, base_uri: nil, catalog: nil)
       document = Moxml::XSLT.stylesheet_document(stylesheet, self)
       if document && Moxml::XSLT.ruby_lane?(document)
-        return Moxml::XSLT.compile(document, context: self)
+        return Moxml::XSLT.compile(
+          document,
+          context: self,
+          base_uri: base_uri || document.base_uri,
+        )
       end
 
       source = case stylesheet
-               when Moxml::Document then stylesheet.to_xml
-               else stylesheet.to_s
+               when Moxml::Document
+                 base_uri ||= stylesheet.base_uri
+                 stylesheet.to_xml
+               else
+                 stylesheet.to_s
                end
+      resolver = Catalog.resolve(catalog)
+      if resolver || base_uri
+        resolver ||= Catalog::Resolver.new(catalogs: [], env: false)
+        source = Catalog::Composition.new(resolver, context: self)
+          .prepare_xslt(source, base_uri: base_uri)
+      end
       sheet = config.adapter.xslt_compile(source)
       Moxml::XSLT::Stylesheet.new(sheet, self)
+    end
+
+    # Compile an XSLT stylesheet from a file path, resolving
+    # xsl:include / xsl:import relative to the file (and through
+    # +catalog:+ when given).
+    def xslt_file(path, catalog: nil)
+      xslt(File.read(path.to_s), base_uri: path.to_s, catalog: catalog)
+    end
+
+    # Processes XInclude in +target+ (a Moxml::Document, a node, or an
+    # XML string, which is parsed with this context). Returns the
+    # Moxml::Document. See Moxml::XInclude for the supported features.
+    def xinclude(target, resolver: nil, base_uri: nil, no_network: true)
+      doc = case target
+            when Moxml::Document then target
+            when Moxml::Node then target.document
+            else
+              parse(target, base_uri ? { base_uri: base_uri } : {})
+            end
+      Moxml::XInclude.process(
+        doc,
+        resolver: resolver,
+        base_uri: base_uri || doc.base_uri,
+        no_network: no_network,
+      )
+      doc
     end
 
     # Streaming incremental parse (leptris): yields each completed

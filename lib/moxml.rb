@@ -187,6 +187,9 @@ module Moxml
   autoload :XSD, "moxml/xsd"
   autoload :RelaxNG, "moxml/relaxng"
   autoload :DTD, "moxml/dtd"
+  autoload :Catalog, "moxml/catalog"
+  autoload :XInclude, "moxml/xinclude"
+  autoload :NamespaceFixup, "moxml/namespace_fixup"
 
   # Error hierarchy — each subclass autoloads from the same file
   autoload :Error, "moxml/error"
@@ -208,6 +211,8 @@ module Moxml
   autoload :UnboundPrefixError, "moxml/error"
   autoload :DuplicateAttributeError, "moxml/error"
   autoload :NamespaceViolationError, "moxml/error"
+  autoload :CatalogError, "moxml/error"
+  autoload :XIncludeError, "moxml/error"
 
   if defined?(::Ractor)
     preload_global_content!
