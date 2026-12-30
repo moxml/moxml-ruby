@@ -1194,6 +1194,13 @@ serialization refusals raise `Moxml::FormatSerializationError`.
 `Moxml::Formats.capabilities` reports the faces
 (`{ yaml: true, json: true, toml: true }`).
 
+The faces are also pinned in the cross-runtime identity corpus
+(moxml-testsuite) as the `yaml`, `json` and `toml` families: parse
+values, YAML multi-document streams, rejected inputs and the semantic
+serialize/re-parse round-trip, asserted by
+`spec/consistency/identity_corpus_spec.rb` and the Rust, Python and
+TypeScript runners.
+
 For the full API, error contract and cross-runtime parity table, see
 link:docs/_pages/format-faces.adoc[Format faces].
 
