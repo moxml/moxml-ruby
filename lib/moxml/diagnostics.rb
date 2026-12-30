@@ -254,16 +254,12 @@ module Moxml
       # or an XSD validation finding's line/column. Nil when the error
       # has no position.
       def error_location(error)
-        if error.is_a?(Moxml::ParseError)
-          return nil unless error.line
+        positional = error.is_a?(Moxml::ParseError) ||
+          (defined?(Moxml::XSD::ValidationError) &&
+            error.is_a?(Moxml::XSD::ValidationError))
+        return nil unless positional && error.line
 
-          position_location(error.line, error.column)
-        elsif defined?(Moxml::XSD::ValidationError) &&
-            error.is_a?(Moxml::XSD::ValidationError)
-          return nil unless error.line
-
-          position_location(error.line, error.column)
-        end
+        position_location(error.line, error.column)
       end
     end
   end

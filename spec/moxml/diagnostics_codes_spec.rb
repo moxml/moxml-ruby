@@ -49,7 +49,7 @@ RSpec.describe "diagnostic codes for errors" do
 
   it "omits the location when the error has no line" do
     diagnostic = Moxml::Diagnostics.error_diagnostic(
-      Moxml::ParseError.new("bad XML")
+      Moxml::ParseError.new("bad XML"),
     )
     expect(diagnostic.location).to be_nil
     expect(diagnostic.metadata).to be_nil
