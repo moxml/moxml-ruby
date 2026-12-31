@@ -219,6 +219,7 @@ module Moxml
   autoload :HtmlFragmentContext, "moxml/html_fragment_context"
   autoload :HtmlEncoding, "moxml/html_encoding"
   autoload :HtmlSerializer, "moxml/html_serializer"
+  autoload :HtmlTokenizer, "moxml/html_tokenizer"
   autoload :HtmlScripting, "moxml/html_scripting"
   autoload :DocumentFragment, "moxml/document_fragment"
   autoload :Css, "moxml/css"
