@@ -50,7 +50,7 @@ typescript 0.1.18.
 
 Every `no` cell is a documented gap with a rationale and issue link in
 the generated matrix; the current gaps are tracked in
-https://github.com/moxml/moxml-ruby/issues/965[moxml-ruby#965]:
+https://github.com/moxml/moxml-ruby/issues/983[moxml-ruby#983]:
 
 * **Ruby** — no complete node/attribute
   byte-span API (`Node#source_span` is nil; `Node#byte_offset` is
