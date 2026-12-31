@@ -371,6 +371,28 @@ the raw JSON. Record the run's host/versions with any published claim;
 the script re-runs both arms from a generated lazy feed and writes
 output to the null device/sink.
 
+Measured smoke run (120 records x 2 KiB, macOS arm64, Ruby 4.0.7,
+nokogiri adapter, captured 2026-12-31 while the host was heavily
+loaded — the wall times are not performance claims):
+
+|===
+| Mode | Records | Input bytes | Output bytes | Seconds | RSS (KiB)
+
+| DOM (`apply_to_string`)
+| 120 | 257,280 | 4,019 | 13.002 | 44,352
+
+| Record streaming (`stream_records`)
+| 120 | 257,280 | 3,980 | 15.488 | 47,472
+|===
+
+At 257 KiB the DOM baseline is small, so RSS is dominated by Ruby and
+the two arms are close; the memory advantage appears as input/record
+counts grow. Use larger `--records`/`--record-size` values (or a real
+feed) on an idle host to measure the bounded-RSS curve. Both arms also
+differ slightly in output bytes because the streaming arm strips the
+per-record XML declaration before concatenation (the DOM arm's
+stylesheet emits one declaration for the whole output).
+
 === Limitations
 
 * **Temporary trees.** A variable or parameter with content and no
