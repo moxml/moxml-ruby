@@ -680,8 +680,9 @@ module Moxml
       case result
       when Array
         result.each_with_object(NodeSet.new([], context)) { |node, set| set << node }
+              .mark_document_ordered!
       when Node
-        NodeSet.new([], context) << result
+        (NodeSet.new([], context) << result).mark_document_ordered!
       else
         result
       end
