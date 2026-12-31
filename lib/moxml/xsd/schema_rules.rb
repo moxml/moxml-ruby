@@ -863,13 +863,16 @@ module Moxml
           base = extension_base_type_node(type_node, index)
           if base
             base_model = content_model(base, index, visited)
-            if base_model&.any_attribute
-              model.any_attribute =
-                if model.any_attribute
-                  model.any_attribute.union(base_model.any_attribute)
-                else
-                  base_model.any_attribute
-                end
+            if base_model
+              model.declared_attributes |= base_model.declared_attributes
+              if base_model.any_attribute
+                model.any_attribute =
+                  if model.any_attribute
+                    model.any_attribute.union(base_model.any_attribute)
+                  else
+                    base_model.any_attribute
+                  end
+              end
             end
           end
           model
@@ -926,6 +929,12 @@ module Moxml
               if (qname = particle_qname(child, index))
                 model.declared_attributes << qname
               end
+            when "attributeGroup"
+              ref = child["ref"]
+              if ref
+                group = attribute_group_node(child, ref)
+                collect_attribute_group_attrs(group, index, model)
+              end
             when "assert"
               model.asserts << { "test" => child["test"].to_s,
                                  "ns" => in_scope_bindings(child) }
@@ -941,6 +950,45 @@ module Moxml
               collect_model(child, index, model)
             else
               collect_model(child, index, model)
+            end
+          end
+        end
+
+        def schema_root_for(node)
+          current = node
+          while current.respond_to?(:parent) && current.parent&.element?
+            current = current.parent
+            break if current.name == "schema"
+          end
+          current.respond_to?(:name) && current.name == "schema" ? current : nil
+        end
+
+        def attribute_group_node(node, ref)
+          local = ref.to_s.split(":").last
+          root = schema_root_for(node)
+          return nil unless root
+
+          child_elements(root).find do |child|
+            child.name == "attributeGroup" && child["name"] == local
+          end
+        end
+
+        def collect_attribute_group_attrs(node, index, model, seen = nil)
+          return unless node
+
+          seen ||= {}.compare_by_identity
+          return if seen[node]
+
+          seen[node] = true
+          child_elements(node).each do |child|
+            case child.name
+            when "attribute"
+              qname = particle_qname(child, index)
+              model.declared_attributes << qname if qname
+            when "attributeGroup"
+              ref = child["ref"]
+              group = ref && attribute_group_node(child, ref)
+              collect_attribute_group_attrs(group, index, model, seen) if group
             end
           end
         end

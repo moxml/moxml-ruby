@@ -3927,6 +3927,8 @@ module Moxml
         end
 
         def union_restriction_compatible?(derived_q, base_q)
+          return true if derived_q == base_q
+
           base_node = @globals[:simpleType][base_q]
           return true unless base_node
 
@@ -3937,6 +3939,8 @@ module Moxml
             return simple_type_derives_named?(derived_q, base_q)
           end
           return true unless base_body.name == "union"
+
+          return true if simple_type_derives_named?(derived_q, base_q)
 
           derived_node = @globals[:simpleType][derived_q]
           derived_body = derived_node && simple_type_body(derived_node)
