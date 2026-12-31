@@ -148,6 +148,33 @@ ctx = Moxml.new(:nokogiri)
 ctx.config.adapter_name  # => :nokogiri
 ----
 
+=== Runtime capability report
+
+`Moxml.capabilities` reports the faces the default `:leptris` runtime
+serves under the same 24 model capability names used by the Rust, Python
+and TypeScript runtimes. It is the source for the generated
+cross-runtime matrix (moxml-testsuite `tools/capability_matrix.rb`).
+
+[source,ruby]
+----
+Moxml.capabilities
+# => { parse: true, dom: true, xpath: true, xpath2: true, css: true,
+#      xsd: true, xsd_set: true, relaxng: true, schematron: false,
+#      xslt: true, c14n: true, streaming: true, digest: true, html: true,
+#      signature: true, source_spans: false, parse_error_positions: true,
+#      recover_diagnostics: true, untrusted_profile: true,
+#      data_plane_rows: false, unified: false, yaml: true, json: true,
+#      toml: true }
+----
+
+Engine-backed faces (`xsd`, `relaxng`, `xslt`, `digest`) are derived from
+the live adapter capability report and format faces (`yaml`, `json`,
+`toml`) from `Moxml::Formats.capabilities`; the remaining values reflect
+the Ruby runtime's implemented surface. The adapter-level engine report
+(`Moxml::Adapter::Leptris.capabilities`) still carries binding/engine
+versions and native-layer details. Every `false` cell has a documented
+rationale and tracking issue in the generated matrix.
+
 === Feature table
 
 Moxml exercises its best effort to provide a consistent interface across basic

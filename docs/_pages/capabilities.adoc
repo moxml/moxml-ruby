@@ -1,0 +1,80 @@
+---
+title: Cross-runtime capability matrix
+nav_order: 5.7
+---
+
+== Cross-runtime capability matrix
+
+The 24 model capability names are reported by every moxml runtime through
+its own capability API: Ruby `Moxml.capabilities`, Rust
+`moxml::capabilities()`, Python `moxml.capabilities()` and TypeScript
+`capabilities()`. `moxml-testsuite` generates the committed matrix
+(`tests/capability-matrix.json`) by querying those four APIs — no cell is
+typed by hand — and `tools/validate_capability_matrix.rb` fails closed if
+the matrix, gap rationales or evidence links drift.
+
+Snapshot generated 2026-12-31: ruby 0.6.96 · rust 0.1.23 · python 0.1.9 ·
+typescript 0.1.18.
+
+[cols="2,4,1,1,1,1"]
+|===
+| Capability | Description | Ruby | Rust | Python | TypeScript
+
+| `parse` | Parse an XML document (strict or recovering) | yes | yes | yes | yes
+| `dom` | Mutable document tree: traversal, nodes, namespaces | yes | yes | yes | yes
+| `xpath` | XPath 1.0 evaluation over the model | yes | yes | yes | yes
+| `xpath2` | XPath 2.0/3.1 lane | yes | no | no | no
+| `css` | CSS selector evaluation | yes | yes | yes | yes
+| `xsd` | XSD 1.0/1.1 schema compilation and validation | yes | yes | yes | yes
+| `xsd_set` | XSD schema sets (include/import composition) | yes | yes | yes | yes
+| `relaxng` | RELAX NG schema compilation and validation | yes | yes | yes | no
+| `schematron` | ISO/IEC 19757-3 Schematron validation | no | yes | yes | no
+| `xslt` | XSLT transformation | yes | yes | yes | no
+| `c14n` | Canonical XML (C14N 1.0/1.1 and exclusive) | yes | yes | yes | yes
+| `streaming` | Bounded-memory streaming C14N/digest | yes | yes | yes | no
+| `digest` | SHA-256 canonical digest | yes | yes | yes | yes
+| `html` | WHATWG HTML5 parse and serialization | yes | yes | yes | yes
+| `signature` | XML Signature (XMLDSig/XAdES) processing | yes | yes | yes | no
+| `source_spans` | Full node/attribute byte spans | no | yes | yes | no
+| `parse_error_positions` | 1-based line/column and byte offset on parse errors | yes | yes | yes | yes
+| `recover_diagnostics` | Recovered-document diagnostics with positions | yes | yes | no | no
+| `untrusted_profile` | Safe parser policy: DOCTYPE/entity/depth limits | yes | yes | yes | yes
+| `data_plane_rows` | Element-rows batch contract | no | yes | yes | yes
+| `unified` | Unified XML/HTML/JSON/YAML/TOML document model | no | yes | no | no
+| `yaml` | YAML 1.2 format face | yes | yes | yes | yes
+| `json` | JSON format face | yes | yes | yes | yes
+| `toml` | TOML 1.1 format face | yes | yes | yes | yes
+|===
+
+== Gaps and tracking
+
+Every `no` cell is a documented gap with a rationale and issue link in
+the generated matrix; the current gaps are tracked in
+https://github.com/moxml/moxml-ruby/issues/965[moxml-ruby#965]:
+
+* **Ruby** — no ISO Schematron validator yet; no complete node/attribute
+  byte-span API (`Node#source_span` is nil; `Node#byte_offset` is
+  available on leptris); no element-rows batch contract (`data_plane_rows`);
+  no unified five-format document model.
+* **Rust** — XPath 2.0/3.1 lane is not implemented (the reference lane is
+  Ruby-only, #897).
+* **Python** — XPath 2.0/3.1 lane; recover-mode diagnostics; unified
+  five-format model.
+* **TypeScript** — XPath 2.0/3.1; RELAX NG; Schematron; XSLT; bounded-memory
+  streaming C14N/digest; XML Signature; source spans; recover diagnostics;
+  unified model. These are binding/export gaps recorded honestly rather
+  than shimmed.
+
+== Evidence
+
+* Generated matrix: `moxml-testsuite` `tests/capability-matrix.json` and
+  `schema/capability-matrix.schema.json`.
+* Generator/validator: `moxml-testsuite` `tools/capability_matrix.rb` and
+  `tools/validate_capability_matrix.rb`.
+* Per-runtime capability tests: `moxml-ruby`
+  `spec/moxml/capabilities_spec.rb` (`Moxml.capabilities`), `moxml-rs`
+  `tests/capabilities.rs` and `examples/capabilities.rs`, `moxml-py`
+  `tests/test_moxml.py`, `moxml-ts` `test/parity.test.ts`.
+* Shared model answers: `moxml-testsuite/tests/identity-corpus.json`
+  (215 rows, 13 families) and the live
+  https://www.moxml.org/reports[conformance reports].
