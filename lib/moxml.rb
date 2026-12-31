@@ -12,6 +12,13 @@ module Moxml
       Context.new(adapter).parse(xml, options)
     end
 
+    # The runtime capability report: one boolean per model capability
+    # name, matching the report shape of the Rust, Python and
+    # TypeScript runtimes (moxml-ruby#965).
+    def capabilities(adapter: :leptris)
+      Capabilities.report(adapter: adapter)
+    end
+
     # Precono provider API: the frozen moxml profile fragment and its
     # declared channels. A host aggregates them into a Precono::Registry.
     def precono_profile
@@ -184,6 +191,7 @@ module Moxml
   autoload :Config, "moxml/config"
   autoload :Diagnostics, "moxml/diagnostics"
   autoload :RactorLocal, "moxml/ractor_local"
+  autoload :Capabilities, "moxml/capabilities"
   autoload :VersionCompare, "moxml/version_compare"
   autoload :Context, "moxml/context"
   autoload :ParsePolicy, "moxml/parse_policy"
