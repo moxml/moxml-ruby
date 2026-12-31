@@ -58,3 +58,5 @@ jobs:
           # lock must upload the measurement that failed it.
           path: /tmp/measured-scoreboard.json
           if-no-files-found: ignore
+      - name: Cross-runtime budget contract (Ruby lane)
+        run: bundle exec ruby benchmark/cross_runtime_budgets.rb --runtimes ruby --check
