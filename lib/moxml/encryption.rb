@@ -36,6 +36,12 @@ module Moxml
     KW_AES192_URI = "#{XMLENC_NS}kw-aes192".freeze
     KW_AES256_URI = "#{XMLENC_NS}kw-aes256".freeze
 
+    # draft-eastlake-rfc9231bis-xmlsec-uris-12 section 3.6.9 (provisional
+    # namespace; direct ML-KEM key transport profile).
+    ML_KEM_512_URI = "http://www.w3.org/2026/08/xmldsig-more#ml-kem-512".freeze
+    ML_KEM_768_URI = "http://www.w3.org/2026/08/xmldsig-more#ml-kem-768".freeze
+    ML_KEM_1024_URI = "http://www.w3.org/2026/08/xmldsig-more#ml-kem-1024".freeze
+
     MGF1_SHA1_URI = "#{XMLENC11_NS}mgf1sha1".freeze
     MGF1_SHA224_URI = "#{XMLENC11_NS}mgf1sha224".freeze
     MGF1_SHA256_URI = "#{XMLENC11_NS}mgf1sha256".freeze
@@ -80,6 +86,9 @@ module Moxml
       "kw-aes-192" => KW_AES192_URI,
       "kw-aes256" => KW_AES256_URI,
       "kw-aes-256" => KW_AES256_URI,
+      "ml-kem-512" => ML_KEM_512_URI,
+      "ml-kem-768" => ML_KEM_768_URI,
+      "ml-kem-1024" => ML_KEM_1024_URI,
       "sha1" => SHA1_URI,
       "sha224" => SHA224_URI,
       "sha256" => SHA256_URI,

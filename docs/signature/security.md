@@ -29,6 +29,25 @@ the signature on the certificate itself is preserved.
 
 The library cannot make trust decisions; the application must.
 
+### Signature wrapping — ambiguous ID refusal (DONE)
+
+A Reference URI that resolves to more than one element (`xml:id`, `Id`
+or `ID`, including XPointer `id(...)`) raises
+`MalformedSignatureError` instead of silently selecting the first
+match. This blocks the classic wrapping attack where a decoy with the
+same ID is placed before the signed element. Applications must still
+confirm the verified reference URI/position matches what they consume
+(Best Practice 12/14).
+
+### SignatureContext (draft-eastlake-rfc9231bis-xmlsec-uris-12)
+
+`Moxml::Signature::ContextPolicy` validates the optional
+`more26:SignatureContext` parameter before cryptographic processing:
+forbidden algorithms reject any context element, base64/whitespace and
+255-octet limits are enforced, `ed25519ctx` requires non-empty context,
+and `application_context:` must match when supplied. See
+`docs/signature/post-quantum.md`.
+
 ### Best Practice 2 — establish trust in the key
 
 Just because `SignatureValue` verifies against a public key in

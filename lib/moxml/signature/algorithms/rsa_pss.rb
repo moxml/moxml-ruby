@@ -29,6 +29,10 @@ module Moxml
           "http://www.w3.org/2007/05/xmldsig-more#sha256-rsa-MGF1" => "SHA256",
           "http://www.w3.org/2007/05/xmldsig-more#sha384-rsa-MGF1" => "SHA384",
           "http://www.w3.org/2007/05/xmldsig-more#sha512-rsa-MGF1" => "SHA512",
+          "http://www.w3.org/2007/05/xmldsig-more#sha3-224-rsa-MGF1" => "SHA3-224",
+          "http://www.w3.org/2007/05/xmldsig-more#sha3-256-rsa-MGF1" => "SHA3-256",
+          "http://www.w3.org/2007/05/xmldsig-more#sha3-384-rsa-MGF1" => "SHA3-384",
+          "http://www.w3.org/2007/05/xmldsig-more#sha3-512-rsa-MGF1" => "SHA3-512",
         }.freeze
 
         # XML Signature digest URI → OpenSSL digest name, used to resolve

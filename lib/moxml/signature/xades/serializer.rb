@@ -56,6 +56,8 @@ module Moxml
             build_certificate_values(model, doc)
           when Model::RevocationValues
             build_revocation_values(model, doc)
+          when Model::RenewedDigestsV2
+            build_renewed_digests_v2(model, doc)
           else
             raise ArgumentError,
                   "cannot serialize #{model.class} as an XAdES " \
@@ -154,6 +156,38 @@ module Moxml
           end
           usp.archive_time_stamps.each do |ts|
             el.add_child(build_time_stamp(ts, doc))
+          end
+          usp.renewed_digests_v2.each do |renewed|
+            el.add_child(build_renewed_digests_v2(renewed, doc))
+          end
+          el
+        end
+
+        def build_renewed_digests_v2(model, doc)
+          el = namespaced("RenewedDigestsV2", doc, XADES141_PREFIX,
+                          XADES141_NS)
+          el["Id"] = model.id if model.id
+          c14n = namespaced("CanonicalizationMethod", doc, DS_PREFIX,
+                            DSIG_NS)
+          c14n["Algorithm"] = model.canonicalization_method
+          el.add_child(c14n)
+          dm = namespaced("DigestMethod", doc, DS_PREFIX, DSIG_NS)
+          dm["Algorithm"] = model.digest_method
+          el.add_child(dm)
+          model.values.each do |value|
+            item = namespaced("RecomputedDigestValue", doc, XADES141_PREFIX,
+                              XADES141_NS)
+            item.add_child(
+              text_element("NewSDODigestValue",
+                           value.new_sd_digest_value, doc,
+                           XADES141_PREFIX, XADES141_NS),
+            )
+            item.add_child(
+              text_element("OriginalRefDigest",
+                           value.original_ref_digest, doc,
+                           XADES141_PREFIX, XADES141_NS),
+            )
+            el.add_child(item)
           end
           el
         end

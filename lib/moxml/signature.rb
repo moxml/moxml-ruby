@@ -12,6 +12,9 @@ module Moxml
     DSIG_NS = "http://www.w3.org/2000/09/xmldsig#"
     DSIG11_NS = "http://www.w3.org/2009/xmldsig11#"
     DSIG_MORE_NS = "http://www.w3.org/2001/04/xmldsig-more#"
+    # Provisional namespace from draft-eastlake-rfc9231bis-xmlsec-uris-12
+    # for PQ algorithms, SignatureContext and related identifiers.
+    DSIG_MORE_2026_NS = "http://www.w3.org/2026/08/xmldsig-more#"
 
     autoload :Error, "moxml/signature/errors"
     autoload :SignatureError, "moxml/signature/errors"
@@ -27,6 +30,7 @@ module Moxml
     autoload :SignatureKeyError, "moxml/signature/errors"
 
     autoload :Algorithms, "moxml/signature/algorithms"
+    autoload :ContextPolicy, "moxml/signature/context_policy"
     autoload :Model, "moxml/signature/model"
     autoload :Serializer, "moxml/signature/serializer"
     autoload :Parser, "moxml/signature/parser"
@@ -72,6 +76,14 @@ module Moxml
 
       private
 
+      def signature_method_parameters(opts)
+        params = (opts[:signature_method_parameters] || {}).dup
+        if opts.key?(:signature_context) && !opts[:signature_context].nil?
+          params[:signature_context] = opts[:signature_context].to_s.b
+        end
+        params
+      end
+
       def build_signature(**opts)
         _context = opts[:context]
         _document = opts[:document]
@@ -81,7 +93,7 @@ module Moxml
           ),
           signature_method: Model::AlgorithmMethod.new(
             algorithm: opts[:signature_method],
-            parameters: opts[:signature_method_parameters] || {},
+            parameters: signature_method_parameters(opts),
           ),
           references: [
             Model::Reference.new(

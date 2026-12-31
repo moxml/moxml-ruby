@@ -97,6 +97,19 @@ module Moxml
         if params.is_a?(Hash) && params[:rsapss]
           el.add_child(build_rsapss_params(params[:rsapss], doc))
         end
+        if params.is_a?(Hash) && params.key?(:signature_context)
+          el.add_child(build_signature_context(params[:signature_context], doc))
+        end
+        el
+      end
+
+      def build_signature_context(bytes, doc)
+        el = create_namespaced_element(
+          "SignatureContext", doc,
+          prefix: "more26", uri: ContextPolicy::DSIG_MORE_2026_NS
+        )
+        value = bytes.to_s.b
+        el.add_child(doc.create_text(Signature.encode64(value))) unless value.empty?
         el
       end
 

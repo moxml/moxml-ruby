@@ -31,6 +31,7 @@ module Moxml
       autoload :Parser, "moxml/signature/xades/parser"
       autoload :Signer, "moxml/signature/xades/signer"
       autoload :Verifier, "moxml/signature/xades/verifier"
+      autoload :Renewal, "moxml/signature/xades/renewal"
       autoload :SigningResult, "moxml/signature/xades/signing_result"
       autoload :VerificationResult, "moxml/signature/xades/verification_result"
       autoload :TimestampVerification,
@@ -55,6 +56,22 @@ module Moxml
             context: context, document: document, key: key,
             profile: profile, **options
           ).verify
+        end
+
+        # Add xades:RenewedDigestsV2 (XAdES 1.4.1 unsigned property) to a
+        # signed archive signature, migrating detached Manifest objects to
+        # a newer digest algorithm without invalidating the signature.
+        def renew_digests(context:, document:, **options)
+          Renewal.add_renewed_digests_v2(
+            context: context, document: document, **options
+          )
+        end
+
+        # Verify RenewedDigestsV2 unsigned properties (structure, original
+        # Reference matching and, when resolver: is supplied, recomputed
+        # detached-object digests). No network access is performed.
+        def verify_renewed_digests(context:, document:, **options)
+          Renewal.verify(context: context, document: document, **options)
         end
       end
     end

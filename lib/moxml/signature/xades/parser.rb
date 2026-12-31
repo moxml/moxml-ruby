@@ -156,7 +156,32 @@ module Moxml
             usp.certificate_values ||= parse_certificate_values(node)
           when "RevocationValues"
             usp.revocation_values ||= parse_revocation_values(node)
+          when "RenewedDigestsV2"
+            if node.namespace_uri == XADES141_NS
+              usp.renewed_digests_v2 << parse_renewed_digests_v2(node)
+            end
           end
+        end
+
+        def parse_renewed_digests_v2(node)
+          c14n = child(node, "CanonicalizationMethod", DSIG_NS) ||
+            child(node, "canonicalizationMethod", DSIG_NS)
+          digest = child(node, "DigestMethod", DSIG_NS)
+          values = children(node, "RecomputedDigestValue", XADES141_NS).map do |el|
+            new_digest = child(el, "NewSDODigestValue", XADES141_NS) ||
+              child(el, "NewSDDigestValue", XADES141_NS)
+            original = child(el, "OriginalRefDigest", XADES141_NS)
+            Model::RecomputedDigestValue.new(
+              new_sd_digest_value: new_digest&.text&.strip,
+              original_ref_digest: original&.text&.strip,
+            )
+          end
+          Model::RenewedDigestsV2.new(
+            id: node["Id"],
+            canonicalization_method: c14n&.[]("Algorithm"),
+            digest_method: digest&.[]("Algorithm"),
+            values: values,
+          )
         end
 
         def parse_time_stamp(node, klass, namespace: nil)

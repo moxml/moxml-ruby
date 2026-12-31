@@ -99,6 +99,10 @@ module Moxml
 
         if explicit
           cek = coerce_content_key(explicit, key_bytes)
+          if ml_kem_transport(options, encryption_key)
+            raise EncryptionError,
+                  "ML-KEM direct key transport derives the CEK from "                   "encapsulation; content_key cannot be supplied"
+          end
           info = encryption_key && wrap_content_key(
             cek, encryption_key: encryption_key,
                  **transport_options(options)
@@ -124,11 +128,44 @@ module Moxml
                 "no key, content_key or encryption_key supplied"
         end
 
+        if (kem = ml_kem_transport(options, encryption_key))
+          uri, klass = kem
+          method = Model::EncryptionMethod.new(algorithm: uri)
+          ciphertext, cek = klass.new(identifier_uri: uri, method: method)
+            .encapsulate(encryption_key)
+          encrypted_key = Model::EncryptedKey.new(
+            id: options[:encrypted_key_id],
+            recipient: options[:recipient],
+            carried_key_name: options[:carried_key_name],
+            reference_list: build_reference_list(options[:reference_list]),
+            encryption_method: method,
+            cipher_value: ciphertext,
+          )
+          return [cek, key_info_for(encrypted_key)]
+        end
+
         cek = OpenSSL::Random.random_bytes(key_bytes)
         encrypted_key = wrap_content_key(
           cek, encryption_key: encryption_key, **transport_options(options)
         )
         [cek, key_info_for(encrypted_key)]
+      end
+
+      # Returns [uri, algorithm_class] when the configured transport is
+      # an ML-KEM key transport (direct KEM profile), otherwise nil.
+      def ml_kem_transport(options, encryption_key)
+        requested = options[:key_algorithm]
+        uri = if requested
+                Moxml::Encryption.algorithm_uri(requested)
+              else
+                Algorithms::MlKem.uri_for_key(encryption_key)
+              end
+        return nil unless uri && Algorithms.registered?(:key_transport, uri)
+
+        klass = Algorithms.lookup(:key_transport, uri)
+        return nil unless klass <= Algorithms::MlKem
+
+        [uri, klass]
       end
 
       def key_info_for(encrypted_key)
