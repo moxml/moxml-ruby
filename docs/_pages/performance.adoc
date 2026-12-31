@@ -19,13 +19,13 @@ require time vs left lazy:
 | moxml files loaded | 274 | 2
 |===
 
-Non-main Ractors cannot trigger autoload (workers on Ruby < 3.4 call
-`require`; Ruby 4.x raises `NameError` for an unresolved autoload), so
-a host that spawns worker Ractors calls `Moxml.preload_for_ractors!` on
-the main Ractor after `require "moxml"` and before creating the
-workers. It resolves the pure-Ruby autoloads and publishes the
-install-invariant node tables shareable; adapters stay lazy. A process
-that never uses Ractors pays no preload cost.
+Ruby 3.4+ autoloads safely from non-main Ractors, so loading stays lazy
+even for Ractor hosts (the baseline is Ruby 4.1). Ruby < 3.4 cannot
+trigger autoload in a worker Ractor (`Ractor::UnsafeError`), so those
+versions preload at require time to preserve the historical contract;
+`Moxml.preload_for_ractors!` is available for explicit warm-up in all
+versions. A process that never uses Ractors pays no preload cost on
+Ruby 3.4+.
 
 === Strict-mode well-formedness validation
 

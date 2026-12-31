@@ -273,4 +273,17 @@ module Moxml
   autoload :XIncludeError, "moxml/error"
   autoload :FormatParseError, "moxml/error"
   autoload :FormatSerializationError, "moxml/error"
+
+  # Ruby < 3.4 cannot trigger autoload in a non-main Ractor (it raises
+  # Ractor::UnsafeError), so those versions preload here to preserve the
+  # historical worker contract. Ruby 3.4+ autoloads from any Ractor, so
+  # loading stays lazy and Ractor hosts need no explicit preload.
+  if defined?(::Ractor) && RUBY_ENGINE == "ruby"
+    major, minor = RUBY_VERSION.split(".").map(&:to_i)
+    if major < 3 || (major == 3 && minor < 4)
+      preload_global_content!
+      Node.node_type_map
+      Node.contract_modules
+    end
+  end
 end
