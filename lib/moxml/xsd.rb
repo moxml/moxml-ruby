@@ -149,6 +149,10 @@ module Moxml
         "cos-ct-extends:",
         "st-props-correct:",
         "derivation-ok:",
+        # leptris reports this derivation-ok family without the rule
+        # prefix; the facade's SchemaCheck re-evaluates the mixed /
+        # element-only content-type rule (moxml/moxml-ruby#952).
+        "the extension content type and its base must both be mixed or both element-only",
         "scc-no-xsi:",
         "src-annotation:",
         "src-include.1:",

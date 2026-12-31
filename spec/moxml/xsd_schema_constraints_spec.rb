@@ -142,6 +142,93 @@ RSpec.describe "Moxml::XSD schema compile constraints (#916)" do
                        "</xs:extension></xs:complexContent></xs:complexType>",
                      ), "cos-ct-extends")
     end
+
+    it "accepts an attribute-only extension of a mixed base type" do
+      # NISO STS shape (#952): the extension's effective content is empty,
+      # so it inherits the mixed content type of its base.
+      schema = ctx.xsd(wrap(
+                         '<xs:complexType name="mixedBase" mixed="true">' \
+                         '<xs:sequence minOccurs="0" maxOccurs="unbounded">' \
+                         '<xs:element name="em" type="xs:string"/></xs:sequence>' \
+                         "</xs:complexType>" \
+                         '<xs:complexType name="derived"><xs:complexContent>' \
+                         '<xs:extension base="mixedBase">' \
+                         '<xs:attribute name="lang" type="xs:string"/>' \
+                         "</xs:extension></xs:complexContent></xs:complexType>" \
+                         '<xs:element name="p" type="derived"/>',
+                       ))
+      expect(schema.compile_error).to be_nil
+    end
+
+    it "accepts a mixed extension of a mixed base type" do
+      expect_valid(wrap(
+                     '<xs:complexType name="b" mixed="true"><xs:sequence>' \
+                     '<xs:element name="a" type="xs:string"/></xs:sequence>' \
+                     "</xs:complexType>" \
+                     '<xs:complexType name="d" mixed="true"><xs:complexContent>' \
+                     '<xs:extension base="b"><xs:sequence>' \
+                     '<xs:element name="c" type="xs:string"/></xs:sequence>' \
+                     "</xs:extension></xs:complexContent></xs:complexType>",
+                   ))
+    end
+
+    it "rejects an element-only extension of a mixed base type" do
+      expect_invalid(wrap(
+                       '<xs:complexType name="b" mixed="true"><xs:sequence>' \
+                       '<xs:element name="a" type="xs:string"/></xs:sequence>' \
+                       "</xs:complexType>" \
+                       '<xs:complexType name="d"><xs:complexContent>' \
+                       '<xs:extension base="b"><xs:sequence>' \
+                       '<xs:element name="c" type="xs:string"/></xs:sequence>' \
+                       "</xs:extension></xs:complexContent></xs:complexType>",
+                     ), "derivation-ok")
+    end
+
+    it "rejects a mixed extension of an element-only base type" do
+      expect_invalid(wrap(
+                       '<xs:complexType name="b"><xs:sequence>' \
+                       '<xs:element name="a" type="xs:string"/></xs:sequence>' \
+                       "</xs:complexType>" \
+                       '<xs:complexType name="d" mixed="true"><xs:complexContent>' \
+                       '<xs:extension base="b"><xs:sequence>' \
+                       '<xs:element name="c" type="xs:string"/></xs:sequence>' \
+                       "</xs:extension></xs:complexContent></xs:complexType>",
+                     ), "derivation-ok")
+    end
+
+    it "rejects a mixed extension with no particle of an element-only base type" do
+      expect_invalid(wrap(
+                       '<xs:complexType name="b"><xs:sequence>' \
+                       '<xs:element name="a" type="xs:string"/></xs:sequence>' \
+                       "</xs:complexType>" \
+                       '<xs:complexType name="d" mixed="true"><xs:complexContent>' \
+                       '<xs:extension base="b">' \
+                       '<xs:attribute name="x" type="xs:string"/>' \
+                       "</xs:extension></xs:complexContent></xs:complexType>",
+                     ), "derivation-ok")
+    end
+
+    it "accepts an empty-content extension of a mixed base type" do
+      expect_valid(wrap(
+                     '<xs:complexType name="b" mixed="true"><xs:sequence>' \
+                     '<xs:element name="a" type="xs:string"/></xs:sequence>' \
+                     "</xs:complexType>" \
+                     '<xs:complexType name="d"><xs:complexContent>' \
+                     '<xs:extension base="b"><xs:sequence/>' \
+                     "</xs:extension></xs:complexContent></xs:complexType>",
+                   ))
+    end
+
+    it "accepts a mixed extension of an empty base type" do
+      expect_valid(wrap(
+                     '<xs:complexType name="b">' \
+                     '<xs:attribute name="x" type="xs:string"/></xs:complexType>' \
+                     '<xs:complexType name="d" mixed="true"><xs:complexContent>' \
+                     '<xs:extension base="b"><xs:sequence>' \
+                     '<xs:element name="c" type="xs:string"/></xs:sequence>' \
+                     "</xs:extension></xs:complexContent></xs:complexType>",
+                   ))
+    end
   end
 
   describe "simple types and facets" do
