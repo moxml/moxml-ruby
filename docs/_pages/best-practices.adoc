@@ -322,12 +322,13 @@ end
 
 === Performance optimization
 
-==== Preload before spawning Ractors
+==== Lazy loading and Ractors
 
 `require "moxml"` leaves its autoloads lazy (only the core file loads).
-Non-main Ractors cannot trigger autoload, so a host that spawns worker
-Ractors calls `Moxml.preload_for_ractors!` on the main Ractor after
-requiring moxml and before creating the workers:
+On Ruby 3.4+ non-main Ractors autoload safely on demand, so no preload
+is needed; on Ruby < 3.4 moxml preloads at require time because worker
+Ractors cannot trigger autoload there. A host may also preload
+explicitly on the main Ractor after requiring moxml:
 
 [source,ruby]
 ----
@@ -337,8 +338,6 @@ Moxml.preload_for_ractors!
 worker = Ractor.new(xml) { |source| Moxml.parse(source).root.name }
 worker.value
 ----
-
-A process that does not use Ractors pays nothing for the preload.
 
 ==== Reuse context instances
 

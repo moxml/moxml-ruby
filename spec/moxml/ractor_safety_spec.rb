@@ -694,14 +694,20 @@ RSpec.describe "Ractor safety" do
   end
 
   describe "global content and per-Ractor state" do
-    it "keeps autoloads lazy at require and preloads them for Ractors on demand" do
+    it "keeps autoloads lazy on Ruby 3.4+ and preloads legacy Rubies" do
       out = run_ractor_script(<<~'RUBY')
         require "moxml"
+        major, minor = RUBY_VERSION.split(".").map(&:to_i)
+        legacy = major < 3 || (major == 3 && minor < 4)
         lazy = Moxml.constants(false).select do |name|
           name != :Native && Moxml.autoload?(name)
         end
-        abort "expected unresolved autoloads at require, got #{lazy.inspect}" if lazy.empty?
-        Moxml.preload_for_ractors!
+        if legacy
+          abort "expected Ruby < 3.4 preload, got #{lazy.inspect}" unless lazy.empty?
+        else
+          abort "expected lazy autoloads at require, got #{lazy.inspect}" if lazy.empty?
+          Moxml.preload_for_ractors!
+        end
         Moxml::Adapter.load(:leptris)
         unresolved = Moxml.constants(false).select { |name| Moxml.autoload?(name) }
         # Moxml::Native (the opt-in magnus engine) stays lazy by design:
