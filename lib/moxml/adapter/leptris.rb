@@ -2950,6 +2950,8 @@ module Moxml
             xml_string = StrictWF.engine_text!(
               xml_string,
               skip_dup_detection: options[:skip_dup_detection] == true,
+              require_declared_entities:
+                options[:require_declared_entities] == true,
             )
           end
           # Strict parse raises on bytes invalid in the effective

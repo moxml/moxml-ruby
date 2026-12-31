@@ -225,6 +225,11 @@ Pins:: `spec/consistency/base_uri_spec.rb`, `spec/consistency/eol_normalization_
   internal subset (unless it has an external subset or parameter-entity
   references, or the declaration says `standalone="yes"`) enforces the
   entity-declared WFC.
+  `Moxml.parse(..., require_declared_entities: true)` (and
+  `StrictWF.check!(..., require_declared_entities: true)`) opts into the
+  XML 1.0 entity-declared WFC for DTD-less documents as well; the
+  external-subset and parameter-entity exemptions still apply because a
+  non-validating parser does not read those resources.
 * Recover mode (`strict: false`) does not call the validator.
 * HUGE mode: over-cap text (> 10 MB) parses completely.
 * EOL normalization (XML 1.0 §2.11): CRLF → LF; bare CR → LF in text,

@@ -187,8 +187,10 @@ module Moxml
       # admitted subset.
       def engine_text!(xml, **options)
         raw = xml.is_a?(String) ? xml : xml.to_s
-        return raw if engine_fast_admit?(raw)
-        return raw if namespace_fast_admit?(raw)
+        unless options[:require_declared_entities]
+          return raw if engine_fast_admit?(raw)
+          return raw if namespace_fast_admit?(raw)
+        end
 
         check!(raw, **options)
       end
@@ -554,10 +556,12 @@ module Moxml
       end
     end
 
-    def initialize(xml, skip_dup_detection: false)
+    def initialize(xml, skip_dup_detection: false,
+                   require_declared_entities: false)
       @r = self.class.routed_regexps
       @raw = xml.is_a?(String) ? xml : xml.to_s
       @skip_dup_detection = skip_dup_detection
+      @require_declared_entities = require_declared_entities
       @version11 = false
       @standalone_yes = false
       @has_external_subset = false
@@ -601,7 +605,9 @@ module Moxml
     # &mdash; ...) in DTD-less XML snippets rather than rejecting them,
     # and the strict lane preserves that contract.
     def entity_declared_enforced?
-      @standalone_yes ||
+      (@require_declared_entities && !@has_external_subset &&
+        !@pe_refs_in_internal_subset) ||
+        @standalone_yes ||
         (@doctype_seen && !@has_external_subset &&
           !@pe_refs_in_internal_subset)
     end
