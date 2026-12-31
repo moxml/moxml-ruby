@@ -2836,7 +2836,10 @@ module Moxml
                   next if member == qname
 
                   member_node = @globals[:element][member]
-                  (seen[member] ||= []) << element_decl_type_key(member_node) if member_node
+                  next unless member_node
+                  next if %w[true 1].include?(plain_attr(member_node, "abstract").to_s.strip)
+
+                  (seen[member] ||= []) << element_decl_type_key(member_node)
                 end
               end
             when "group"
