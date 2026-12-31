@@ -1,0 +1,165 @@
+{
+  "schema_version": 1,
+  "description": "Vertical validation and canonicalization recipes for moxml. Paths are relative to this directory; every recipe is exercised by examples/verticals/run.rb and spec/moxml/vertical_recipes_spec.rb.",
+  "recipes": [
+    {
+      "id": "en16931-ubl-valid",
+      "title": "EN 16931 UBL 2.1 invoice (valid)",
+      "kind": "validate",
+      "document": "examples/en16931/ubl-invoice-valid.xml",
+      "adapter": "nokogiri",
+      "xsd": ["schemas/en16931/ubl/maindoc/UBL-Invoice-2.1.xsd"],
+      "schematron": ["schemas/en16931/schematron/EN16931-UBL-validation-preprocessed.sch"],
+      "phase": "EN16931model_phase",
+      "expect": { "valid": true, "finding_ids": [] }
+    },
+    {
+      "id": "en16931-ubl-invalid-BR-52",
+      "title": "EN 16931 UBL 2.1 invoice missing supporting document reference (BR-52)",
+      "kind": "validate",
+      "document": "examples/en16931/ubl-invoice-invalid-BR-52.xml",
+      "adapter": "nokogiri",
+      "schematron": ["schemas/en16931/schematron/EN16931-UBL-validation-preprocessed.sch"],
+      "phase": "EN16931model_phase",
+      "expect": { "valid": false, "finding_ids": ["BR-52"] }
+    },
+    {
+      "id": "en16931-cii-valid",
+      "title": "EN 16931 CII D16B invoice (valid)",
+      "kind": "validate",
+      "document": "examples/en16931/cii-invoice-valid.xml",
+      "adapter": "nokogiri",
+      "xsd": ["schemas/en16931/cii/uncefact/data/standard/CrossIndustryInvoice_100pD16B.xsd"],
+      "schematron": ["schemas/en16931/schematron/EN16931-CII-validation-preprocessed.sch"],
+      "phase": "EN16931-model-phase",
+      "expect": { "valid": true, "finding_ids": [] }
+    },
+    {
+      "id": "factur-x-1.10-valid",
+      "title": "Factur-X 1.10 / ZUGFeRD 2.6 EN 16931 profile invoice (valid)",
+      "kind": "validate",
+      "document": "examples/factur-x-1.10/en16931-valid.xml",
+      "adapter": "nokogiri",
+      "xsd": ["schemas/factur-x-1.10/en16931/Factur-X_1.10.0_EN16931.xsd"],
+      "schematron": ["schemas/factur-x-1.10/en16931/FACTUR-X_EN16931.sch"],
+      "expect": { "valid": true, "finding_ids": [] }
+    },
+    {
+      "id": "xrechnung-3.0-ubl-valid",
+      "title": "XRechnung 3.0.2 UBL invoice (valid)",
+      "kind": "validate",
+      "document": "examples/xrechnung/ubl-invoice-valid.xml",
+      "adapter": "nokogiri",
+      "xsd": ["schemas/en16931/ubl/maindoc/UBL-Invoice-2.1.xsd"],
+      "schematron": ["schemas/xrechnung/3.0.2/schematron/ubl/XRechnung-UBL-validation.sch"],
+      "phase": "xrechnung-model",
+      "expect": { "valid": true, "finding_ids": [] }
+    },
+    {
+      "id": "xrechnung-3.0-ubl-invalid-BR-DE-15",
+      "title": "XRechnung 3.0.2 UBL invoice missing buyer reference (BR-DE-15)",
+      "kind": "validate",
+      "document": "examples/xrechnung/ubl-invoice-invalid-BR-DE-15.xml",
+      "adapter": "nokogiri",
+      "schematron": ["schemas/xrechnung/3.0.2/schematron/ubl/XRechnung-UBL-validation.sch"],
+      "phase": "xrechnung-model",
+      "expect": { "valid": false, "finding_ids": ["BR-DE-15"] }
+    },
+    {
+      "id": "xbrl-2.1-instance",
+      "title": "XBRL 2.1 instance with minimal taxonomy (XSD)",
+      "kind": "validate",
+      "document": "examples/xbrl/instance.xml",
+      "adapter": "nokogiri",
+      "xsd": ["examples/xbrl/taxonomy/demo-2027.xsd"],
+      "expect": { "valid": true, "finding_ids": [] }
+    },
+    {
+      "id": "xbrl-2.1-linkbase-xpath",
+      "title": "XBRL calculation linkbase locator via XLink and XPath",
+      "kind": "xpath",
+      "document": "examples/xbrl/taxonomy/demo-2027-calculation.xml",
+      "expression": "string(//link:loc/@xlink:href)",
+      "namespaces": {
+        "link": "http://www.xbrl.org/2003/linkbase",
+        "xlink": "http://www.w3.org/1999/xlink"
+      },
+      "expect": "demo-2027.xsd#demo_Revenue"
+    },
+    {
+      "id": "niso-sts-1.2-minimal",
+      "title": "NISO STS 1.2 minimal standard (XSD)",
+      "kind": "validate",
+      "document": "examples/publishing/niso-sts/standard.xml",
+      "adapter": "nokogiri",
+      "xsd": ["../../spec/fixtures/xsd/niso-sts-1-2/NISO-STS-extended-1-mathml3.xsd"],
+      "expect": { "valid": true, "finding_ids": [] }
+    },
+    {
+      "id": "jats-1.4-article",
+      "title": "JATS 1.4 journal article (XSD)",
+      "kind": "validate",
+      "document": "examples/publishing/jats/article.xml",
+      "adapter": "nokogiri",
+      "xsd": ["schemas/jats/1.4/JATS-archivearticle1-4.xsd"],
+      "expect": { "valid": true, "finding_ids": [] }
+    },
+    {
+      "id": "tei-p5-document",
+      "title": "TEI P5 document (XSD)",
+      "kind": "validate",
+      "document": "examples/publishing/tei/document.xml",
+      "adapter": "nokogiri",
+      "xsd": ["schemas/tei/p5/tei_all.xsd"],
+      "expect": { "valid": true, "finding_ids": [] }
+    },
+    {
+      "id": "ooxml-content-types-canonicalize",
+      "title": "OOXML [Content_Types].xml deterministic C14N and digest",
+      "kind": "canonicalize",
+      "document": "examples/office/ooxml/[Content_Types].xml",
+      "digest": "cd52bcf18e37c187abff208cc53ccf5765ecf578e48c9623ab294498a2991b81",
+      "canonical_bytes": 412
+    },
+    {
+      "id": "ooxml-document-canonicalize",
+      "title": "OOXML WordprocessingML document part C14N and digest",
+      "kind": "canonicalize",
+      "document": "examples/office/ooxml/document.xml",
+      "digest": "05ca1f49a654a88f1bac2242a99bcbabdc813da1b259c66b64c6257a1660cdda",
+      "canonical_bytes": 195
+    },
+    {
+      "id": "odf-content-canonicalize",
+      "title": "ODF 1.3 content.xml deterministic C14N and digest",
+      "kind": "canonicalize",
+      "document": "examples/office/odf/content.xml",
+      "digest": "fea2f5a9f26aa85d3c87be3e9f71354d2c37d52c663f90675defd2c59c011cd7",
+      "canonical_bytes": 288
+    },
+    {
+      "id": "odf-meta-canonicalize",
+      "title": "ODF 1.3 meta.xml deterministic C14N and digest",
+      "kind": "canonicalize",
+      "document": "examples/office/odf/meta.xml",
+      "digest": "0e94852171a9c51f2fd39e62d525c5ade68c4417339b8a0b6ad62f0e0310dfb7",
+      "canonical_bytes": 242
+    },
+    {
+      "id": "epub-container-canonicalize",
+      "title": "EPUB 3 container.xml deterministic C14N and digest",
+      "kind": "canonicalize",
+      "document": "examples/office/epub/container.xml",
+      "digest": "6db9bb63d76d78931dd08b73c13e180f1d21e8e63f41ce01d2ce3555da016da2",
+      "canonical_bytes": 222
+    },
+    {
+      "id": "epub-package-canonicalize",
+      "title": "EPUB 3 package document (OPF) C14N and digest",
+      "kind": "canonicalize",
+      "document": "examples/office/epub/content.opf",
+      "digest": "ae00644cf7dba5dddb236a11811c32314a7154c59a9d7a5837146709889cc853",
+      "canonical_bytes": 577
+    }
+  ]
+}

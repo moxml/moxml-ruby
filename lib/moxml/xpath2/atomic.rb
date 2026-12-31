@@ -447,7 +447,7 @@ module Moxml
           value = atomic.value
           raise ArgumentError, "NaN/INF cannot be cast to xs:decimal" if value.nan? || value.infinite?
 
-          Rational(value.to_s).limit_denominator(10**9)
+          Rational(value.to_s)
         when :string, :untypedAtomic, :anyURI
           parse_decimal(atomic.value.to_s.strip)
         else

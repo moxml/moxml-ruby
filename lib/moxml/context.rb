@@ -527,6 +527,31 @@ module Moxml
       Moxml::RelaxNG::Schema.new(handle, self)
     end
 
+    # Compile an ISO/IEC 19757-3 (Schematron) schema from source.
+    # Schematron rules run on the XPath 2.0/3.1 reference engine on every
+    # adapter; +base_uri+ / +resolver+ resolve relative includes and
+    # document() references (local files only unless a resolver is given).
+    def schematron(schema_source, base_uri: nil, resolver: nil, phase: nil)
+      Moxml::Schematron.compile(
+        schema_source,
+        context: self,
+        base_uri: base_uri,
+        resolver: resolver,
+        phase: phase,
+      )
+    end
+
+    # Compile a Schematron schema from a file path, resolving local
+    # includes and document() references relative to the file.
+    def schematron_file(path, phase: nil, resolver: nil)
+      Moxml::Schematron.compile_file(
+        path,
+        context: self,
+        phase: phase,
+        resolver: resolver,
+      )
+    end
+
     # Compile an XSLT stylesheet. When +base_uri+ or +catalog+ is
     # given, xsl:include / xsl:import hrefs are resolved through the
     # catalog (or against +base_uri+) and the included stylesheet

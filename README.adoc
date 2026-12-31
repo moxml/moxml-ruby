@@ -994,6 +994,41 @@ Moxml::Streaming.digest(chunks_enum, with_comments: true, adapter: :leptris)
 See link:docs/_guides/streaming.adoc[the Streaming XML guide] for the
 adapter support matrix, memory bound and output contract.
 
+=== Schematron validation and vertical recipes
+
+ISO/IEC 19757-3 (Schematron) schemas run in pure Ruby over the XPath
+2.0/3.1 reference engine, including the `queryBinding="xslt2"` rules
+used by EN 16931, Peppol, XRechnung and Factur-X:
+
+[source,ruby]
+----
+ctx = Moxml.new(:leptris)
+schema = ctx.schematron_file("EN16931-UBL-validation-preprocessed.sch")
+doc = ctx.parse(File.read("invoice.xml"))
+schema.valid?(doc, phase: "EN16931model_phase")
+schema.errors(doc, phase: "EN16931model_phase") # => [Finding, ...]
+----
+
+See link:docs/_pages/schematron.adoc[the Schematron guide] for the
+supported vocabulary, limitations and runtime matrix.
+
+CI-tested recipes and vendored schemas for EN 16931/Peppol UBL & CII,
+Factur-X 1.10/ZUGFeRD 2.6, XRechnung 3.0.2, XBRL 2.1, NISO STS 1.2,
+JATS 1.4, TEI P5 and OOXML/ODF/EPUB live in
+link:examples/verticals/README.md[`examples/verticals/`], with
+provenance in `examples/verticals/schemas/PROVENANCE.md`. Run them with:
+
+[source,sh]
+----
+ruby examples/verticals/run.rb
+moxml-validate invoice.xml --xsd invoice.xsd --schematron rules.sch \
+  --phase EN16931model_phase --format json   # or --format sarif / text
+----
+
+See link:docs/_pages/validation-recipes.adoc[the validation recipes and
+CLI guide] for JSON/SARIF output, exit codes and the standard-revision
+refresh playbook.
+
 === Documentation
 
 * link:docs/signature/architecture.md[Architecture]

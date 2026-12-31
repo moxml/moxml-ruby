@@ -1,0 +1,84 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "optparse"
+require "moxml"
+
+options = {
+  xsd: [],
+  relaxng: [],
+  schematron: [],
+  phase: nil,
+  adapter: nil,
+  format: "json",
+}
+
+parser = OptionParser.new do |opts|
+  opts.banner = "Usage: moxml-validate [options] <file|->"
+  opts.separator ""
+  opts.separator "Validate an XML document against XSD, RELAX NG and/or Schematron schemas."
+  opts.separator ""
+  opts.separator "Options:"
+  opts.on("--xsd PATH", "Validate against an XSD schema (repeatable)") { |v| options[:xsd] << v }
+  opts.on("--relaxng PATH", "Validate against a RELAX NG schema (repeatable)") { |v| options[:relaxng] << v }
+  opts.on("--schematron PATH", "Validate against a Schematron schema (repeatable)") { |v| options[:schematron] << v }
+  opts.on("--phase PHASE", "Schematron phase (#DEFAULT or #ALL accepted)") { |v| options[:phase] = v }
+  opts.on("--adapter NAME", "moxml adapter (:leptris default)") { |v| options[:adapter] = v }
+  opts.on("--format FORMAT", %w[json sarif text], "Output format: json (default), sarif, text") do |v|
+    options[:format] = v
+  end
+  opts.on("-h", "--help", "Show this help") do
+    puts opts
+    exit 0
+  end
+  opts.on("-V", "--version", "Show moxml version") do
+    puts "moxml-validate #{Moxml::VERSION}"
+    exit 0
+  end
+end
+
+begin
+  parser.parse!(ARGV)
+rescue OptionParser::ParseError => e
+  warn "moxml-validate: #{e.message}"
+  warn parser
+  exit 2
+end
+
+if ARGV.length != 1
+  warn "moxml-validate: exactly one input file (or -) is required"
+  warn parser
+  exit 2
+end
+
+if options[:xsd].empty? && options[:relaxng].empty? && options[:schematron].empty?
+  warn "moxml-validate: at least one schema option is required " \
+       "(--xsd, --relaxng or --schematron)"
+  exit 2
+end
+
+begin
+  result = Moxml::Validation.validate(
+    ARGV.first,
+    xsd: options[:xsd],
+    relaxng: options[:relaxng],
+    schematron: options[:schematron],
+    phase: options[:phase],
+    adapter: options[:adapter],
+  )
+
+  case options[:format]
+  when "sarif"
+    require "json"
+    puts JSON.pretty_generate(Moxml::Validation.sarif(result))
+  when "text"
+    puts Moxml::Validation.text(result)
+  else
+    puts Moxml::Validation.json(result)
+  end
+
+  exit(result.valid ? 0 : 1)
+rescue Moxml::Validation::UsageError, Moxml::Error, Errno::ENOENT => e
+  warn "moxml-validate: #{e.message}"
+  exit 2
+end
