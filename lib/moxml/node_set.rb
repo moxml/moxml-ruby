@@ -297,7 +297,16 @@ module Moxml
       wrappers = to_a
       indices = Moxml::XPath::Ordering.document_order_indices(wrappers)
       self.class.new(indices.map { |i| @nodes[i] }, @context, @parent_node,
-                     wrapped: indices.map { |i| wrappers[i] })
+                     wrapped: indices.map { |i| wrappers[i] }, ordered: true)
+    end
+
+    # Marks a set known to be in document order (reference-engine path
+    # results and adapter arrays) so #document_order is the identity and
+    # never triggers a whole-document position-index rebuild after a
+    # mutation (moxml-ruby#970).
+    def mark_document_ordered!
+      @document_ordered = true
+      self
     end
 
     # Nokogiri-compatible: Array#flatten and multiple-assignment

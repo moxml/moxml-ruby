@@ -6323,14 +6323,9 @@ module Moxml
         # and expressions whose results are attribute nodes (native
         # returns those without name accessors). Both engines resolve
         # expression prefixes against document-declared namespaces.
-        NATIVE_XPATH_CACHE = XPath::Cache.shared(:leptris_native_xpath, 100)
-        # The gate decision is expression-intrinsic; re-walking the
-        # cached AST three times per xpath call cost ~23% of repeated
-        # selective queries, so the boolean caches beside it.
-        NATIVE_GATE_CACHE = XPath::Cache.shared(:leptris_native_gate, 100)
-        # Root-context queries alone take the parent-axis guard; the
-        # AST walk is per-expression, so the verdict caches too.
-        PARENT_AXIS_CACHE = XPath::Cache.shared(:leptris_parent_axis, 100)
+        # Gate verdicts and compiled handles live in the per-context
+        # XPath::ContextCache (bounded LRU); no shared 100-entry LRU
+        # caches remain here (moxml-ruby#970).
 
         def xpath(node, expression, namespaces = {}, context: nil)
           namespaces = normalize_xpath_namespaces(namespaces)
@@ -6752,26 +6747,24 @@ module Moxml
         # attribute-node results, or the nokogiri-compat xmlns:
         # reserved prefix convention.
         def native_expression?(expression)
-          NATIVE_GATE_CACHE.get_or_set(expression) do
-            ast = XPath::Parser.parse_with_cache(expression)
-            next false if ast_contains_type?(ast, :variable)
-            # Parenthesized filter predicates position node-sets in
-            # document order, not axis order — the native engine
-            # applies axis order; the Ruby compiler implements the
-            # FilterExpr rule.
-            next false if ast_contains_type?(ast, :filter_expr)
-            next false if uses_xmlns_prefix?(ast)
-            next false if contains_namespace_axis?(ast)
-            next false if !PREFIXED_ATTR_PREDICATES_NATIVE && prefixed_attribute_test?(ast)
+          ast = XPath::Parser.parse_with_cache(expression)
+          return false if ast_contains_type?(ast, :variable)
+          # Parenthesized filter predicates position node-sets in
+          # document order, not axis order — the native engine
+          # applies axis order; the Ruby compiler implements the
+          # FilterExpr rule.
+          return false if ast_contains_type?(ast, :filter_expr)
+          return false if uses_xmlns_prefix?(ast)
+          return false if contains_namespace_axis?(ast)
+          return false if !PREFIXED_ATTR_PREDICATES_NATIVE && prefixed_attribute_test?(ast)
 
-            # Attribute-node results are native since 1.9.105
-            # (leptris-ruby#153: ResultAttr wrappers with name/value);
-            # older bindings returned generic Node wrappers whose
-            # #name raised, so the Ruby engine owned them.
-            next true if selects_attribute_results?(ast)
+          # Attribute-node results are native since 1.9.105
+          # (leptris-ruby#153: ResultAttr wrappers with name/value);
+          # older bindings returned generic Node wrappers whose
+          # #name raised, so the Ruby engine owned them.
+          return true if selects_attribute_results?(ast)
 
-            !selects_attribute_results?(ast)
-          end
+          !selects_attribute_results?(ast)
         rescue XPath::SyntaxError
           false
         end

@@ -32,7 +32,7 @@ module Moxml
       ENTRY_REVERSE_BLOCKED = 2
       ENTRY_PARENT_AXIS = 3
 
-      MAX_ENTRIES = 2048
+      MAX_ENTRIES = 4096
 
       attr_reader :entries
 
@@ -56,7 +56,7 @@ module Moxml
           current = @entries[expression]
           return current if current
 
-          @entries.clear if @entries.size >= MAX_ENTRIES
+          @entries.shift while @entries.size >= MAX_ENTRIES
           @entries[expression] = built
         end
       end

@@ -1,5 +1,7 @@
 # Performance scoreboard
 
+See [CROSS_RUNTIME.md](CROSS_RUNTIME.md) for the cross-runtime performance and memory budget contract (`benchmark/cross_runtime_budgets.rb`, moxml-ruby#970).
+
 `benchmark/scoreboard.rb` is the published performance surface
 (TODO.sota/04). It answers one question for every operation a
 consumer runs: **how does moxml on its fastest engine lane compare

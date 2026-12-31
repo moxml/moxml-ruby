@@ -1,0 +1,18 @@
+{
+  "schema": "moxml-cross-runtime-budgets/1",
+  "workloads": {
+    "small": { "records": 50, "iterations": 100 },
+    "medium": { "records": 500, "iterations": 30 },
+    "large": { "records": 5000, "iterations": 5 }
+  },
+  "budgets": {
+    "parse_small_median_ms": 25.0,
+    "parse_medium_median_ms": 200.0,
+    "parse_large_median_ms": 2000.0,
+    "serialize_medium_ms": 200.0,
+    "xpath_medium_ms": 150.0,
+    "startup_median_ms": 2000.0,
+    "peak_alloc_bytes": 268435456,
+    "wasm_bytes": 15728640
+  }
+}

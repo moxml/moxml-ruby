@@ -37,8 +37,10 @@ module Moxml
       # Below this result size a whole-document traverse to index the
       # document is not worth one sort: the result takes the document's
       # index only when it is already current for this tree state, and
-      # the ancestry walk otherwise.
-      INDEX_THRESHOLD = 16
+      # the ancestry walk otherwise. Raised from 16 to 64 (moxml-ruby#970):
+      # selective results after frequent DOM mutations must not trigger a
+      # whole-document position-index rebuild.
+      INDEX_THRESHOLD = 64
 
       # Sorts wrappers into document order. Nodes neither lane can
       # place keep their relative position at the end (stable sort).
@@ -50,11 +52,14 @@ module Moxml
 
       # NodeSet applies the same permutation to its wrappers and natives.
       def document_order_indices(nodes)
-        positions = if nodes.size < INDEX_THRESHOLD
-                      document_of(nodes.first)&.context&.fresh_position_index
-                    else
-                      position_index(nodes.first)
-                    end
+        doc = document_of(nodes.first)
+        ctx = doc&.context
+        positions =
+          if nodes.size < INDEX_THRESHOLD || ctx&.stale_position_index_selective?(nodes.size)
+            ctx&.fresh_position_index
+          else
+            position_index(nodes.first)
+          end
         nodes.each_index.sort_by { |i| [key_for(nodes[i], positions), i] }
       end
 

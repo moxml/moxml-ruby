@@ -180,8 +180,27 @@ module Moxml
         end
         @position_index = index
         @position_index_generation = children_generation
+        @position_index_rebuilds = (@position_index_rebuilds || 0) + 1
       end
       @position_index
+    end
+
+    # Number of whole-document position-index rebuilds performed by this
+    # context (moxml-ruby#970 instrumentation for regression specs).
+    def position_index_rebuilds
+      @position_index_rebuilds || 0
+    end
+
+    # Lazy invalidation: when an index already exists but the tree has
+    # changed, a selective result (small relative to the indexed tree)
+    # takes the ancestry walk instead of rebuilding the whole-document
+    # index. Wide results still rebuild once and reuse the index.
+    POSITION_INDEX_LAZY_RATIO = 8
+
+    def stale_position_index_selective?(result_size)
+      !@position_index.nil? &&
+        @position_index_generation != children_generation &&
+        result_size * POSITION_INDEX_LAZY_RATIO < @position_index.size
     end
 
     # The position index only while it is current for this tree state:
