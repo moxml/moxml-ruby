@@ -1,0 +1,36 @@
+---
+title: Adoption metrics baseline
+nav_order: 5.9
+---
+
+== Adoption metrics baseline
+
+Dated snapshot used to track the SOTA 2027 adoption programme
+(https://github.com/moxml/moxml-ruby/issues/967[moxml-ruby#967]).
+Numbers come from GitHub, RubyGems, crates.io, npm and PyPI public
+APIs on 2027-01-01; re-measure when reviewing roadmap progress.
+
+[cols="2,1,3"]
+|===
+| Metric | Value | Notes
+
+| GitHub stars / forks (moxml-ruby) | 2 / 3 | Primary repository
+| GitHub stars / forks (moxml-ts) | 1 / 0 | TypeScript runtime
+| GitHub stars (moxml-rs, moxml-py, moxml-testsuite, moxml-c) | 0 each | Newer repositories
+| moxml gem downloads (RubyGems, lifetime) | 788,753 | Published version 0.6.96 at baseline
+| moxml crate downloads (crates.io, lifetime) | 21,975 | Published version 0.1.23 at baseline
+| @moxml/moxml downloads (npm, last month) | 1,494 | 2026-12-01 to 2026-12-30; published 0.1.18
+| PyPI moxml version | 0.1.9 | PyPI stats API returned no historical counts at snapshot time
+|===
+
+== How to refresh
+
+* GitHub: `gh api repos/moxml/<repo> --jq
+  '[.stargazers_count,.forks_count,.open_issues_count]'`
+* RubyGems: `curl -s https://rubygems.org/api/v1/gems/moxml.json`
+* crates.io: `curl -A moxml-metrics https://crates.io/api/v1/crates/moxml`
+* npm: `curl -s
+  https://api.npmjs.org/downloads/point/last-month/@moxml/moxml`
+
+Record the date, version numbers and channel next to each snapshot so
+download trends are not compared across mixed versions without context.
