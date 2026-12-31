@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<link:linkbase xmlns:link="http://www.xbrl.org/2003/linkbase" xmlns:xlink="http://www.w3.org/1999/xlink">
+  <link:roleRef roleURI="http://example.org/xbrl/demo/2027/role/Revenue" xlink:type="simple" xlink:href="demo-2027.xsd#Revenue"/>
+  <link:calculationLink xlink:type="extended" xlink:role="http://example.org/xbrl/demo/2027/role/Revenue">
+    <link:loc xlink:type="locator" xlink:href="demo-2027.xsd#demo_Revenue" xlink:label="Revenue"/>
+  </link:calculationLink>
+</link:linkbase>

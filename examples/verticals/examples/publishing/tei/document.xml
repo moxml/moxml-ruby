@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TEI xmlns="http://www.tei-c.org/ns/1.0">
+  <teiHeader>
+    <fileDesc>
+      <titleStmt><title>Validating TEI for moxml</title></titleStmt>
+      <publicationStmt><p>Published by the moxml recipe corpus.</p></publicationStmt>
+      <sourceDesc><p>Born digital.</p></sourceDesc>
+    </fileDesc>
+  </teiHeader>
+  <text>
+    <body><p>Hello TEI P5.</p></body>
+  </text>
+</TEI>

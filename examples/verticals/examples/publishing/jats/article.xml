@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<article xmlns:xlink="http://www.w3.org/1999/xlink" article-type="research-article" dtd-version="1.4">
+  <front>
+    <journal-meta>
+      <journal-id journal-id-type="nlm-ta">Test J</journal-id>
+      <journal-title-group><journal-title>Test Journal</journal-title></journal-title-group>
+      <issn pub-type="epub">1234-5678</issn>
+    </journal-meta>
+    <article-meta>
+      <article-id pub-id-type="doi">10.1234/test.2027.1</article-id>
+      <title-group><article-title>Validating vertical XML recipes</article-title></title-group>
+      <contrib-group>
+        <contrib contrib-type="author">
+          <name><surname>Doe</surname><given-names>Jane</given-names></name>
+        </contrib>
+      </contrib-group>
+      <pub-date pub-type="epub"><day>1</day><month>1</month><year>2027</year></pub-date>
+    </article-meta>
+  </front>
+  <body>
+    <sec><title>Introduction</title><p>This article validates against JATS 1.4.</p></sec>
+  </body>
+</article>

@@ -244,6 +244,8 @@ module Moxml
   autoload :Compat, "moxml/compat"
   autoload :XSD, "moxml/xsd"
   autoload :RelaxNG, "moxml/relaxng"
+  autoload :Schematron, "moxml/schematron"
+  autoload :Validation, "moxml/validation"
   autoload :DTD, "moxml/dtd"
   autoload :Catalog, "moxml/catalog"
   autoload :XInclude, "moxml/xinclude"

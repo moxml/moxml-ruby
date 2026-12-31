@@ -1,0 +1,168 @@
+---
+title: Schematron validation
+nav_order: 14.5
+---
+
+== ISO Schematron validation
+
+=== Purpose
+
+Moxml evaluates ISO/IEC 19757-3 (Schematron) schemas in pure Ruby over
+the moxml processing model. Rules are XPath 2.0/3.1 expressions evaluated
+by the reference XPath engine (`Moxml::XPath2`), so Schematron runs on
+every adapter — including documents parsed by REXML, Nokogiri or
+leptris — without Saxon, XSLT processors or native Schematron
+extensions.
+
+This is the first moxml runtime to support the `queryBinding="xslt2"`
+schemas used by EN 16931, Peppol, XRechnung and Factur-X 1.10. The Rust,
+Python and TypeScript runtimes currently expose the native XPath 1.0
+Schematron lane only and reject `xslt2`/`xpath2` bindings; see
+<<Runtime matrix>>.
+
+=== Public API
+
+[cols="1,3"]
+|===
+| Entry point | Behavior
+
+| `context.schematron(source, base_uri: nil, resolver: nil, phase: nil)`
+| Compile an inline Schematron schema (XML string or `Moxml::Document`).
+  With `base_uri` (a file path) relative `sch:include` and `document()`
+  references resolve against that location; `resolver` is an optional
+  `->(href, base) { content }` callable.
+
+| `context.schematron_file(path, phase: nil, resolver: nil)`
+| Compile a schema from a file, resolving local includes and
+  `document()` references relative to the file.
+
+| `Moxml::Schematron.compile(source, context: ctx, ...)` / `.compile_file(path, ...)`
+| Module-level entry points (the context methods delegate to these).
+
+| `schema.validate(document, phase: nil)`
+| Every finding: failed `sch:assert` entries (`kind: :failed_assert`)
+  and successful `sch:report` entries (`kind: :successful_report`).
+
+| `schema.errors(document, phase: nil)`
+| Failed-assert findings only.
+
+| `schema.valid?(document, phase: nil)`
+| `true` when no assert fails (reports are informational).
+
+| `schema.query_binding`
+| The normalized `queryBinding` declared by the schema (`xslt`,
+  `xslt2`, ...).
+|===
+
+Each `Moxml::Schematron::Finding` carries `kind`, `id`, `role`, `flag`,
+`test`, `message`, `pattern`, `rule`, `path`, `line`, `column`.
+
+[source,ruby]
+----
+ctx = Moxml.new(:leptris)
+schema = ctx.schematron_file("EN16931-UBL-validation-preprocessed.sch")
+doc = ctx.parse(File.read("invoice.xml"))
+
+schema.valid?(doc, phase: "EN16931model_phase")
+# => false
+schema.errors(doc, phase: "EN16931model_phase").map do |finding|
+  [finding.id, finding.flag, finding.path, finding.line, finding.message]
+end
+# => [["BR-52", "fatal", "/Invoice/AdditionalDocumentReference", 12, ...]]
+----
+
+=== Supported vocabulary
+
+* `sch:schema` (any prefix bound to
+  `http://purl.oclc.org/dsdl/schematron`), `queryBinding`:
+  `xslt`, `xslt1`, `xpath`, `xpath1`, `xslt2`, `xpath2` and
+  `xslt3`/`xpath3` (evaluated as XPath 2.0 or 3.0 respectively).
+  Unknown bindings are rejected at compile time.
+* `sch:ns` prefix/uri bindings, plus namespace declarations in scope on
+  the schema root. `xml`, `fn` and `xs` are pre-bound (`xs` to the XML
+  Schema namespace when not explicitly declared).
+* `sch:phase` (`id`, `sch:active pattern`, phase `sch:let`),
+  `defaultPhase`, `#DEFAULT`, `#ALL` and explicit phase selection.
+* `sch:pattern` (`id`, `role`, `documents`, pattern `sch:let`). Pattern
+  variables are scoped to their pattern and new names remain visible to
+  later patterns (ISO 2016 visibility).
+* `sch:rule` (`context` XSLT match patterns, including absolute,
+  descendant, union, predicate and relative contexts; `flag`, `role`,
+  `id`). First-rule-wins semantics per pattern and document order.
+* `sch:extends` local abstract rule (`rule="id"`) and `href`; abstract
+  rules (`abstract="true"`) are skipped as executable rules.
+* `sch:include href` for local files (relative to `base_uri`) or a
+  caller-provided resolver. Network includes require an explicit
+  resolver; they are refused by default.
+* `sch:let` at schema, phase, pattern and rule scope, using the
+  `@value` form. Element-content lets are rejected with a compile error.
+* `sch:assert` and `sch:report` (`id`, `role`, `flag`, `test`), with
+  message content containing `sch:value-of`, `sch:name`, text and
+  inline markup.
+* `xsl:function` declarations with `xsl:param`, `xsl:variable select`
+  and `xsl:sequence select` bodies, called from Schematron tests (for
+  example XRechnung's `xr:checkIBAN` and `u:decimalOrZero`).
+* `document()` / `doc()` for local files (relative to `base_uri` or a
+  resolver); `doc-available()` and `unparsed-text()`. Network URIs are
+  refused unless the caller supplies a resolver.
+* XPath 2.0 constructs used by the vertical schemas: `xs:decimal`,
+  `xs:date`, `every`/`some ... satisfies`, `matches()` with negated
+  character classes, `distinct-values()`, `upper-case()`, `round()`,
+  `abs()`, `sum()`, `exists()`, `normalize-space()` and sequences.
+
+=== Documented limitations
+
+* **Abstract patterns** (`sch:pattern abstract="true"` / `is-a`) are
+  not instantiated. Preprocess such schemas (the EN 16931 and
+  Factur-X 1.10 preprocessed artefacts are already flattened) or
+  instantiate them before compiling. The compiler refuses `is-a` loudly.
+* **`queryBinding="xslt"` / `xpath`** declarations are evaluated by the
+  XPath 2.0/3.1 engine (a superset for the expressions used in practice),
+  not a legacy XPath 1.0 interpreter.
+* **XPath 2.0 in XSLT functions** is supported only for the
+  `xsl:param`, `xsl:variable` and `xsl:sequence` body forms above;
+  `xsl:choose`, `xsl:if`, `xsl:for-each`, `xsl:value-of` and
+  `xsl:copy-of` inside `xsl:function` raise a compile error naming the
+  unsupported instruction.
+* **SVRL output** is not emitted; findings are structured Ruby values.
+* **`sch:pattern/@documents`** is parsed and exposed, but subordinate
+  document loading/validation is not performed.
+* **Remote resources** (`http://`, `https://` includes and
+  `document()` URIs) are refused unless an explicit resolver is passed.
+  Safe defaults match the rest of moxml: no ambient network access from
+  schema evaluation.
+
+=== Runtime matrix
+
+[cols="1,1,3"]
+|===
+| Runtime | ISO Schematron | Notes
+
+| Ruby (this gem)
+| Supported
+| Pure Ruby over `Moxml::XPath2`; `xslt2`/`xpath2`/`xslt3` bindings,
+  `xsl:function` variable/sequence bodies, `document()`, phases and
+  local includes. Runs on every adapter.
+
+| Rust (`moxml-rs`)
+| Supported (XPath 1.0)
+| Native validator over the model; `xslt`/`xpath`/`xpath1` bindings;
+  `xslt2`/`xpath2` are refused at parse time.
+
+| Python (`moxml-py`)
+| Supported (XPath 1.0)
+| PyO3 facade over the Rust validator; inherits the XPath 1.0 binding
+  scope.
+
+| TypeScript (`moxml-ts`)
+| Gap
+| WASM runtime does not expose Schematron; use the native Rust/Python
+  or Ruby validation lane.
+|===
+
+=== See also
+
+* xref:validation-recipes.adoc[Vertical validation recipes and CLI]
+* xref:xpath-2.adoc[XPath 2.0 and 3.1]
+* https://www.moxml.org/use-cases/financial-documents[Finance and
+  e-invoicing use case]

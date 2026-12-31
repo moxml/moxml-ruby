@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xbrli:xbrl xmlns:xbrli="http://www.xbrl.org/2003/instance"
+            xmlns:iso4217="http://www.xbrl.org/2003/iso4217"
+            xmlns:demo="http://example.org/xbrl/demo/2027"
+            xmlns:link="http://www.xbrl.org/2003/linkbase"
+            xmlns:xlink="http://www.w3.org/1999/xlink">
+  <link:schemaRef xlink:type="simple" xlink:href="taxonomy/demo-2027.xsd"/>
+  <xbrli:context id="c-2027">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://www.example.org/entity">0000000001</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2027-12-31</xbrli:instant>
+    </xbrli:period>
+  </xbrli:context>
+  <xbrli:unit id="u-eur">
+    <xbrli:measure>iso4217:EUR</xbrli:measure>
+  </xbrli:unit>
+  <demo:Revenue contextRef="c-2027" unitRef="u-eur" decimals="2">123456.78</demo:Revenue>
+</xbrli:xbrl>

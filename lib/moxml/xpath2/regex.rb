@@ -74,6 +74,7 @@ module Moxml
             end
           else
             index = translate_outside_class(pattern, index, out, flags)
+            in_class = true if char == "["
           end
         end
         out
