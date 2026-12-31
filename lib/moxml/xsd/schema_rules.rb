@@ -31,15 +31,37 @@ module Moxml
       # schema at check time; notQName QNames are resolved against
       # the schema element's in-scope bindings at index time.
       class Wildcard
+        attr_reader :process, :mode, :namespaces, :disallowed
+
         def initialize(value, process, not_namespace: nil, not_qname: nil,
-                       element: nil)
+                       element: nil, merged: nil)
           @process = (process || "strict").to_sym
-          @mode, @namespaces = namespace_constraint(value, not_namespace)
-          @disallowed = disallowed_names(not_qname, element).freeze
+          if merged
+            @mode, @namespaces, @disallowed = merged
+            @namespaces = @namespaces.freeze
+            @disallowed = @disallowed.freeze
+          else
+            @mode, @namespaces = namespace_constraint(value, not_namespace)
+            @disallowed = disallowed_names(not_qname, element).freeze
+          end
         end
 
         def strict?
           @process == :strict
+        end
+
+        # Wildcard union (XSD 1.1 §3.10.6, cos-aw-union): the
+        # namespace constraints union, the disallowed names are the
+        # intersection of the two sets (a symbolic ##defined is kept
+        # only when both wildcards name it), and the stronger
+        # processContents wins.
+        def union(other)
+          mode, namespaces = union_namespace_constraints(other)
+          process = union_process(other.process)
+          Wildcard.new(
+            nil, process,
+            merged: [mode, namespaces, (@disallowed & other.disallowed).uniq]
+          )
         end
 
         def covers?(namespace)
@@ -130,6 +152,25 @@ module Moxml
         ].map(&:freeze).freeze)
 
         private
+
+        def union_namespace_constraints(other)
+          return [:any, []] if @mode == :any || other.mode == :any
+
+          if @mode == :list && other.mode == :list
+            [:list, (@namespaces + other.namespaces).uniq]
+          elsif @mode == :not && other.mode == :not
+            [:not, (@namespaces & other.namespaces)]
+          else
+            # mixed list/not/other shapes: under-report rather than
+            # invent an exclusion the union does not have
+            [:any, []]
+          end
+        end
+
+        def union_process(other_process)
+          rank = { skip: 0, lax: 1, strict: 2 }
+          rank[@process] >= rank[other_process] ? @process : other_process
+        end
 
         def namespace_constraint(value, not_namespace)
           if not_namespace
@@ -810,10 +851,58 @@ module Moxml
           content_model(type_node, index) if type_node
         end
 
-        def content_model(type_node, index)
+        def content_model(type_node, index, visited = nil)
+          return nil unless type_node
+
+          visited ||= {}.compare_by_identity
+          return nil if visited[type_node]
+
+          visited[type_node] = true
           model = ContentModel.new([], nil, [], nil, [], true, [])
           collect_model(type_node, index, model)
+          base = extension_base_type_node(type_node, index)
+          if base
+            base_model = content_model(base, index, visited)
+            if base_model
+              model.declared_attributes |= base_model.declared_attributes
+              if base_model.any_attribute
+                model.any_attribute =
+                  if model.any_attribute
+                    model.any_attribute.union(base_model.any_attribute)
+                  else
+                    base_model.any_attribute
+                  end
+              end
+            end
+          end
           model
+        end
+
+        def extension_base_type_node(type_node, _index)
+          wrapper = child_elements(type_node).find do |child|
+            child.name == "complexContent"
+          end
+          return nil unless wrapper
+
+          extension = child_elements(wrapper).find do |child|
+            child.name == "extension"
+          end
+          return nil unless extension
+
+          base = extension["base"]
+          return nil if base.nil? || base.empty?
+
+          local = base.split(":").last
+          schema_node = type_node
+          current = type_node
+          while current.respond_to?(:parent) && current.parent&.element?
+            current = current.parent
+            break if current.name == "schema"
+          end
+          schema_node = current if current.respond_to?(:name) && current.name == "schema"
+          child_elements(schema_node).find do |child|
+            child.name == "complexType" && child["name"] == local
+          end
         end
 
         # Particle presence across the type's subtree (sequence /
@@ -840,6 +929,12 @@ module Moxml
               if (qname = particle_qname(child, index))
                 model.declared_attributes << qname
               end
+            when "attributeGroup"
+              ref = child["ref"]
+              if ref
+                group = attribute_group_node(child, ref)
+                collect_attribute_group_attrs(group, index, model)
+              end
             when "assert"
               model.asserts << { "test" => child["test"].to_s,
                                  "ns" => in_scope_bindings(child) }
@@ -855,6 +950,45 @@ module Moxml
               collect_model(child, index, model)
             else
               collect_model(child, index, model)
+            end
+          end
+        end
+
+        def schema_root_for(node)
+          current = node
+          while current.respond_to?(:parent) && current.parent&.element?
+            current = current.parent
+            break if current.name == "schema"
+          end
+          current.respond_to?(:name) && current.name == "schema" ? current : nil
+        end
+
+        def attribute_group_node(node, ref)
+          local = ref.to_s.split(":").last
+          root = schema_root_for(node)
+          return nil unless root
+
+          child_elements(root).find do |child|
+            child.name == "attributeGroup" && child["name"] == local
+          end
+        end
+
+        def collect_attribute_group_attrs(node, index, model, seen = nil)
+          return unless node
+
+          seen ||= {}.compare_by_identity
+          return if seen[node]
+
+          seen[node] = true
+          child_elements(node).each do |child|
+            case child.name
+            when "attribute"
+              qname = particle_qname(child, index)
+              model.declared_attributes << qname if qname
+            when "attributeGroup"
+              ref = child["ref"]
+              group = ref && attribute_group_node(child, ref)
+              collect_attribute_group_attrs(group, index, model, seen) if group
             end
           end
         end

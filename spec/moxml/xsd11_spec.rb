@@ -607,4 +607,235 @@ RSpec.describe "XSD 1.1 core and schema version selection (#916)" do
       end
     end
   end
+
+  describe "XSD 1.1 final-pass validation and engine regressions" do
+    it "rejects a CTA test referencing an undeclared variable" do
+      source = <<~XSD
+        <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" #{vc_ns}>
+          <xs:element name="message" type="xs:string">
+            <xs:alternative test="$missing = 'x'" type="xs:string"/>
+          </xs:element>
+        </xs:schema>
+      XSD
+      expect { ctx.xsd(source, schema_version: "1.1") }
+        .to raise_error(Moxml::XSD::SchemaError, /undeclared variable/)
+    end
+
+    it "rejects a CTA test using a user-defined type in instance of" do
+      source = <<~XSD
+        <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" #{vc_ns}
+          targetNamespace="urn:x" xmlns:tns="urn:x">
+          <xs:element name="doc" type="xs:string">
+            <xs:alternative test=". instance of tns:small" type="xs:string"/>
+          </xs:element>
+          <xs:simpleType name="small">
+            <xs:restriction base="xs:int"><xs:maxInclusive value="1"/></xs:restriction>
+          </xs:simpleType>
+        </xs:schema>
+      XSD
+      expect { ctx.xsd(source, schema_version: "1.1") }
+        .to raise_error(Moxml::XSD::SchemaError, /user-defined type/)
+    end
+
+    it "rejects an openContent restriction without an explicit particle" do
+      source = <<~XSD
+        <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" #{vc_ns}>
+          <xs:complexType name="ProductType">
+            <xs:openContent><xs:any namespace="##any"/></xs:openContent>
+            <xs:sequence>
+              <xs:element name="child1" type="xs:string" minOccurs="0"/>
+            </xs:sequence>
+          </xs:complexType>
+          <xs:complexType name="Restricted">
+            <xs:complexContent>
+              <xs:restriction base="ProductType">
+                <xs:openContent><xs:any namespace="##other"/></xs:openContent>
+              </xs:restriction>
+            </xs:complexContent>
+          </xs:complexType>
+        </xs:schema>
+      XSD
+      expect { ctx.xsd(source, schema_version: "1.1") }
+        .to raise_error(Moxml::XSD::SchemaError, /openContent/)
+    end
+
+    it "rejects extending an empty xs:all content model" do
+      source = <<~XSD
+        <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" #{vc_ns}>
+          <xs:complexType name="b" mixed="true"><xs:all/></xs:complexType>
+          <xs:complexType name="ext">
+            <xs:complexContent mixed="true">
+              <xs:extension base="b">
+                <xs:all>
+                  <xs:element name="d" minOccurs="0" maxOccurs="2"/>
+                  <xs:element name="e" minOccurs="0" maxOccurs="4"/>
+                </xs:all>
+              </xs:extension>
+            </xs:complexContent>
+          </xs:complexType>
+          <xs:element name="doc" type="ext"/>
+        </xs:schema>
+      XSD
+      expect { ctx.xsd(source, schema_version: "1.1") }
+        .to raise_error(Moxml::XSD::SchemaError, /empty xs:all/)
+    end
+
+    it "merges extension attribute wildcard notQName exclusions" do
+      source = <<~XSD
+        <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" #{vc_ns}>
+          <xs:complexType name="B">
+            <xs:sequence/>
+            <xs:anyAttribute notQName="##defined no-surprise" processContents="skip"/>
+          </xs:complexType>
+          <xs:complexType name="E">
+            <xs:complexContent>
+              <xs:extension base="B">
+                <xs:sequence/>
+                <xs:anyAttribute notNamespace="http://www.w3.org/XML/1998/namespace"
+                  notQName="surprise no-surprise" processContents="skip"/>
+              </xs:extension>
+            </xs:complexContent>
+          </xs:complexType>
+          <xs:element name="e" type="E"/>
+          <xs:attribute name="surprise" type="xs:boolean"/>
+        </xs:schema>
+      XSD
+      schema = ctx.xsd(source, schema_version: "1.1")
+      expect(schema.valid?("<e surprise=\"true\"/>")).to be(true)
+      expect(schema.valid?("<e no-surprise=\"true\"/>")).to be(false)
+    end
+
+    it "rejects an instance whose element type is an abstract complexType" do
+      schema = ctx.xsd(<<~XSD, schema_version: "1.1")
+        <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" #{vc_ns}>
+          <xs:complexType name="t_abs" abstract="true">
+            <xs:sequence><xs:element name="el" type="xs:string"/></xs:sequence>
+          </xs:complexType>
+          <xs:element name="root" type="t_abs"/>
+        </xs:schema>
+      XSD
+      expect(schema.valid?("<root><el>x</el></root>")).to be(false)
+    end
+
+    it "compares unique constraint doubles in the value space" do
+      schema = ctx.xsd(<<~XSD, schema_version: "1.1")
+        <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" #{vc_ns}>
+          <xs:element name="root">
+            <xs:complexType>
+              <xs:sequence>
+                <xs:element name="sub" minOccurs="0" maxOccurs="unbounded">
+                  <xs:complexType>
+                    <xs:sequence><xs:element name="idelt" type="xs:double"/></xs:sequence>
+                  </xs:complexType>
+                </xs:element>
+              </xs:sequence>
+            </xs:complexType>
+            <xs:unique name="u">
+              <xs:selector xpath="sub"/>
+              <xs:field xpath="idelt"/>
+            </xs:unique>
+          </xs:element>
+        </xs:schema>
+      XSD
+      expect(schema.valid?("<root><sub><idelt>17.1e0</idelt></sub>" \
+                           "<sub><idelt>171e-1</idelt></sub></root>")).to be(false)
+    end
+
+    it "rejects a QName attribute whose prefix is unbound in the instance" do
+      schema = ctx.xsd(<<~XSD, schema_version: "1.1")
+        <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" #{vc_ns}>
+          <xs:element name="message">
+            <xs:complexType><xs:attribute name="kind" type="xs:QName"/></xs:complexType>
+          </xs:element>
+        </xs:schema>
+      XSD
+      expect(schema.valid?('<message kind="saxon:assign"/>')).to be(false)
+      expect(schema.valid?('<message xmlns:saxon="urn:s" kind="saxon:assign"/>')).to be(true)
+    end
+
+    it "rejects XML 1.1 control references inside NMTOKENS" do
+      schema = ctx.xsd(<<~XSD, schema_version: "1.1")
+        <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+          <xs:element name="doc">
+            <xs:complexType>
+              <xs:sequence>
+                <xs:element name="item" maxOccurs="unbounded" type="xs:NMTOKENS"/>
+              </xs:sequence>
+            </xs:complexType>
+          </xs:element>
+        </xs:schema>
+      XSD
+      expect(schema.valid?("<?xml version=\"1.1\"?><doc><item>ABC DEF</item></doc>")).to be(true)
+      expect(schema.valid?("<?xml version=\"1.1\"?><doc><item>ABC&#xc;DEF</item></doc>")).to be(false)
+      expect(schema.valid?("<?xml version=\"1.1\"?><doc><item>ABC&#x85;DEF</item></doc>")).to be(false)
+    end
+
+    it "selects CTA alternatives with resolve-QName and xs:QName" do
+      schema = ctx.xsd(<<~XSD, schema_version: "1.1")
+        <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" #{vc_ns}>
+          <xs:element name="message" type="T">
+            <xs:alternative test="resolve-QName(@kind,.) = xs:QName('xs:int')" type="Tint"/>
+          </xs:element>
+          <xs:complexType name="T">
+            <xs:attribute name="kind" type="xs:QName"/>
+            <xs:attribute name="value" type="xs:string"/>
+          </xs:complexType>
+          <xs:complexType name="Tint">
+            <xs:complexContent>
+              <xs:restriction base="T">
+                <xs:attribute name="value" type="xs:int"/>
+              </xs:restriction>
+            </xs:complexContent>
+          </xs:complexType>
+        </xs:schema>
+      XSD
+      expect(schema.valid?('<message xmlns:xsd="http://www.w3.org/2001/XMLSchema" ' \
+                           'kind="xsd:int" value="12"/>')).to be(true)
+      expect(schema.valid?('<message xmlns:xsd="http://www.w3.org/2001/XMLSchema" ' \
+                           'kind="xsd:int" value="oops"/>')).to be(false)
+    end
+
+    it "rejects an assertion that calls doc()" do
+      schema = ctx.xsd(<<~XSD, schema_version: "1.1")
+        <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" #{vc_ns}>
+          <xs:element name="doc">
+            <xs:complexType>
+              <xs:sequence><xs:element name="a" type="xs:string"/></xs:sequence>
+              <xs:assert test="doc('other.xml')//a = a"/>
+            </xs:complexType>
+          </xs:element>
+        </xs:schema>
+      XSD
+      expect(schema.valid?("<doc><a>x</a></doc>")).to be(false)
+    end
+
+    it "accepts a valid union member restriction and rejects a union subset" do
+      valid = <<~XSD
+        <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" #{vc_ns}>
+          <xs:complexType name="doc-type">
+            <xs:sequence><xs:element name="chap" type="chap"/></xs:sequence>
+          </xs:complexType>
+          <xs:complexType name="sub-doc-type">
+            <xs:complexContent>
+              <xs:restriction base="doc-type">
+                <xs:sequence><xs:element name="chap" type="sub-chap"/></xs:sequence>
+              </xs:restriction>
+            </xs:complexContent>
+          </xs:complexType>
+          <xs:simpleType name="chap">
+            <xs:union memberTypes="xs:date xs:dateTime xs:time"/>
+          </xs:simpleType>
+          <xs:simpleType name="sub-chap"><xs:restriction base="xs:date"/></xs:simpleType>
+        </xs:schema>
+      XSD
+      expect(ctx.xsd(valid, schema_version: "1.1").version).to eq("1.1")
+      invalid = valid.sub(
+        '<xs:simpleType name="sub-chap"><xs:restriction base="xs:date"/></xs:simpleType>',
+        '<xs:simpleType name="sub-chap">' \
+        '<xs:union memberTypes="xs:date xs:time"/></xs:simpleType>',
+      )
+      expect { ctx.xsd(invalid, schema_version: "1.1") }
+        .to raise_error(Moxml::XSD::SchemaError, /derivation-ok-restriction/)
+    end
+  end
 end

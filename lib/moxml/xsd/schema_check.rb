@@ -1712,6 +1712,12 @@ module Moxml
           kids = xs_children(node)
           check_annotation_position(node, unit)
           content_kids = kids.reject { |k| k.name == "annotation" }
+          if node.name == "restriction" &&
+              content_kids.any? { |k| k.name == "openContent" } &&
+              content_kids.none? { |k| %w[sequence choice all group].include?(k.name) }
+            add("scc-restriction",
+                "an openContent in a complexContent restriction requires an explicit content particle")
+          end
           check_complex_type_content(node, content_kids, unit)
           @declarations << { kind: "complex_content", node: node, unit: unit }
         end
@@ -2210,12 +2216,52 @@ module Moxml
           end
         end
 
+        def strip_xpath_literals(test)
+          out = +""
+          i = 0
+          while i < test.length
+            ch = test[i]
+            if ["'", '"'].include?(ch)
+              q = ch
+              i += 1
+              i += 1 while i < test.length && test[i] != q
+              i += 1
+              out << " "
+            else
+              out << ch
+              i += 1
+            end
+          end
+          out
+        end
+
         def check_alternative(node, unit)
           check_allowed_attributes(
             node, ALLOWED_ATTRIBUTES["alternative"], unit
           )
-          if attr_present?(node, "test") && plain_attr(node, "test").to_s.strip.empty?
+          test = plain_attr(node, "test")
+          if test && test.to_s.strip.empty?
             add("scc-alternative", "xs:alternative @test must not be empty")
+          end
+          if test && !test.to_s.strip.empty?
+            stripped = strip_xpath_literals(test.to_s)
+            if Moxml::RactorLocal.regexp(/\$[A-Za-z_]/).match?(stripped)
+              add("scc-alternative",
+                  "xs:alternative test references an undeclared variable")
+            end
+            match = Moxml::RactorLocal.regexp(
+              /instance\s+of\s+([A-Za-z_][\w.-]*(?::[A-Za-z_][\w.-]*)?)/,
+            ).match(stripped)
+            if match
+              rest = stripped[match.end(0)..].to_s.lstrip
+              unless rest.start_with?("(")
+                qname = resolve_qname(match[1], node)
+                unless qname.is_a?(String) && qname.start_with?("{#{XSD_NS}}")
+                  add("scc-alternative",
+                      "xs:alternative test uses a user-defined type in instance of")
+                end
+              end
+            end
           end
           kids = xs_children(node)
           check_annotation_position(node, unit)
@@ -3625,6 +3671,304 @@ module Moxml
           # by the containing complexType
         end
 
+        def content_element_type_map(node, map = {}, depth = 0)
+          return map if depth > 12
+
+          xs_children(node).each do |child|
+            case child.name
+            when "element"
+              qname = element_particle_qname(child)
+              next unless qname
+
+              type = element_particle_simple_type_qname(child)
+              map[qname] ||= type if type
+            when "sequence", "choice", "all", "group",
+                 "complexContent", "extension", "restriction"
+              content_element_type_map(child, map, depth + 1)
+            end
+          end
+          map
+        end
+
+        def element_particle_simple_type_qname(particle)
+          ref = plain_attr(particle, "ref")
+          decl = particle
+          if ref && !ref.empty?
+            rq = resolve_qname(ref, particle)
+            decl = rq.is_a?(String) ? @globals[:element][rq] : nil
+            return nil unless decl
+          end
+          type_attr = plain_attr(decl, "type")
+          if type_attr && !type_attr.to_s.empty?
+            q = resolve_qname(type_attr, decl)
+            return q if q.is_a?(String) &&
+              (@globals[:simpleType].key?(q) || q.start_with?("{#{XSD_NS}}"))
+
+            return nil
+          end
+          inline = xs_children(decl).find { |c| c.name == "simpleType" }
+          inline ? "inline:#{inline.object_id}" : nil
+        end
+
+        def simple_type_leaf_types(qname, depth = 0)
+          return [] if depth > 16
+
+          if qname.start_with?("{#{XSD_NS}}")
+            return [qname]
+          end
+
+          node = @globals[:simpleType][qname]
+          return [] unless node
+
+          body = xs_children(node).find do |c|
+            %w[restriction list union].include?(c.name)
+          end
+          return [] unless body
+
+          simple_type_body_leaf_types(body, depth + 1)
+        end
+
+        def simple_type_body_leaf_types(body, depth)
+          return [] if depth > 16
+
+          case body.name
+          when "union"
+            leaves = []
+            (qname_list(body, "memberTypes") || []).each do |(_, q)|
+              leaves.concat(q.is_a?(String) ? simple_type_leaf_types(q, depth + 1) : [])
+            end
+            xs_children(body).select { |c| c.name == "simpleType" }.each do |inline|
+              inner = xs_children(inline).find do |c|
+                %w[restriction list union].include?(c.name)
+              end
+              leaves.concat(simple_type_body_leaf_types(inner, depth + 1)) if inner
+            end
+            leaves.uniq
+          when "restriction"
+            base = plain_attr(body, "base")
+            if base && !base.empty?
+              bq = resolve_qname(base, body)
+              bq.is_a?(String) ? simple_type_leaf_types(bq, depth + 1) : []
+            else
+              inline = xs_children(body).find { |c| c.name == "simpleType" }
+              return [] unless inline
+
+              inner = xs_children(inline).find do |c|
+                %w[restriction list union].include?(c.name)
+              end
+              inner ? simple_type_body_leaf_types(inner, depth + 1) : []
+            end
+          else
+            []
+          end
+        end
+
+        def simple_type_contains_union?(qname, depth = 0)
+          return false if depth > 16
+          return false if qname.start_with?("{#{XSD_NS}}")
+
+          node = @globals[:simpleType][qname]
+          return false unless node
+
+          body = xs_children(node).find do |c|
+            %w[restriction list union].include?(c.name)
+          end
+          return false unless body
+          return true if body.name == "union"
+
+          if body.name == "restriction"
+            base = plain_attr(body, "base")
+            if base && !base.empty?
+              bq = resolve_qname(base, body)
+              return bq.is_a?(String) && simple_type_contains_union?(bq, depth + 1)
+            end
+            inline = xs_children(body).find { |c| c.name == "simpleType" }
+            if inline
+              inner = xs_children(inline).find do |c|
+                %w[restriction list union].include?(c.name)
+              end
+              return inner && simple_type_contains_union_node?(inner, depth + 1)
+            end
+          end
+          false
+        end
+
+        def simple_type_contains_union_node?(body, depth)
+          return false if depth > 16
+          return true if body.name == "union"
+          return false unless body.name == "restriction"
+
+          base = plain_attr(body, "base")
+          if base && !base.empty?
+            bq = resolve_qname(base, body)
+            return bq.is_a?(String) && simple_type_contains_union?(bq, depth + 1)
+          end
+          inline = xs_children(body).find { |c| c.name == "simpleType" }
+          inner = inline && xs_children(inline).find do |c|
+            %w[restriction list union].include?(c.name)
+          end
+          inner ? simple_type_contains_union_node?(inner, depth + 1) : false
+        end
+
+        def simple_type_body(node)
+          xs_children(node).find do |c|
+            %w[restriction list union].include?(c.name)
+          end
+        end
+
+        def simple_type_derives_named?(derived_q, target_q, depth = 0)
+          return true if derived_q == target_q
+          return false if depth > 16
+          return false if derived_q.start_with?("{#{XSD_NS}}")
+
+          node = @globals[:simpleType][derived_q]
+          return false unless node
+
+          body = simple_type_body(node)
+          return false unless body && body.name == "restriction"
+
+          base = plain_attr(body, "base")
+          if base && !base.empty?
+            bq = resolve_qname(base, body)
+            return bq.is_a?(String) &&
+                simple_type_derives_named?(bq, target_q, depth + 1)
+          end
+          inline = xs_children(body).find { |c| c.name == "simpleType" }
+          return false unless inline
+
+          inner = simple_type_body(inline)
+          return false unless inner && inner.name == "restriction"
+
+          base = plain_attr(inner, "base")
+          return false if base.nil? || base.empty?
+
+          bq = resolve_qname(base, inner)
+          bq.is_a?(String) && simple_type_derives_named?(bq, target_q, depth + 1)
+        end
+
+        def simple_type_member_types(body)
+          members = []
+          (qname_list(body, "memberTypes") || []).each do |(_, q)|
+            members << q if q.is_a?(String)
+          end
+          xs_children(body).select { |c| c.name == "simpleType" }.each do |inline|
+            inner = simple_type_body(inline)
+            members << inner if inner
+          end
+          members
+        end
+
+        def union_member_derivable?(derived_q, member, depth = 0)
+          return false if depth > 16
+
+          if member.is_a?(String)
+            return true if simple_type_derives_named?(derived_q, member, depth)
+
+            node = @globals[:simpleType][member]
+            return false unless node
+
+            body = simple_type_body(node)
+            return false unless body
+
+            case body.name
+            when "union"
+              simple_type_member_types(body).any? do |m|
+                union_member_derivable?(derived_q, m, depth + 1)
+              end
+            when "restriction"
+              base = plain_attr(body, "base")
+              if base && !base.empty?
+                bq = resolve_qname(base, body)
+                return false unless bq.is_a?(String)
+                return false if simple_type_contains_union?(bq)
+
+                union_member_derivable?(derived_q, bq, depth + 1)
+              else
+                inline = xs_children(body).find { |c| c.name == "simpleType" }
+                inner = inline && simple_type_body(inline)
+                # a restricted union is not a valid derivation source
+                # for one of its members (simple014/015)
+                return false if (inner && simple_type_contains_union_node?(inner, depth + 1)) ||
+                  (inner && inner.name == "union")
+
+                inner ? union_member_derivable?(derived_q, inner, depth + 1) : false
+              end
+            else
+              false
+            end
+          else
+            body = member
+            return false unless body
+
+            if body.name == "union"
+              simple_type_member_types(body).any? do |m|
+                union_member_derivable?(derived_q, m, depth + 1)
+              end
+            elsif body.name == "restriction"
+              base = plain_attr(body, "base")
+              if base && !base.empty?
+                bq = resolve_qname(base, body)
+                return false unless bq.is_a?(String)
+                return false if simple_type_contains_union?(bq)
+
+                union_member_derivable?(derived_q, bq, depth + 1)
+              else
+                inline = xs_children(body).find { |c| c.name == "simpleType" }
+                inner = inline && simple_type_body(inline)
+                return false if inner && (inner.name == "union" ||
+                  simple_type_contains_union_node?(inner, depth + 1))
+
+                inner ? union_member_derivable?(derived_q, inner, depth + 1) : false
+              end
+            else
+              false
+            end
+          end
+        end
+
+        def union_restriction_compatible?(derived_q, base_q)
+          return true if derived_q == base_q
+
+          base_node = @globals[:simpleType][base_q]
+          return true unless base_node
+
+          base_body = simple_type_body(base_node)
+          return true unless base_body
+
+          if base_body.name == "restriction"
+            return simple_type_derives_named?(derived_q, base_q)
+          end
+          return true unless base_body.name == "union"
+
+          return true if simple_type_derives_named?(derived_q, base_q)
+
+          derived_node = @globals[:simpleType][derived_q]
+          derived_body = derived_node && simple_type_body(derived_node)
+          return false if derived_body && derived_body.name == "union"
+
+          simple_type_member_types(base_body).any? do |m|
+            union_member_derivable?(derived_q, m)
+          end
+        end
+
+        def check_restriction_element_unions(deriv, base_node)
+          base_types = content_element_type_map(base_node)
+          deriv_types = content_element_type_map(deriv)
+          deriv_types.each do |qname, derived_q|
+            next unless derived_q.is_a?(String) &&
+              @globals[:simpleType].key?(derived_q)
+
+            base_q = base_types[qname]
+            next unless base_q.is_a?(String) &&
+              @globals[:simpleType].key?(base_q)
+            next unless simple_type_contains_union?(base_q)
+            next if union_restriction_compatible?(derived_q, base_q)
+
+            add("derivation-ok-restriction",
+                "restricted element '#{local_part(qname)}' is not validly derived from its base union type")
+          end
+        end
+
         def check_derivation_base(type_node, deriv, base, unit, wrapper)
           if !inside_redefine?(type_node)
             enclosing_name = plain_attr(type_node, "name")
@@ -3676,6 +4020,10 @@ module Moxml
               check_final_blocks(type_node, base, "restriction")
             end
             check_mixed_consistency(type_node, deriv, base, base_kind)
+            if deriv.name == "restriction" && base_kind == :complex
+              base_node = @globals[:complexType][base]
+              check_restriction_element_unions(deriv, base_node) if base_node
+            end
           when "simpleContent"
             if base_kind == :complex
               base_node = @globals[:complexType][base]
@@ -4044,6 +4392,13 @@ module Moxml
         end
 
         def check_all_extension(base_particle, derived_particle, _base_node)
+          base_kids = xs_children(base_particle).reject { |c| c.name == "annotation" }
+          derived_kids = xs_children(derived_particle).reject { |c| c.name == "annotation" }
+          if base_kids.empty? && !derived_kids.empty?
+            add("cos-ct-extends",
+                "an empty xs:all content model cannot be extended")
+            return
+          end
           %w[minOccurs maxOccurs].each do |attr|
             base_val = plain_attr(base_particle, attr)
             derived_val = plain_attr(derived_particle, attr)
@@ -4057,8 +4412,6 @@ module Moxml
               return
             end
           end
-          base_kids = xs_children(base_particle).reject { |c| c.name == "annotation" }
-          derived_kids = xs_children(derived_particle).reject { |c| c.name == "annotation" }
           map = substitution_members_map
           base_names = base_kids.filter_map do |c|
             next unless c.name == "element"
