@@ -31,12 +31,17 @@ Gem::Specification.new do |spec|
   # lazy require of an undeclared gem raises LoadError even when the
   # gem is installed system-wide (moxml#669).
   spec.add_dependency "rexml"
-  # The YAML/JSON faces (moxml#941) and the TOML face (moxml#942) load
-  # their engines lazily: `require "moxml"` stays engine-free, and the
-  # first format-face call requires the dependency. teptris is the
-  # TOML 1.1 engine (teptris-ruby); yeptris also backs the entity table.
-  spec.add_dependency "teptris"
+  # The YAML/JSON faces (moxml#941) load their yeptris engine lazily:
+  # `require "moxml"` stays engine-free, and the first format-face call
+  # requires the dependency; yeptris also backs the entity table.
   spec.add_dependency "yeptris"
+  # teptris (the TOML 1.1 engine, moxml#942) is deliberately NOT a
+  # runtime dependency: it has native-extension builds with no JRuby
+  # or Windows mswin gem, so requiring it would break `gem install
+  # moxml` on those platforms. Moxml loads it lazily on the first TOML
+  # face call; consumers using the TOML face add `teptris` to their
+  # own bundle, and platforms without it get a clear
+  # Moxml::NotImplementedError instead of a LoadError.
 
   # Specify which files should be added to the gem when it is released.
   # The `git ls-files -z` loads the files in the

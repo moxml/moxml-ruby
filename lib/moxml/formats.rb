@@ -4,10 +4,12 @@ module Moxml
   # The multi-format faces (moxml#941, moxml#942): YAML 1.2 and JSON
   # over the yeptris engine, TOML 1.1 over the teptris engine. Each
   # face returns plain Ruby values and raises the model's error
-  # taxonomy; the engine gems are declared dependencies but are
-  # required on the first face call, never by `require "moxml"`
-  # (moxml-ruby#783: a process that parses only XML must not load an
-  # optional engine's native library).
+  # taxonomy; the engine gems are required on the first face call,
+  # never by `require "moxml"` (moxml-ruby#783: a process that parses
+  # only XML must not load an optional engine's native library).
+  # yeptris is a declared dependency; teptris is optional because its
+  # native extension has no JRuby or Windows mswin build, so consumers
+  # that use the TOML face add teptris to their own bundle.
   module Formats
     # The format-face capability report: one boolean per face. The
     # format faces are adapter-independent (no XML adapter owns them),
@@ -21,8 +23,9 @@ module Moxml
     module_function
 
     # The format faces this package serves, under the model's format
-    # names (`yaml`, `json`, `toml`), one boolean per face. The engines
-    # ship as declared dependencies, so every face answers true.
+    # names (`yaml`, `json`, `toml`), one boolean per face. The faces
+    # are part of this package and their engines load lazily on first
+    # use, so every face answers true.
     def capabilities
       CAPABILITIES
     end
@@ -37,10 +40,19 @@ module Moxml
     end
 
     # Loads the TOML engine on first use (the same lazy contract as
-    # #yeptris).
+    # #yeptris). teptris is an optional engine — it has no JRuby or
+    # Windows mswin native extension — so a missing gem becomes a
+    # clear Moxml::NotImplementedError rather than a LoadError.
     def teptris
       require "teptris"
       ::Teptris
+    rescue LoadError => e
+      raise Moxml::NotImplementedError.new(
+        "the TOML face requires the optional teptris engine, which " \
+        "could not be loaded (#{e.message}); add `teptris` to your " \
+        "bundle to use Moxml::TOML / Moxml.parse_toml",
+        feature: :toml,
+      )
     end
 
     # Coerces format input to the text the engines consume: a String

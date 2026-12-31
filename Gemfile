@@ -20,6 +20,9 @@ gem "nokogiri", "~> 1.18"
 gem "openssl", "~> 3.0"
 gem "rake"
 gem "rexml"
+# teptris is optional at runtime (the TOML face loads it lazily); the
+# test suite exercises the TOML face, so the dev bundle carries it.
+gem "teptris"
 
 gem "rspec"
 gem "rubocop"

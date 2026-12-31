@@ -16,14 +16,17 @@ RSpec.describe "moxml.gemspec" do
     expect(specification.runtime_dependencies.map(&:name)).to include("rexml")
   end
 
-  # The format faces (moxml#941, moxml#942) load their engines lazily,
-  # so nothing at load time reveals the dependency — under Bundler an
+  # The YAML/JSON format faces (moxml#941) load yeptris lazily, so
+  # nothing at load time reveals the dependency — under Bundler an
   # undeclared lazy require raises LoadError even when the gem is
-  # installed system-wide.
-  it "declares both format engines as runtime dependencies" do
+  # installed system-wide. teptris (the TOML face engine) is optional:
+  # it has no JRuby or Windows mswin native extension, so a hard
+  # dependency would break `gem install moxml` on those platforms.
+  it "declares yeptris as a runtime dependency and leaves teptris optional" do
     specification = Gem::Specification.load(File.expand_path("../../moxml.gemspec", __dir__))
     names = specification.runtime_dependencies.map(&:name)
 
-    expect(names).to include("yeptris", "teptris")
+    expect(names).to include("yeptris")
+    expect(names).not_to include("teptris")
   end
 end

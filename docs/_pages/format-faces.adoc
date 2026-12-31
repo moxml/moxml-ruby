@@ -14,10 +14,13 @@ the sibling runtimes' interfaces (`moxml::yaml` / `moxml::json` /
 `serializeYaml` / `parseJson` / `serializeJson` / `parseToml` /
 `serializeToml` in moxml-ts) with Ruby naming.
 
-Both engines are declared gemspec dependencies (`yeptris`, `teptris`)
-and are loaded lazily: `require "moxml"` never loads either engine, so
-an XML-only process pays nothing for them. The first call on a format
-face requires its engine.
+Both engines are loaded lazily: `require "moxml"` never loads either
+engine, so an XML-only process pays nothing for them. The first call
+on a format face requires its engine. `yeptris` is a declared gemspec
+dependency; `teptris` is optional because its native extension has no
+JRuby or Windows mswin build — add `teptris` to your bundle to use the
+TOML face, and platforms without it get a `Moxml::NotImplementedError`
+from the TOML face instead of a `LoadError`.
 
 == API
 
