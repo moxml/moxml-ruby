@@ -101,5 +101,28 @@ RSpec.describe "Moxml format faces (moxml#941, moxml#942)" do
       expect(status.success?).to be(true), stderr
       expect(stdout).to eq("[[true, false], [true, true]]")
     end
+
+    it "keeps moxml usable when teptris is unavailable (JRuby shape)" do
+      stdout, stderr, status = fresh_process(<<~RUBY)
+        module Kernel
+          alias_method :__moxml_require, :require
+          def require(name)
+            raise LoadError, "cannot load such file -- teptris" if name == "teptris"
+            __moxml_require(name)
+          end
+        end
+        require "moxml"
+        print Moxml.parse("<a/>").root.name
+        begin
+          Moxml.parse_toml("a = 1\\n")
+          print "NO ERROR"
+        rescue Moxml::NotImplementedError => e
+          print [:toml == e.feature, e.message.include?("teptris")].inspect
+        end
+      RUBY
+
+      expect(status.success?).to be(true), stderr
+      expect(stdout).to eq("a[true, true]")
+    end
   end
 end

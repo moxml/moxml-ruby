@@ -93,16 +93,22 @@ module Moxml
 
       # Canonical TOML emitted by the retained engine document.
       def dump
-        Formats.teptris::TOML.dump_doc(@native)
-      rescue ::Teptris::Error => e
-        raise Formats.serialization_error(:toml, e)
+        engine = Formats.teptris
+        begin
+          engine::TOML.dump_doc(@native)
+        rescue ::Teptris::Error => e
+          raise Formats.serialization_error(:toml, e)
+        end
       end
 
       # Natural JSON of the materialized value.
       def dump_json
-        Formats.teptris::TOML.dump_json_natural(value)
-      rescue ::Teptris::Error => e
-        raise Formats.serialization_error(:toml, e)
+        engine = Formats.teptris
+        begin
+          engine::TOML.dump_json_natural(value)
+        rescue ::Teptris::Error => e
+          raise Formats.serialization_error(:toml, e)
+        end
       end
     end
   end
