@@ -28,7 +28,7 @@ module Moxml
       NCNAME_START =
         "A-Z_a-z\u{C0}-\u{D6}\u{D8}-\u{F6}\u{F8}-\u{2FF}\u{370}-\u{37D}" \
         "\u{37F}-\u{1FFF}\u{200C}-\u{200D}\u{2070}-\u{218F}\u{2C00}-\u{2FEF}" \
-        "\u{3001}-\u{D7FF}\u{F900}-\u{FDCF}\u{FDF0}-\u{FFFD}"
+        "\u{3001}-\u{D7FF}\u{F900}-\u{FDCF}\u{FDF0}-\u{FFFD}\u{10000}-\u{EFFFF}"
       NCNAME_CHAR =
         "#{NCNAME_START}0-9.\\-\u{B7}\u{300}-\u{36F}\u{203F}-\u{2040}".freeze
       NCNAME = Regexp.new("\\A[#{NCNAME_START}][#{NCNAME_CHAR}]*\\z").freeze
@@ -137,7 +137,9 @@ module Moxml
         fractionDigits length minLength maxLength enumeration whiteSpace
         pattern
       ].freeze
-      ASSERTION_FACET_ELEMENTS = %w[assertion explicitTimezone].freeze
+      ASSERTION_FACET_ELEMENTS = %w[
+        assertion explicitTimezone minScale maxScale
+      ].freeze
 
       BOOLEAN_VALUES = %w[true false 1 0].freeze
       PROCESS_CONTENTS = %w[strict lax skip].freeze
@@ -195,6 +197,19 @@ module Moxml
                                                    "explicitTimezone" => %w[value],
                                                  })
       FACET_ATTRIBUTES = %w[value fixed].freeze
+      # XSD 1.1-only attributes, accepted when the effective schema
+      # version is 1.1 (schemaVersion override or @version/vc:minVersion).
+      XSD11_ATTRIBUTES = {
+        "schema" => %w[defaultAttributes xpathDefaultNamespace],
+        "complexType" => %w[defaultAttributesApply],
+        "selector" => %w[xpathDefaultNamespace],
+        "field" => %w[xpathDefaultNamespace],
+        "element" => %w[xpathDefaultNamespace targetNamespace],
+        "attribute" => %w[xpathDefaultNamespace inheritable targetNamespace],
+        "key" => %w[ref],
+        "unique" => %w[ref],
+        "keyref" => %w[ref],
+      }.freeze
 
       ASSERT_NS = "http://www.w3.org/2001/XMLSchema-versioning"
 
@@ -451,6 +466,10 @@ module Moxml
             end
             return false if peek == "]"
 
+            if peek == "-" && peek(1) != "]" && peek(1) != "["
+              @i += 1
+              return true
+            end
             parse_range?
           end
 
@@ -580,6 +599,8 @@ module Moxml
           units = build_units(source, path, paths)
           @units = units
           units.each do |unit|
+            next if version_excluded?(unit.root)
+
             unless schema_root?(unit.root)
               add("scc-root", "root element of a schema document must be xs:schema")
               next
@@ -630,7 +651,46 @@ module Moxml
         end
 
         def children(node)
-          node.children.select(&:element?)
+          node.children.select(&:element?).reject { |c| version_excluded?(c) }
+        end
+
+        # XSD 1.1 version-control (§C.3): elements carrying
+        # vc:minVersion / vc:maxVersion outside the active processor
+        # version are ignored (e.g. a hypothetical 5.0 facet under a
+        # 1.1 processor).
+        def version_excluded?(node)
+          min = namespaced_attr(node, VC_NS, "minVersion")
+          max = namespaced_attr(node, VC_NS, "maxVersion")
+          return false unless min || max
+
+          version = node_effective_version(node)
+          return true if min && version_compare(min.value, version).positive?
+          return true if max && version_compare(version, max.value).positive?
+
+          false
+        end
+
+        def node_effective_version(node)
+          return @version_override if @version_override
+
+          current = node
+          current = current.parent while current && current.name != "schema" &&
+              current.parent
+          current ||= node
+          min = namespaced_attr(current, VC_NS, "minVersion")
+          return "1.1" if min && min.value.to_s.strip.start_with?("1.1")
+
+          ver = plain_attr(current, "version")
+          ver.to_s.strip.start_with?("1.1") ? "1.1" : "1.0"
+        end
+
+        def version_compare(left, right)
+          a = left.to_s.strip.split(/[ \t]+/).first.to_s.split(".").map(&:to_i)
+          b = right.to_s.strip.split(/[ \t]+/).first.to_s.split(".").map(&:to_i)
+          len = [a.length, b.length].max
+          a.fill(0, a.length...len)
+          b.fill(0, b.length...len)
+          a <=> b
         end
 
         def xs_children(node)
@@ -722,13 +782,17 @@ module Moxml
         end
 
         def boolean_lexical?(value)
-          BOOLEAN_VALUES.include?(value.to_s)
+          BOOLEAN_VALUES.include?(collapse(value))
         end
 
         def check_qname_attr(node, name)
           value = plain_attr(node, name)
           return nil if value.nil?
 
+          check_qname_value(node, name, value)
+        end
+
+        def check_qname_value(node, name, value)
           value = value.to_s.gsub(Moxml::RactorLocal.regexp(/[ \t\r\n]+/), " ").strip
           return nil if value.empty?
 
@@ -749,7 +813,7 @@ module Moxml
         def check_foreign_import(node, qname)
           ns = namespace_part(qname)
           return if ns.empty? || ns == XSD_NS || ns == XML_NS
-          return if ns == XSI_NS && false
+          return if ns == XSI_NS
 
           unit = owner_unit(node)
           return unless unit
@@ -833,6 +897,7 @@ module Moxml
               unit.imports.merge!(@inherited_imports[root])
             end
             units << unit
+            next if version_excluded?(root)
             next unless schema_root?(root)
 
             xs_children(root).each do |child|
@@ -1160,6 +1225,9 @@ module Moxml
         def check_allowed_attributes(node, allowed, unit)
           record_id(node, unit)
           allowed_full = allowed + ["id"]
+          if unit && version_of(unit) == "1.1"
+            allowed_full += XSD11_ATTRIBUTES.fetch(node.name, [])
+          end
           node.attributes.each do |a|
             ns = a.namespace&.uri.to_s
             if ns == XSD_NS
@@ -1294,9 +1362,18 @@ module Moxml
           end
           check_qname_attr(node, "type") if attr_present?(node, "type") &&
             !plain_attr(node, "type").to_s.empty?
-          check_qname_attr(node, "substitutionGroup") if
-            attr_present?(node, "substitutionGroup") &&
+          if attr_present?(node, "substitutionGroup") &&
               !plain_attr(node, "substitutionGroup").to_s.empty?
+            if unit && version_of(unit) == "1.1"
+              plain_attr(node, "substitutionGroup").to_s.split(
+                Moxml::RactorLocal.regexp(/[ \t\r\n]+/),
+              ).reject(&:empty?).each do |tok|
+                check_qname_value(node, "substitutionGroup", tok)
+              end
+            else
+              check_qname_attr(node, "substitutionGroup")
+            end
+          end
 
           %w[nillable abstract].each do |flag|
             value = plain_attr(node, flag)
@@ -1625,7 +1702,12 @@ module Moxml
           elsif name && !name.empty?
             add("scc-name", "local xs:simpleType cannot carry @name")
           end
-          check_derivation_tokens(node, "final", SIMPLE_DERIVATION_TOKENS)
+          final_tokens = if unit && version_of(unit) == "1.1"
+                           SIMPLE_DERIVATION_TOKENS + ["extension"]
+                         else
+                           SIMPLE_DERIVATION_TOKENS
+                         end
+          check_derivation_tokens(node, "final", final_tokens)
 
           kids = xs_children(node)
           check_annotation_position(node, unit)
@@ -1868,6 +1950,7 @@ module Moxml
           content_kids = kids.reject { |k| k.name == "annotation" }
           case node.name
           when "all"
+            v11 = unit && version_of(unit) == "1.1"
             min = plain_attr(node, "minOccurs")
             max = plain_attr(node, "maxOccurs")
             if min && !Moxml::RactorLocal.regexp(NONNEGATIVE_INTEGER).match?(min)
@@ -1876,35 +1959,43 @@ module Moxml
             if max && !Moxml::RactorLocal.regexp(NONNEGATIVE_INTEGER).match?(max)
               add("scc-occurrence", "xs:all @maxOccurs '#{max}' is not a nonNegativeInteger")
             end
-            if min && Integer(min, 10) > 1
-              add("scc-all", "xs:all minOccurs must be 0 or 1")
-            end
-            if max && Integer(max, 10) != 1
-              add("scc-all", "xs:all maxOccurs must be 1")
+            unless v11
+              if min && Integer(min, 10) > 1
+                add("scc-all", "xs:all minOccurs must be 0 or 1")
+              end
+              if max && Integer(max, 10) != 1
+                add("scc-all", "xs:all maxOccurs must be 1")
+              end
             end
             all_names = {}
             content_kids.each do |child|
-              unless child.name == "element"
+              unless %w[element].include?(child.name) ||
+                  (v11 && %w[any group].include?(child.name))
                 add("scc-all", "xs:all may contain only element declarations, got xs:#{child.name}")
                 next
               end
-              check_element(child, unit, global: false)
-              ename = plain_attr(child, "ref") || plain_attr(child, "name")
-              if ename && all_names[ename]
-                add("scc-all", "xs:all contains duplicate element '#{ename}'")
-              end
-              all_names[ename] = true if ename
-              cmin = plain_attr(child, "minOccurs")
-              cmax = plain_attr(child, "maxOccurs")
-              if cmin && !Moxml::RactorLocal.regexp(NONNEGATIVE_INTEGER).match?(cmin)
-                add("scc-occurrence", "element @minOccurs '#{cmin}' is not a nonNegativeInteger")
-              elsif cmin && Integer(cmin, 10) > 1
-                add("scc-all", "xs:all element minOccurs must be 0 or 1")
-              end
-              if cmax && !Moxml::RactorLocal.regexp(NONNEGATIVE_INTEGER).match?(cmax)
-                add("scc-occurrence", "element @maxOccurs '#{cmax}' is not a nonNegativeInteger")
-              elsif cmax && (cmax == "unbounded" || Integer(cmax, 10) > 1)
-                add("scc-all", "xs:all element maxOccurs must be 0 or 1")
+              if child.name == "element"
+                check_element(child, unit, global: false)
+                ename = plain_attr(child, "ref") || plain_attr(child, "name")
+                if ename && all_names[ename]
+                  add("scc-all", "xs:all contains duplicate element '#{ename}'")
+                end
+                all_names[ename] = true if ename
+                cmin = plain_attr(child, "minOccurs")
+                cmax = plain_attr(child, "maxOccurs")
+                if cmin && !Moxml::RactorLocal.regexp(NONNEGATIVE_INTEGER).match?(cmin)
+                  add("scc-occurrence", "element @minOccurs '#{cmin}' is not a nonNegativeInteger")
+                elsif !v11 && cmin && Integer(cmin, 10) > 1
+                  add("scc-all", "xs:all element minOccurs must be 0 or 1")
+                end
+                if cmax && !(v11 && cmax == "unbounded") &&
+                    !Moxml::RactorLocal.regexp(NONNEGATIVE_INTEGER).match?(cmax)
+                  add("scc-occurrence", "element @maxOccurs '#{cmax}' is not a nonNegativeInteger")
+                elsif !v11 && cmax && (cmax == "unbounded" || Integer(cmax, 10) > 1)
+                  add("scc-all", "xs:all element maxOccurs must be 0 or 1")
+                end
+              else
+                check_particle(child, unit)
               end
             end
           else
@@ -2021,18 +2112,22 @@ module Moxml
           check_allowed_attributes(
             node, ALLOWED_ATTRIBUTES["alternative"], unit
           )
-          if attr_present?(node, "type")
-            check_type_reference(node, unit, "type")
-          end
           if attr_present?(node, "test") && plain_attr(node, "test").to_s.strip.empty?
             add("scc-alternative", "xs:alternative @test must not be empty")
           end
           kids = xs_children(node)
           check_annotation_position(node, unit)
           kids.reject { |k| k.name == "annotation" }.each do |child|
-            add("scc-alternative",
-                "xs:#{child.name} is not allowed in xs:alternative")
+            case child.name
+            when "simpleType", "complexType"
+              check_declaration(child, unit, global: false)
+            else
+              add("scc-alternative",
+                  "xs:#{child.name} is not allowed in xs:alternative")
+            end
           end
+          # @type resolves after all global declarations are collected.
+          @declarations << { kind: "alternative", node: node, unit: unit }
         end
 
         # ---- identity constraints ----
@@ -2040,44 +2135,64 @@ module Moxml
           name = node.name
           allowed = ALLOWED_ATTRIBUTES[name]
           check_allowed_attributes(node, allowed, unit)
+          v11 = unit && version_of(unit) == "1.1"
           cname = plain_attr(node, "name")
-          if cname.nil? || cname.empty?
-            add("scc-ic", "xs:#{name} requires @name")
-          elsif !ncname?(cname)
-            add("scc-ic", "xs:#{name} @name '#{cname}' is not an NCName")
-          end
-          if name == "keyref"
-            refer = plain_attr(node, "refer")
-            if refer.nil? || refer.empty?
-              add("scc-ic", "xs:keyref requires @refer")
-            elsif !qname_valid?(refer)
-              add("scc-ic", "xs:keyref @refer '#{refer}' is not a QName")
+          ref = plain_attr(node, "ref")
+          has_ref = v11 && ref && !ref.empty?
+          if has_ref
+            if qname_valid?(ref)
+              check_qname_value(node, "ref", ref)
+            else
+              add("scc-ic", "xs:#{name} @ref '#{ref}' is not a QName")
+            end
+            if cname && !cname.empty?
+              add("scc-ic", "xs:#{name} with @ref cannot carry @name")
+            end
+          else
+            if cname.nil? || cname.empty?
+              add("scc-ic", "xs:#{name} requires @name")
+            elsif !ncname?(cname)
+              add("scc-ic", "xs:#{name} @name '#{cname}' is not an NCName")
+            end
+            if name == "keyref"
+              refer = plain_attr(node, "refer")
+              if refer.nil? || refer.empty?
+                add("scc-ic", "xs:keyref requires @refer")
+              elsif !qname_valid?(refer)
+                add("scc-ic", "xs:keyref @refer '#{refer}' is not a QName")
+              end
             end
           end
           kids = xs_children(node)
           check_annotation_position(node, unit)
           content_kids = kids.reject { |k| k.name == "annotation" }
-          selectors = content_kids.select { |k| k.name == "selector" }
-          fields = content_kids.select { |k| k.name == "field" }
-          if selectors.size != 1
-            add("scc-ic", "xs:#{name} requires exactly one xs:selector")
-          end
-          if fields.empty?
-            add("scc-ic", "xs:#{name} requires at least one xs:field")
-          end
-          seen_field = false
-          content_kids.each do |child|
-            case child.name
-            when "selector"
-              if seen_field
-                add("scc-ic", "xs:selector must precede the xs:field elements")
+          if has_ref
+            content_kids.each do |child|
+              add("scc-ic", "xs:#{child.name} is not allowed with xs:#{name} @ref")
+            end
+          else
+            selectors = content_kids.select { |k| k.name == "selector" }
+            fields = content_kids.select { |k| k.name == "field" }
+            if selectors.size != 1
+              add("scc-ic", "xs:#{name} requires exactly one xs:selector")
+            end
+            if fields.empty?
+              add("scc-ic", "xs:#{name} requires at least one xs:field")
+            end
+            seen_field = false
+            content_kids.each do |child|
+              case child.name
+              when "selector"
+                if seen_field
+                  add("scc-ic", "xs:selector must precede the xs:field elements")
+                end
+                check_selector_or_field(child, unit, :selector)
+              when "field"
+                seen_field = true
+                check_selector_or_field(child, unit, :field)
+              else
+                add("scc-ic", "xs:#{child.name} is not allowed in xs:#{name}")
               end
-              check_selector_or_field(child, unit, :selector)
-            when "field"
-              seen_field = true
-              check_selector_or_field(child, unit, :field)
-            else
-              add("scc-ic", "xs:#{child.name} is not allowed in xs:#{name}")
             end
           end
           constraint_qname = cname && !cname.empty? ? "{#{unit.tns}}#{collapse(cname)}" : nil
@@ -2390,6 +2505,10 @@ module Moxml
               check_facet_semantics(node, unit)
             when "identity_constraint"
               check_identity_constraint_references(node, unit)
+            when "alternative"
+              if attr_present?(node, "type")
+                check_type_reference(node, unit, "type")
+              end
             end
           end
           check_substitution_groups
@@ -2876,6 +2995,7 @@ module Moxml
             type = check_type_reference(node, unit, "type")
             if type.is_a?(String)
               if derives_from_id?(type) &&
+                  (!unit || version_of(unit) != "1.1") &&
                   (attr_present?(node, "default") || attr_present?(node, "fixed"))
                 add("e-props-correct",
                     "an element of type xs:ID cannot carry a value constraint")
@@ -2899,11 +3019,19 @@ module Moxml
 
           sub = plain_attr(node, "substitutionGroup")
           if sub && !sub.empty?
-            qname = check_qname_attr(node, "substitutionGroup")
-            if qname && qname != :external &&
-                !@globals[:element].key?(qname)
-              add("scc-element-ref",
-                  "@substitutionGroup '#{sub}' does not resolve to a global element")
+            tokens = if unit && version_of(unit) == "1.1"
+                       sub.to_s.split(Moxml::RactorLocal.regexp(/[ \t\r\n]+/))
+                         .reject(&:empty?)
+                     else
+                       [sub]
+                     end
+            tokens.each do |tok|
+              qname = resolve_qname(tok, node)
+              if qname.is_a?(String) && qname != :external &&
+                  !@globals[:element].key?(qname)
+                add("scc-element-ref",
+                    "@substitutionGroup '#{tok}' does not resolve to a global element")
+              end
             end
           end
 
@@ -2936,8 +3064,13 @@ module Moxml
           ref = plain_attr(node, "ref")
           if ref && !ref.empty?
             qname = check_qname_attr(node, "ref")
+            xsi_builtin = qname.is_a?(String) &&
+              namespace_part(qname) == XSI_NS &&
+              %w[type nil schemaLocation noNamespaceSchemaLocation].include?(
+                local_part(qname),
+              )
             if qname.is_a?(String) &&
-                namespace_part(qname) != XML_NS &&
+                namespace_part(qname) != XML_NS && !xsi_builtin &&
                 !@globals[:attribute].key?(qname)
               add("scc-attribute-ref",
                   "@ref '#{ref}' does not resolve to a global attribute declaration")
@@ -2996,6 +3129,7 @@ module Moxml
 
         def check_attribute_value_constraint(node, unit, type_qname)
           if derives_from_id?(type_qname) &&
+              (!unit || version_of(unit) != "1.1") &&
               (attr_present?(node, "default") || attr_present?(node, "fixed"))
             add("a-props-correct",
                 "an attribute of type xs:ID cannot carry a value constraint")
@@ -3113,8 +3247,13 @@ module Moxml
           when "simpleContent"
             if base_kind == :complex
               base_node = @globals[:complexType][base]
+              mixed_ok = version_of(unit) == "1.1" && base_node &&
+                (mixed?(base_node) ||
+                 (xs_children(base_node).any? { |c| c.name == "complexContent" } &&
+                   effective_mixed?(base_node)))
               unless base_node &&
-                  xs_children(base_node).any? { |c| c.name == "simpleContent" }
+                  (xs_children(base_node).any? { |c| c.name == "simpleContent" } ||
+                   mixed_ok)
                 add("scc-simpleContent",
                     "simpleContent base must be a simple type or a complexType with simple content")
               end
@@ -3281,7 +3420,7 @@ module Moxml
                 add("cos-ct-extends",
                     "an xs:all particle cannot extend a non-all base content model")
               end
-              if base_kind_p == :all && derived_particle &&
+              if version != "1.1" && base_kind_p == :all && derived_particle &&
                   particle_has_element_content?(base_particle, base_node)
                 add("cos-ct-extends",
                     "a type with xs:all content cannot be extended in XSD 1.0")
@@ -3521,8 +3660,18 @@ module Moxml
             if %i[simpleType complexType].include?(kind)
               other = kind == :simpleType ? :complexType : :simpleType
               if @globals[other].key?(qname)
-                add("ct-props-correct",
-                    "type name '#{decl[:name]}' is declared as both a simpleType and a complexType")
+                # XSD 1.1 override only replaces a same-kind component;
+                # a cross-kind override is ignored rather than a clash.
+                if decl[:redefine]
+                  next
+                elsif @declarations.any? do |d|
+                        d[:kind] == other.to_s && d[:qname] == qname && d[:redefine]
+                      end
+                  @globals[other].delete(qname)
+                else
+                  add("ct-props-correct",
+                      "type name '#{decl[:name]}' is declared as both a simpleType and a complexType")
+                end
               end
             end
             if @globals[kind].key?(qname)
@@ -3568,7 +3717,8 @@ module Moxml
           end
 
           case name
-          when "length", "minLength", "maxLength", "fractionDigits"
+          when "length", "minLength", "maxLength", "fractionDigits",
+               "minScale", "maxScale"
             unless Moxml::RactorLocal.regexp(NONNEGATIVE_INTEGER).match?(value)
               add("facet-value",
                   "'#{value}' is not a nonNegativeInteger for the #{name} facet")

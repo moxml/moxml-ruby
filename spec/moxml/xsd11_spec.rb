@@ -261,4 +261,165 @@ RSpec.describe "XSD 1.1 core and schema version selection (#916)" do
         .to raise_error(Moxml::XSD::SchemaError, /explicitTimezone/)
     end
   end
+
+  describe "XSD 1.1 facade acceptance" do
+    it "accepts 1.1 schema attributes only under schema_version 1.1" do
+      source = <<~XSD
+        <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+          targetNamespace="urn:x" xmlns:t="urn:x"
+          elementFormDefault="qualified" xpathDefaultNamespace="##targetNamespace"
+          defaultAttributes="t:ag">
+          <xs:attributeGroup name="ag">
+            <xs:attribute name="a" type="xs:string" inheritable="true"/>
+          </xs:attributeGroup>
+          <xs:element name="e">
+            <xs:complexType defaultAttributesApply="false">
+              <xs:attribute name="b" type="xs:string" targetNamespace="urn:x"/>
+            </xs:complexType>
+          </xs:element>
+        </xs:schema>
+      XSD
+      expect(ctx.xsd(source, schema_version: "1.1").version).to eq("1.1")
+      expect { ctx.xsd(source, schema_version: "1.0") }
+        .to raise_error(Moxml::XSD::SchemaError, /scc-attribute/)
+    end
+
+    it "accepts the minScale and maxScale facets and validates them" do
+      schema = ctx.xsd(<<~XSD)
+        <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" #{vc_ns}>
+          <xs:element name="n" type="t"/>
+          <xs:simpleType name="t">
+            <xs:restriction base="xs:decimal">
+              <xs:minScale value="1"/>
+              <xs:maxScale value="2"/>
+            </xs:restriction>
+          </xs:simpleType>
+        </xs:schema>
+      XSD
+      expect(schema.valid?("<n>1.23</n>")).to be(true)
+      expect(schema.valid?("<n>1.234</n>")).to be(false)
+    end
+
+    it "accepts relaxed xs:all occurrence constraints" do
+      schema = ctx.xsd(<<~XSD)
+        <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" #{vc_ns}>
+          <xs:element name="doc">
+            <xs:complexType>
+              <xs:all>
+                <xs:element name="a" minOccurs="0" maxOccurs="5"/>
+                <xs:element name="c" minOccurs="2" maxOccurs="unbounded"/>
+              </xs:all>
+            </xs:complexType>
+          </xs:element>
+        </xs:schema>
+      XSD
+      expect(schema.version).to eq("1.1")
+    end
+
+    it "accepts an inline complexType in an xs:alternative and resolves its type" do
+      schema = ctx.xsd(<<~XSD)
+        <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" #{vc_ns}>
+          <xs:element name="e" type="T">
+            <xs:alternative test="@k = 'b'" type="B"/>
+            <xs:alternative test="@k = 'i'">
+              <xs:complexType>
+                <xs:complexContent>
+                  <xs:extension base="T">
+                    <xs:sequence>
+                      <xs:element name="i" type="xs:string"/>
+                    </xs:sequence>
+                  </xs:extension>
+                </xs:complexContent>
+              </xs:complexType>
+            </xs:alternative>
+          </xs:element>
+          <xs:complexType name="T">
+            <xs:attribute name="k" type="xs:string"/>
+          </xs:complexType>
+          <xs:complexType name="B">
+            <xs:complexContent>
+              <xs:extension base="T">
+                <xs:sequence>
+                  <xs:element name="b" type="xs:string"/>
+                </xs:sequence>
+              </xs:extension>
+            </xs:complexContent>
+          </xs:complexType>
+        </xs:schema>
+      XSD
+      expect(schema.version).to eq("1.1")
+    end
+
+    it "accepts XSD 1.1 key and keyref @ref constraints" do
+      schema = ctx.xsd(<<~XSD)
+        <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" #{vc_ns}
+          targetNamespace="urn:p" xmlns:p="urn:p" elementFormDefault="qualified">
+          <xs:element name="doc">
+            <xs:complexType>
+              <xs:choice maxOccurs="unbounded">
+                <xs:element name="chap">
+                  <xs:complexType>
+                    <xs:sequence>
+                      <xs:element name="sec" maxOccurs="unbounded">
+                        <xs:complexType>
+                          <xs:attribute name="nr" type="xs:string"/>
+                        </xs:complexType>
+                      </xs:element>
+                    </xs:sequence>
+                  </xs:complexType>
+                  <xs:key name="u">
+                    <xs:selector xpath="p:sec"/>
+                    <xs:field xpath="@nr"/>
+                  </xs:key>
+                </xs:element>
+                <xs:element name="appx">
+                  <xs:complexType>
+                    <xs:sequence>
+                      <xs:element name="sec" maxOccurs="unbounded">
+                        <xs:complexType>
+                          <xs:attribute name="nr" type="xs:string"/>
+                        </xs:complexType>
+                      </xs:element>
+                    </xs:sequence>
+                  </xs:complexType>
+                  <xs:key ref="p:u"/>
+                </xs:element>
+              </xs:choice>
+            </xs:complexType>
+          </xs:element>
+        </xs:schema>
+      XSD
+      expect(schema.version).to eq("1.1")
+    end
+
+    it "ignores version-controlled elements above the active version" do
+      schema = ctx.xsd(<<~XSD)
+        <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" #{vc_ns}>
+          <xs:element name="d">
+            <xs:simpleType>
+              <xs:restriction base="xs:date">
+                <xs:last-day-of-month value="true" vc:minVersion="5.0"/>
+              </xs:restriction>
+            </xs:simpleType>
+          </xs:element>
+        </xs:schema>
+      XSD
+      expect(schema.valid?("<d>2024-01-01</d>")).to be(true)
+    end
+
+    it "collapses whitespace in boolean schema attributes" do
+      schema = ctx.xsd(<<~XSD)
+        <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" #{vc_ns}>
+          <xs:element name="doc">
+            <xs:complexType mixed=" 1 ">
+              <xs:sequence>
+                <xs:element name="a" type="xs:string" minOccurs="0"/>
+              </xs:sequence>
+            </xs:complexType>
+          </xs:element>
+        </xs:schema>
+      XSD
+      expect(schema.version).to eq("1.1")
+    end
+  end
 end
