@@ -13,13 +13,17 @@ module Moxml
   #
   # `false` entries are documented gaps, not hidden shims:
   #
-  # * `source_spans` — no engine exposes a complete byte span
-  #   (`Node#source_span` answers nil; `byte_offset` is available on
-  #   leptris).
-  # * `data_plane_rows` — the element-rows batch contract is served by
-  #   Rust, Python and TypeScript; Ruby exposes per-node access and
-  #   lazy bulk XPath rows, not the `element_rows` contract.
-  # * `unified` — the unified pipeline face is Rust-only.
+  # * `source_spans` — explicit decision: unsupported in the Ruby layer;
+  #   leptris exposes `byte_offset` but no end offset, so
+  #   `Node#source_span` stays nil (use moxml-rs/moxml-py/moxml-ts).
+  # * `data_plane_rows` — explicit decision: the batch element-rows
+  #   contract is the Rust/Python/TypeScript data-plane export; Ruby
+  #   serves per-node access and lazy bulk XPath rows.
+  # * `unified` — explicit decision: the unified five-format model is
+  #   served by moxml-rs/moxml-py; Ruby keeps dedicated YAML/JSON/TOML
+  #   format faces.
+  #
+  # See `docs/_pages/capabilities.adoc` for the cross-runtime decisions.
   module Capabilities
     # Model capability names, in the cross-runtime report order.
     KEYS = %i[
