@@ -2830,6 +2830,15 @@ module Moxml
               next unless qname
 
               (seen[qname] ||= []) << element_particle_type(particle)
+              if plain_attr(particle, "ref")
+                subst = substitution_members_map
+                substitution_closure(qname, subst).each do |member|
+                  next if member == qname
+
+                  member_node = @globals[:element][member]
+                  (seen[member] ||= []) << element_decl_type_key(member_node) if member_node
+                end
+              end
             when "group"
               ref = plain_attr(particle, "ref")
               next unless ref
@@ -3436,7 +3445,7 @@ module Moxml
             type = check_type_reference(node, unit, "type", simple_only: true)
           end
           if type.is_a?(String)
-            if notation_qname?(type)
+            if notation_qname?(type) && unit && version_of(unit) == "1.1"
               add("enumeration-required",
                   "xs:NOTATION is not allowed directly as an attribute type")
             end
@@ -3895,7 +3904,14 @@ module Moxml
                        end
               tokens.reject(&:empty?).each do |tok|
                 hq = resolve_qname(tok, node)
-                map[hq] << qname if hq.is_a?(String)
+                next unless hq.is_a?(String)
+
+                head_node = @globals[:element][hq]
+                block = head_node ? plain_attr(head_node, "block").to_s : ""
+                next if block.split(Moxml::RactorLocal.regexp(/[ \t\r\n]+/))
+                  .any? { |btok| %w[#all substitution].include?(btok) }
+
+                map[hq] << qname
               end
             end
             map
@@ -3955,8 +3971,9 @@ module Moxml
                   occur_value_for(particle, "maxOccurs") == 1
               end
             element_sets.each_with_index do |a, i|
-              element_sets[(i + 1)..].each do |b|
+              element_sets[(i + 1)..].each_with_index do |b, offset|
                 next if deterministic
+                next if group.name != "all" && offset.positive?
 
                 overlap = a[2] & b[2]
                 next if overlap.empty?
@@ -3968,6 +3985,8 @@ module Moxml
                 break
               end
             end
+            next unless group.name == "all"
+
             wildcards.each_with_index do |a, i|
               wildcards[(i + 1)..].each do |b|
                 next unless wildcards_overlap?(a, b)
@@ -4160,8 +4179,18 @@ module Moxml
         # list or union is never a valid derivation (simple017-020,
         # IBM S3_16_2).
         def check_simple_type_cycles
+          active_xsd11 = @version_override == "1.1" ||
+            @units&.any? { |unit| version_of(unit) == "1.1" }
+          return unless active_xsd11
+
           graph = {}
+          redefined = {}
           @globals[:simpleType].each do |qname, node|
+            redefined[qname] = true if inside_redefine?(node)
+          end
+          @globals[:simpleType].each do |qname, node|
+            next if redefined[qname]
+
             body = xs_children(node).find do |c|
               %w[restriction list union].include?(c.name)
             end
@@ -4180,7 +4209,9 @@ module Moxml
                 edges << q if q.is_a?(String)
               end
             end
-            graph[qname] = edges.select { |q| @globals[:simpleType].key?(q) }
+            graph[qname] = edges.select do |q|
+              @globals[:simpleType].key?(q) && !redefined[q]
+            end
           end
 
           visiting = {}
@@ -4234,6 +4265,9 @@ module Moxml
 
         def check_simple_type_notation_rules
           @globals[:simpleType].each_value do |node|
+            unit = owner_unit(node)
+            next unless unit && version_of(unit) == "1.1"
+
             body = xs_children(node).find do |c|
               %w[restriction list union].include?(c.name)
             end
