@@ -422,4 +422,189 @@ RSpec.describe "XSD 1.1 core and schema version selection (#916)" do
       expect(schema.version).to eq("1.1")
     end
   end
+
+  describe "XSD 1.1 second-pass validation" do
+    it "rejects a circular simpleType derivation graph" do
+      source = <<~XSD
+        <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" #{vc_ns}>
+          <xs:simpleType name="chap">
+            <xs:union memberTypes="dt xs:time"/>
+          </xs:simpleType>
+          <xs:simpleType name="dt">
+            <xs:union memberTypes="xs:date chap"/>
+          </xs:simpleType>
+        </xs:schema>
+      XSD
+      expect { ctx.xsd(source, schema_version: "1.1") }
+        .to raise_error(Moxml::XSD::SchemaError, /st-props-correct/)
+    end
+
+    it "rejects xs:anyAtomicType as restriction base, list item and union member" do
+      restriction = <<~XSD
+        <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+          <xs:simpleType name="t"><xs:restriction base="xs:anyAtomicType"/></xs:simpleType>
+        </xs:schema>
+      XSD
+      list = <<~XSD
+        <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+          <xs:simpleType name="t"><xs:list itemType="xs:anyAtomicType"/></xs:simpleType>
+        </xs:schema>
+      XSD
+      union = <<~XSD
+        <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+          <xs:simpleType name="t"><xs:union memberTypes="xs:anyAtomicType xs:string"/></xs:simpleType>
+        </xs:schema>
+      XSD
+      [restriction, list, union].each do |source|
+        expect { ctx.xsd(source, schema_version: "1.1") }
+          .to raise_error(Moxml::XSD::SchemaError, /anyAtomicType/)
+      end
+    end
+
+    it "requires an enumeration facet for xs:NOTATION restrictions" do
+      source = <<~XSD
+        <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" #{vc_ns}>
+          <xs:simpleType name="notationType">
+            <xs:restriction base="xs:NOTATION">
+              <xs:pattern value=".*"/>
+            </xs:restriction>
+          </xs:simpleType>
+        </xs:schema>
+      XSD
+      expect { ctx.xsd(source, schema_version: "1.1") }
+        .to raise_error(Moxml::XSD::SchemaError, /enumeration/)
+    end
+
+    it "rejects a default value that misses an enumeration facet" do
+      source = <<~XSD
+        <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+          <xs:element name="root">
+            <xs:complexType>
+              <xs:attribute name="id1" type="valueConstr" default="zxc"/>
+            </xs:complexType>
+          </xs:element>
+          <xs:simpleType name="valueConstr">
+            <xs:restriction base="xs:ID">
+              <xs:enumeration value="asd"/>
+            </xs:restriction>
+          </xs:simpleType>
+        </xs:schema>
+      XSD
+      expect { ctx.xsd(source, schema_version: "1.1") }
+        .to raise_error(Moxml::XSD::SchemaError, /scc-value-constraint/)
+    end
+
+    it "rejects an identity constraint @ref of a different category" do
+      source = <<~XSD
+        <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" #{vc_ns}
+          targetNamespace="urn:p" xmlns:p="urn:p" elementFormDefault="qualified">
+          <xs:element name="doc">
+            <xs:complexType>
+              <xs:sequence>
+                <xs:element name="sec" maxOccurs="unbounded">
+                  <xs:complexType><xs:attribute name="nr" type="xs:string"/></xs:complexType>
+                </xs:element>
+              </xs:sequence>
+            </xs:complexType>
+            <xs:key name="One"><xs:selector xpath="p:sec"/><xs:field xpath="@nr"/></xs:key>
+            <xs:unique ref="p:One"/>
+          </xs:element>
+        </xs:schema>
+      XSD
+      expect { ctx.xsd(source, schema_version: "1.1") }
+        .to raise_error(Moxml::XSD::SchemaError, /src-identity-constraint/)
+    end
+
+    it "rejects a multi-head substitution member not substitutable for every head" do
+      source = <<~XSD
+        <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" #{vc_ns}>
+          <xs:element name="elem0" type="xs:string"/>
+          <xs:element name="elem1" type="xs:integer"/>
+          <xs:element name="elem2" type="xs:string" substitutionGroup="elem0 elem1"/>
+        </xs:schema>
+      XSD
+      expect { ctx.xsd(source, schema_version: "1.1") }
+        .to raise_error(Moxml::XSD::SchemaError, /cos-equiv-derived-ok/)
+    end
+
+    it "keeps the engine CTA verdict instead of dismissing it" do
+      schema = ctx.xsd(<<~XSD, schema_version: "1.1")
+        <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" #{vc_ns}>
+          <xs:element name="message" type="T">
+            <xs:alternative test="@min = 1" type="Treq"/>
+          </xs:element>
+          <xs:complexType name="T">
+            <xs:sequence>
+              <xs:element name="e" minOccurs="0" maxOccurs="unbounded" type="xs:decimal"/>
+            </xs:sequence>
+            <xs:attribute name="min" type="xs:integer"/>
+          </xs:complexType>
+          <xs:complexType name="Treq">
+            <xs:complexContent>
+              <xs:restriction base="T">
+                <xs:sequence>
+                  <xs:element name="e" minOccurs="1" maxOccurs="unbounded" type="xs:decimal"/>
+                </xs:sequence>
+              </xs:restriction>
+            </xs:complexContent>
+          </xs:complexType>
+        </xs:schema>
+      XSD
+      expect(schema.valid?('<message min="1"><e>1</e></message>')).to be(true)
+      expect(schema.valid?('<message min="1"></message>')).to be(false)
+    end
+
+    it "keeps version-controlled attribute pruning enforceable" do
+      schema = ctx.xsd(<<~XSD, schema_version: "1.1")
+        <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" #{vc_ns}>
+          <xs:element name="temp">
+            <xs:complexType>
+              <xs:sequence/>
+              <xs:attribute name="x" use="required" vc:typeUnavailable="xs:integer"/>
+              <xs:attribute name="y" use="optional"/>
+            </xs:complexType>
+          </xs:element>
+        </xs:schema>
+      XSD
+      expect(schema.valid?('<temp x="204"/>')).to be(false)
+    end
+
+    it "allows multiple ID attributes under schema_version 1.1" do
+      schema = ctx.xsd(<<~XSD, schema_version: "1.1")
+        <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" #{vc_ns}>
+          <xs:element name="doc">
+            <xs:complexType>
+              <xs:attribute name="id-one" type="xs:ID"/>
+              <xs:attribute name="id-two" type="xs:ID"/>
+            </xs:complexType>
+          </xs:element>
+        </xs:schema>
+      XSD
+      expect(schema.valid?('<doc id-one="a" id-two="b"/>')).to be(true)
+    end
+
+    it "decodes UTF-16 schema files for facade validation" do
+      Dir.mktmpdir do |dir|
+        path = File.join(dir, "utf16.xsd")
+        source = <<~XSD
+          <?xml version="1.0" encoding="UTF-16"?>
+          <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+            <xs:element name="root">
+              <xs:complexType>
+                <xs:attribute name="e1" type="entities" default="asd qws"/>
+              </xs:complexType>
+            </xs:element>
+            <xs:simpleType name="entities">
+              <xs:restriction base="xs:ENTITIES">
+                <xs:enumeration value="asd qwe"/>
+              </xs:restriction>
+            </xs:simpleType>
+          </xs:schema>
+        XSD
+        File.binwrite(path, "\xFF\xFE".b + source.encode("UTF-16LE").b)
+        expect { ctx.xsd_file(path, schema_version: "1.1") }
+          .to raise_error(Moxml::XSD::SchemaError, /scc-value-constraint/)
+      end
+    end
+  end
 end

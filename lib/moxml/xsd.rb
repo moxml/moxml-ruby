@@ -104,6 +104,30 @@ module Moxml
       # Normalizes the public +schema_version:+ option: nil / :auto /
       # "auto" selects source detection; "1.0" and "1.1" pin the
       # processing model.
+      # Reads a schema document for the facade's Ruby-side checks
+      # (SchemaCheck / SchemaRules): UTF-16/UTF-32 BOM documents are
+      # transcoded to UTF-8 so the facade can inspect them (the
+      # engine reads the file itself). Non-BOM files keep the
+      # historical File.read bytes/encoding.
+      def read_schema_file(path)
+        raw = File.binread(path)
+        bytes =
+          if raw.start_with?("\xFF\xFE\x00\x00".b)
+            raw[4..].force_encoding(Encoding::UTF_32LE).encode(Encoding::UTF_8)
+          elsif raw.start_with?("\x00\x00\xFE\xFF".b)
+            raw[4..].force_encoding(Encoding::UTF_32BE).encode(Encoding::UTF_8)
+          elsif raw.start_with?("\xFF\xFE".b)
+            raw[2..].force_encoding(Encoding::UTF_16LE).encode(Encoding::UTF_8)
+          elsif raw.start_with?("\xFE\xFF".b)
+            raw[2..].force_encoding(Encoding::UTF_16BE).encode(Encoding::UTF_8)
+          end
+        return bytes.to_s if bytes
+
+        File.read(path)
+      rescue StandardError
+        File.read(path)
+      end
+
       def normalize_schema_version(value)
         return nil if value.nil? || value == :auto || value.to_s == "auto"
 
@@ -282,6 +306,7 @@ module Moxml
         engine_errors = @context.config.adapter.xsd_validate(
           validation_handle(doc), doc.native
         )
+        engine_errors = dismiss_legacy_10_errors(engine_errors)
         engine_errors = dismiss_refuted_not_declared(engine_errors, doc)
         return engine_errors unless @rules_index
 
@@ -352,8 +377,20 @@ module Moxml
       # unit (namespace + local name). Only exact "not declared
       # (strict)" rows are ever dropped; every other engine finding
       # passes through untouched.
+      def dismiss_legacy_10_errors(engine_errors)
+        return engine_errors unless @schema_version == "1.1"
+
+        engine_errors.reject do |finding|
+          finding.message.to_s.include?(
+            "more than one ID-typed attribute (XSD 1.0 one-ID-per-element)",
+          )
+        end
+      end
+
       def dismiss_refuted_not_declared(engine_errors, doc)
         return engine_errors if engine_errors.empty? || !@schema_path
+        return engine_errors if @rules_index &&
+          (@rules_index.has_cta || @rules_index.version_controlled)
 
         hints = instance_schema_hints(doc)
         units = composed_unit_set([@schema_path, *hints])

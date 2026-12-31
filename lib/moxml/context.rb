@@ -450,7 +450,7 @@ module Moxml
         handle = Moxml::XSD.compile_handle do
           config.adapter.xsd_compile_file(path.to_s)
         end
-        source = File.read(path.to_s)
+        source = Moxml::XSD.read_schema_file(path.to_s)
         refuted = Moxml::XSD.check_compile!(
           self, source, handle: handle, path: path.to_s,
                         schema_version: version
@@ -468,8 +468,9 @@ module Moxml
           end
           source = prepared.root_source
           refuted = Moxml::XSD.check_compile!(
-            self, File.read(prepared.root_path), handle: handle,
-                                                 path: prepared.root_path, schema_version: version
+            self, Moxml::XSD.read_schema_file(prepared.root_path), handle: handle,
+                                                                   path: prepared.root_path,
+                                                                   schema_version: version
           )
           schema_path = File.exist?(path.to_s) ? path.to_s : nil
           schema_path ||= Catalog::URIUtils.to_path(prepared.root_location)
@@ -505,7 +506,7 @@ module Moxml
         handle = Moxml::XSD.compile_handle do
           config.adapter.xsd_compile_set(paths.map(&:to_s))
         end
-        source = File.read(paths.first.to_s)
+        source = Moxml::XSD.read_schema_file(paths.first.to_s)
         refuted = Moxml::XSD.check_compile!(
           self, source, handle: handle, paths: paths.map(&:to_s),
                         schema_version: version
