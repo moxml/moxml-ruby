@@ -57,7 +57,7 @@ print(doc.xpath("count(//item)").number)          # 1.0
 print(doc.css("catalog > item"))                   # [Node, ...]
 
 # Serialization (long-form empty elements by default)
-print(doc.to_xml(indent=0))
+print(doc.to_xml())
 
 # Validation
 schema = moxml.XsdSchema(xsd_source)
