@@ -50,8 +50,11 @@ the registry maps URI → class for each of four categories:
 | `…xmldsig11#dsa-sha256`                                    | `DsaSha`         | |
 | `…xmldsig-more#rsa-pss`                                    | `RsaPss`         | Generic; params in `dsig11:RSAPSSParams` (default SHA-256 / MGF1-SHA-256 / salt 32) |
 | `…xmldsig-more#sha1-rsa-MGF1` … `…sha512-rsa-MGF1`         | `RsaPss`         | Fixed digest/MGF1; salt = digest length |
+| `…xmldsig-more#sha3-224-rsa-MGF1` … `…sha3-512-rsa-MGF1`   | `RsaPss`         | Fixed SHA-3 PSS URIs (OR13 classical controls) |
 | `…xmldsig-more#eddsa-ed25519`                              | `Eddsa`          | OpenSSL `ED25519` key (64-byte signature) |
 | `…xmldsig-more#eddsa-ed448`                                | `Eddsa`          | OpenSSL `ED448` key (114-byte signature) |
+| `http://www.w3.org/2026/08/xmldsig-more#ml-dsa-{44,65,87}` | `MlDsa`          | Provisional draft -12; OpenSSL 3.5+; optional SignatureContext |
+| `http://www.w3.org/2026/08/xmldsig-more#slh-dsa-…` (12)   | `SlhDsa`         | Provisional draft -12; OpenSSL 3.5+; optional SignatureContext |
 
 ### Canonicalization (§6.5)
 
@@ -74,6 +77,12 @@ the registry maps URI → class for each of four categories:
 Canonicalization algorithms can also be used as transforms per §6.6.1.
 The `TransformPipeline` looks them up in the canonicalization registry
 as a fallback.
+
+`ds:SignatureMethod` may carry a `more26:SignatureContext`
+(`http://www.w3.org/2026/08/xmldsig-more#`) for the draft -12
+algorithms. Parsing, serialization and application policy live in
+`Moxml::Signature::ContextPolicy`; see
+`docs/signature/post-quantum.md`.
 
 ## Adding a custom algorithm
 

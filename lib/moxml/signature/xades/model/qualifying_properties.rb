@@ -56,13 +56,14 @@ module Moxml
         class UnsignedSignatureProperties
           attr_accessor :id, :signature_time_stamps, :sig_and_refs_time_stamps,
                         :refs_only_time_stamps, :certificate_values,
-                        :revocation_values, :archive_time_stamps
+                        :revocation_values, :archive_time_stamps,
+                        :renewed_digests_v2
 
           def initialize(id: nil, signature_time_stamps: [],
                          sig_and_refs_time_stamps: [],
                          refs_only_time_stamps: [],
                          certificate_values: nil, revocation_values: nil,
-                         archive_time_stamps: [])
+                         archive_time_stamps: [], renewed_digests_v2: [])
             @id = id
             @signature_time_stamps = Array(signature_time_stamps)
             @sig_and_refs_time_stamps = Array(sig_and_refs_time_stamps)
@@ -70,6 +71,7 @@ module Moxml
             @certificate_values = certificate_values
             @revocation_values = revocation_values
             @archive_time_stamps = Array(archive_time_stamps)
+            @renewed_digests_v2 = Array(renewed_digests_v2)
           end
 
           def empty?
@@ -78,7 +80,8 @@ module Moxml
               refs_only_time_stamps.empty? &&
               certificate_values.nil? &&
               revocation_values.nil? &&
-              archive_time_stamps.empty?
+              archive_time_stamps.empty? &&
+              renewed_digests_v2.empty?
           end
         end
       end

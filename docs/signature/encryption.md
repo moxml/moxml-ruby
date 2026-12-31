@@ -194,3 +194,23 @@ Errors descend from `Moxml::Encryption::EncryptionError`:
 `identifier "http://..."` on a subclass of `ContentCipherBase`,
 `KeyTransportBase`, `KeyAgreementBase`, `KeyWrapBase` or
 `KeyDerivationBase` and add it to `BUILTINS`.
+
+## Post-quantum key transport (ML-KEM, draft -12)
+
+`Moxml::Encryption::Algorithms::MlKem` implements the direct ML-KEM key
+transport profile from `draft-eastlake-rfc9231bis-xmlsec-uris-12`
+(§3.6.9):
+
+```ruby
+model = Moxml::Encryption.encrypt(
+  "plaintext", encryption_key: ml_kem_public_key # ML-KEM-512/768/1024
+)
+plaintext = Moxml::Encryption.decrypt(xml, key: ml_kem_private_key)
+```
+
+The encapsulated 32-byte shared secret is the AES-256-GCM CEK (the
+direct profile); supplying an explicit `content_key:` with ML-KEM is
+rejected. Key OIDs are checked before use, ciphertext lengths must match
+the parameter set, and tampered ciphertexts/content fail closed. See
+`docs/signature/post-quantum.md` for the OpenSSL 3.5 / openssl-gem
+compatibility notes and OR13 vector results.

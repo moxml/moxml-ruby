@@ -32,6 +32,10 @@ module Moxml
                  "moxml/signature/xades/model/validation_data"
         autoload :RevocationValues,
                  "moxml/signature/xades/model/validation_data"
+        autoload :RenewedDigestsV2,
+                 "moxml/signature/xades/model/renewed_digests"
+        autoload :RecomputedDigestValue,
+                 "moxml/signature/xades/model/renewed_digests"
       end
     end
   end

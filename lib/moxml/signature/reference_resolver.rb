@@ -43,32 +43,36 @@ module Moxml
         end
       end
 
+      # XML Signature wrapping mitigation: an ID must resolve to exactly
+      # one element. Accepting the first of several matches lets an
+      # attacker add a decoy with the same ID before the signed element.
       def find_by_id(id)
-        candidate = search_by_xml_id(id) || search_by_attribute_id(id)
-        unless candidate
+        matches = xml_id_matches(id) + attribute_id_matches(id)
+        if matches.empty?
           raise MalformedSignatureError.new(
             "Reference URI ##{id.inspect} does not resolve to any element",
           )
         end
-        candidate
+        if matches.length > 1
+          raise MalformedSignatureError.new(
+            "Reference URI ##{id.inspect} is ambiguous " \
+            "(#{matches.length} elements carry this Id)",
+          )
+        end
+
+        matches.first
       end
 
-      def search_by_xml_id(id)
-        result = document.at_xpath("//*[@xml:id='#{xpath_escape(id)}']")
-        return nil unless result
-        return nil unless result.is_a?(::Moxml::Element)
-
-        result
+      def xml_id_matches(id)
+        document.xpath("//*[@xml:id='#{xpath_escape(id)}']")
+          .grep(::Moxml::Element)
       end
 
-      def search_by_attribute_id(id)
-        matches = document
+      def attribute_id_matches(id)
+        document
           .xpath("//*[@Id='#{xpath_escape(id)}'] | " \
                  "//*[@ID='#{xpath_escape(id)}']")
           .grep(::Moxml::Element)
-        return nil if matches.empty?
-
-        matches.first
       end
 
       def xpath_escape(value)

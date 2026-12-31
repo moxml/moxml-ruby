@@ -59,6 +59,16 @@ module Moxml
           parameters[:rsapss] = parse_rsapss_params(rsapss_el)
         end
 
+        context = ContextPolicy.parse_method_element(elem)
+        if context.present
+          parameters[:signature_context_present] = true
+          if context.error
+            parameters[:signature_context_error] = context.error
+          else
+            parameters[:signature_context] = context.bytes
+          end
+        end
+
         Model::AlgorithmMethod.new(
           algorithm: elem["Algorithm"],
           parameters: parameters,

@@ -17,7 +17,7 @@ module Moxml
         digest: %w[SHA1 SHA224 SHA256 SHA384 SHA512
                    SHA3_224 SHA3_256 SHA3_384 SHA3_512].freeze,
         signature_method: %i[RsaPkcs1Sha RsaPss HmacSha EcdsaSha DsaSha
-                             Eddsa].freeze,
+                             Eddsa MlDsa SlhDsa].freeze,
         canonicalization: %i[ExcC14n10 InclusiveC14n10 InclusiveC14n11].freeze,
         transform: %i[Base64Transform EnvelopedSignatureTransform].freeze,
       }.freeze
@@ -132,6 +132,10 @@ module Moxml
       autoload :EcdsaSha, "moxml/signature/algorithms/ecdsa_sha"
       autoload :DsaSha, "moxml/signature/algorithms/dsa_sha"
       autoload :Eddsa, "moxml/signature/algorithms/eddsa"
+      autoload :PqSignatureBase,
+               "moxml/signature/algorithms/pq_signature_base"
+      autoload :MlDsa, "moxml/signature/algorithms/ml_dsa"
+      autoload :SlhDsa, "moxml/signature/algorithms/slh_dsa"
 
       # Canonicalization (delegates to Moxml::C14n engine)
       autoload :ExcC14n10, "moxml/signature/algorithms/exc_c14n_10"

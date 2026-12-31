@@ -6,13 +6,17 @@ module Moxml
     # Best Practice 1: verify SignatureValue BEFORE running any reference
     # transforms (which could be hostile).
     class Verifier
-      attr_reader :context, :document, :key, :key_map
+      attr_reader :context, :document, :key, :key_map, :application_context
 
-      def initialize(context:, document:, key: nil, key_map: {}, **_options)
+      def initialize(context:, document:, key: nil, key_map: {},
+                     application_context: nil, **_options)
         @context = context
         @document = document
         @key = key
         @key_map = key_map || {}
+        # nil means the application imposes no expected context; a String
+        # (including "") requires an exact match with the embedded one.
+        @application_context = application_context
       end
 
       def verify
@@ -64,17 +68,28 @@ module Moxml
         return [false, nil] if c14n_uri.nil?
 
         canonical = canonicalize_signed_info(c14n_uri, signed_info_elem)
-        sm_uri = signature.signed_info.signature_method.algorithm
+        method = signature.signed_info.signature_method
+        sm_uri = method.algorithm
+        params = method.parameters.is_a?(Hash) ? method.parameters : {}
+        context, context_error = ContextPolicy.resolve(
+          algorithm: sm_uri,
+          present: params[:signature_context_present] == true,
+          bytes: params[:signature_context],
+          error: params[:signature_context_error],
+          application_context: application_context,
+        )
+        raise VerificationError, context_error if context_error
+
         sm = Algorithms.lookup(:signature_method, sm_uri).new(
           identifier_uri: sm_uri,
-          parameters: signature.signed_info.signature_method.parameters,
+          parameters: params.merge(signature_context_resolved: context),
         )
         verification_key = resolve_key(signature)
         return [false, nil] if verification_key.nil?
 
         ok = sm.verify(canonical, verification_key, signature.signature_value.value)
         [ok, nil]
-      rescue VerificationError, UnknownAlgorithm => e
+      rescue VerificationError, UnknownAlgorithm, MalformedSignatureError => e
         [false, e]
       end
 

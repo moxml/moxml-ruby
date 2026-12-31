@@ -188,3 +188,29 @@ timestamp check when `tsa_certificates:` is supplied.
 qp = Moxml::Signature::XAdES::Parser.new(context: ctx)
   .parse_qualifying_properties(qp_element)
 ```
+
+## Archive digest renewal (`RenewedDigestsV2`)
+
+For long-lived archives whose signed `ds:Manifest` references detached
+objects, `XAdES.renew_digests` adds an unsigned
+`xades141:RenewedDigestsV2` element (ETSI EN 319 132-1 clause 5.5.3,
+XAdES 1.4.1 namespace) without changing the original signature or
+timestamps:
+
+```ruby
+model = Moxml::Signature::XAdES.renew_digests(
+  context: ctx, document: doc,
+  digest_method: "http://www.w3.org/2007/05/xmldsig-more#sha3-256",
+  resolver: ->(uri) { detached_objects.fetch(uri) },
+)
+check = Moxml::Signature::XAdES.verify_renewed_digests(
+  context: ctx, document: doc, resolver: ->(uri) { detached_objects.fetch(uri) }
+)
+check.valid? # => true
+```
+
+The renewal computes `NewSDODigestValue` (detached object after
+reference processing) and `OriginalRefDigest` (canonicalized
+Manifest `ds:Reference`) under the new digest algorithm. No network
+access is performed; detached objects come from the caller's resolver.
+See `docs/signature/post-quantum.md`.

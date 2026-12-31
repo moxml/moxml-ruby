@@ -61,10 +61,22 @@ module Moxml
         canonical_octets = c14n.canonicalize(signed_info_doc.root)
 
         sm_uri = signed_info.signature_method.algorithm
+        params = signed_info.signature_method.parameters
+        params = {} unless params.is_a?(Hash)
+        context, context_error = ContextPolicy.resolve(
+          algorithm: sm_uri,
+          present: params.key?(:signature_context),
+          bytes: params[:signature_context],
+          application_context: nil,
+        )
+        if context_error
+          raise SigningError.new(context_error, algorithm: sm_uri)
+        end
+
         sm_klass = Algorithms.lookup(:signature_method, sm_uri)
         sm = sm_klass.new(
           identifier_uri: sm_uri,
-          parameters: signed_info.signature_method.parameters,
+          parameters: params.merge(signature_context_resolved: context),
         )
         sm.sign(canonical_octets, key)
       end

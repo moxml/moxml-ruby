@@ -15,7 +15,7 @@ module Moxml
 
       BUILTINS = {
         content_cipher: %w[AesGcm AesCbc].freeze,
-        key_transport: %w[RsaOaep RsaPkcs1].freeze,
+        key_transport: %w[RsaOaep RsaPkcs1 MlKem].freeze,
         key_agreement: %w[EcdhEs].freeze,
         key_wrap: %w[AesKeyWrap].freeze,
         key_derivation: %w[ConcatKdf].freeze,
@@ -116,6 +116,7 @@ module Moxml
       # Key transport
       autoload :RsaOaep, "moxml/encryption/algorithms/rsa_oaep"
       autoload :RsaPkcs1, "moxml/encryption/algorithms/rsa_pkcs1"
+      autoload :MlKem, "moxml/encryption/algorithms/ml_kem"
 
       # Key agreement + derivation
       autoload :EcdhEs, "moxml/encryption/algorithms/ecdh_es"
