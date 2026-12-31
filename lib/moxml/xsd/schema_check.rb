@@ -3180,6 +3180,64 @@ module Moxml
           nil
         end
 
+        # The content type's effective mixed flag (XSD 1.0 §3.4.2.3.3,
+        # XSD 1.1 §3.4.2.3.3): complexContent/@mixed overrides the
+        # complexType @mixed.
+        def effective_mixed?(type_node)
+          cc = xs_children(type_node).find { |c| c.name == "complexContent" }
+          if cc && attr_present?(cc, "mixed")
+            ["true", "1"].include?(plain_attr(cc, "mixed"))
+          else
+            mixed?(type_node)
+          end
+        end
+
+        # Whether the content model declared by +holder+ (the
+        # extension/restriction element, or a complexType) yields no
+        # effective content: no particle, an empty all/sequence, or an
+        # empty choice with minOccurs="0" (XSD 1.0 §3.4.2.3.3 cl. 2.1;
+        # XSD 1.1 adds maxOccurs="0").
+        def effective_content_empty?(holder, version = "1.0")
+          particle = xs_children(holder).find do |c|
+            %w[group all choice sequence].include?(c.name)
+          end
+          return true unless particle
+          return true if version == "1.1" &&
+            plain_attr(particle, "maxOccurs").to_s == "0"
+
+          return false unless %w[all sequence choice].include?(particle.name)
+
+          kids = xs_children(particle).reject { |c| c.name == "annotation" }
+          return false unless kids.empty?
+
+          particle.name != "choice" ||
+            plain_attr(particle, "minOccurs").to_s == "0"
+        end
+
+        # The content variety of a complexType for the derivation
+        # constraints: :simple (simpleContent), :empty, :mixed or
+        # :element_only. With no effective content a mixed type still
+        # specifies the synthesized empty sequence particle, while a
+        # non-mixed one is empty.
+        def content_variety(type_node, version = "1.0")
+          kids = xs_children(type_node)
+          return :simple if kids.any? { |c| c.name == "simpleContent" }
+
+          cc = kids.find { |c| c.name == "complexContent" }
+          holder = if cc
+                     xs_children(cc).find do |c|
+                       %w[extension restriction].include?(c.name)
+                     end || cc
+                   else
+                     type_node
+                   end
+          m = effective_mixed?(type_node)
+          empty = effective_content_empty?(holder, version)
+          return :empty if !m && empty
+
+          m ? :mixed : :element_only
+        end
+
         def check_mixed_consistency(type_node, deriv, base, base_kind)
           return unless base_kind == :complex
           return if base.start_with?("{#{XSD_NS}}")
@@ -3187,20 +3245,20 @@ module Moxml
           base_node = @globals[:complexType][base]
           return unless base_node
 
-          deriv.parent
-          base_mixed = mixed?(base_node)
-          # complexContent/@mixed overrides the complexType @mixed
-          cc = xs_children(type_node).find { |c| c.name == "complexContent" }
-          derived_mixed = if cc && attr_present?(cc, "mixed")
-                            ["true", "1"].include?(plain_attr(cc, "mixed"))
-                          else
-                            mixed?(type_node)
-                          end
-          if deriv.name == "extension" && base_mixed != derived_mixed
-            particle = xs_children(deriv).any? do |c|
-              %w[group all choice sequence].include?(c.name)
-            end
-            if particle
+          unit = owner_unit(type_node)
+          version = unit ? version_of(unit) : "1.0"
+          base_variety = content_variety(base_node, version)
+          base_mixed = base_variety == :mixed
+          derived_mixed = effective_mixed?(type_node)
+          if deriv.name == "extension"
+            # Extension with no effective content inherits the base's
+            # content type (XSD 1.0 §3.4.2.3.3 cl. 3.2.1); an empty or
+            # simple base has no element-only/mixed content to clash
+            # with (cl. 1.4.3.2.1).
+            inherited = !derived_mixed &&
+              effective_content_empty?(deriv, version)
+            comparable = %i[mixed element_only].include?(base_variety)
+            if !inherited && comparable && base_mixed != derived_mixed
               add("derivation-ok",
                   "the content type of both the type and its base type must be mixed or element-only")
             end
