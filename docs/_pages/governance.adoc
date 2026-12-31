@@ -1,0 +1,79 @@
+---
+title: Governance and release process
+nav_order: 17
+---
+
+ifdef::backend-html5[]
+++++
+<p class="doc-note">Governance, security reporting, release cadence and provenance for the moxml family. The normative repository files are
+<a href="https://github.com/moxml/moxml-ruby/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a>,
+<a href="https://github.com/moxml/moxml-ruby/blob/main/RELEASING.md">RELEASING.md</a> and
+<a href="https://github.com/moxml/moxml-ruby/blob/main/SECURITY.md">SECURITY.md</a>.</p>
+++++
+endif::[]
+
+== Project governance
+
+moxml is maintained by the moxml organization across the Ruby, Rust,
+Python and TypeScript runtimes, the shared conformance suite
+(`moxml-testsuite`), the C ABI roadmap (`moxml-c`) and the website
+(`moxml.github.io`). Decisions are made through reviewed pull requests
+that keep the normative processing model, the pinned consistency
+expectations and the language-neutral conformance datasets in sync.
+
+* **Model changes** amend the processing model and its executable pins
+  first; runtimes and the identity corpus follow.
+* **Unsupported capabilities fail loudly** with a named error and are
+  published in the generated
+  link:capabilities.html[cross-runtime capability matrix], never as
+  silent divergence.
+* **Evidence is generated from real runs** (reports, conformance corpora,
+  capability matrix); baselines and thresholds are updated only from
+  measured results.
+* **Pull requests only.** No direct commits to `main`, no manually pushed
+  tags. Changes are staged by explicit path; AI attribution trailers and
+  fabricated commit identities are not used.
+
+The contributor workflow is in
+https://github.com/moxml/moxml-ruby/blob/main/CONTRIBUTING.md[CONTRIBUTING.md].
+
+== Security policy
+
+Security reports are handled through the Ribose CVE Numbering Authority:
+use GitHub private vulnerability reporting on the affected repository or
+the Ribose Security Feedback form. The full supported-version table,
+in-scope issue classes, advisory history, SBOM and OpenSSF Scorecard
+posture live in
+https://github.com/moxml/moxml-ruby/blob/main/SECURITY.md[SECURITY.md].
+Security fixes ship in the next patch of the supported line and publish
+a GitHub Security Advisory.
+
+== Release cadence and versioning
+
+* **Patch releases** ship on demand through each repository's release
+  workflow (for Ruby, `workflow_dispatch` with `next_version=patch`).
+  Version numbers are maintainer decisions; a new minor or major version
+  is never inferred from a change.
+* **Family releases** coordinate the four runtimes when a model or
+  identity-contract change lands, together with refreshed conformance
+  reports.
+* **Release gate.** Before publishing, the artifact is verified against
+  the published package in a clean environment
+  (link:release-gate.html[Release gate]).
+* **Trusted publishing and provenance.** All registries publish through
+  OIDC trusted publishing (no long-lived tokens in repository secrets);
+  every repository carries CycloneDX SBOM and OpenSSF Scorecard workflows
+  (see [SECURITY.md](https://github.com/moxml/moxml-ruby/blob/main/SECURITY.md)).
+* **Optional engines stay optional.** Runtime optionality (for example the
+  lazily loaded `teptris` engine in moxml-ruby) is a compatibility
+  contract, not an accident of a particular install.
+
+The full mechanics are in
+https://github.com/moxml/moxml-ruby/blob/main/RELEASING.md[RELEASING.md].
+
+== Roadmap and evidence
+
+The SOTA 2027 programme is tracked in
+https://github.com/moxml/moxml-ruby/issues/968[moxml-ruby#968] and
+published at https://www.moxml.org/roadmap/. Current evidence lives on
+link:evidence.html[Evidence and dashboards].

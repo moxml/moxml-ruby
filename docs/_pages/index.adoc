@@ -20,7 +20,22 @@ How to install Moxml and select an XML adapter for your needs.
 
 link:conformance[Conformance dataset]::
 The 177-case dataset — the model's committed answers as data — and
-the Ruby, Rust, and TypeScript runners that enforce them.
+the Ruby, Rust, Python and TypeScript runners that enforce them.
+
+link:capabilities[Cross-runtime capability matrix]::
+The generated 24-capability × runtime matrix, with a rationale and
+issue link for every gap.
+
+link:evidence[Evidence and dashboards]::
+Index of conformance reports, benchmarks, identity corpus, security and
+assurance evidence, and release verification.
+
+link:migration-guides[Migration guides]::
+Task-based guides for moving from Nokogiri, lxml, libxml2/libxslt and
+browser XSLT to moxml.
+
+link:governance[Governance and release process]::
+Governance, security reporting, release cadence and provenance.
 
 link:quick-start[Quick start]::
 Get up and running with Moxml in minutes with practical examples.

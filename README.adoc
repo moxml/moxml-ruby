@@ -48,6 +48,22 @@ Key features:
 * Easy switching between XML processing engines
 * Clean separation between interface and implementation
 
+=== Documentation, migration and evidence
+
+* https://www.moxml.org/moxml-ruby/[Full documentation] — quick start,
+  security, conformance, XPath 2.0/3.1, XSLT, model coverage.
+* link:docs/_pages/migration-guides.adoc[Migration guides] — Nokogiri,
+  lxml, libxml2/libxslt and browser XSLT migration recipes.
+* link:docs/_pages/capabilities.adoc[Capability matrix] — generated
+  cross-runtime capabilities (Ruby, Rust, Python, TypeScript).
+* link:docs/_pages/evidence.adoc[Evidence and dashboards] — conformance
+  reports (https://www.moxml.org/reports), benchmarks
+  (https://www.moxml.org/benchmarks), security/assurance evidence and the
+  SOTA 2027 roadmap (https://github.com/moxml/moxml-ruby/issues/968).
+* link:docs/_pages/governance.adoc[Governance and release process],
+  link:RELEASING.md[RELEASING.md], link:CONTRIBUTING.md[CONTRIBUTING.md]
+  and link:SECURITY.md[SECURITY.md].
+
 == Supported XML libraries
 
 === General

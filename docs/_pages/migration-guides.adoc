@@ -1,0 +1,48 @@
+---
+title: Migration guides
+nav_order: 16
+---
+
+== Migrating to moxml
+
+Task-based guides for moving existing XML code to moxml's one processing
+model across Ruby, Rust, Python and TypeScript. Each guide maps the APIs
+you already use to the moxml equivalent and calls out behaviour that
+changes deliberately (serialization shapes, safe parser defaults, and
+capability gaps).
+
+[cols="2,4"]
+|===
+| From | Guide
+
+| Nokogiri (Ruby)
+| link:migrating-from-nokogiri.html[Migrating from Nokogiri]
+
+| lxml (Python)
+| link:migrating-from-lxml.html[Migrating from lxml] — native API and the opt-in `moxml.compat.lxml` facade
+
+| libxml2 / libxslt (C / CLI / Rust)
+| link:migrating-from-libxml2.html[Migrating from libxml2 and libxslt] — `moxml-rs` and the `moxml` CLI
+|===
+
+== Browser XSLT removal
+
+Chrome disables browser XSLT (`XSLTProcessor` and
+`<?xml-stylesheet?>` processing instructions) on Stable in Chrome 158
+(November 17 2026) and removes the Origin Trial / Enterprise Policy
+escape hatches in Chrome 176 (August 17 2027); Firefox and WebKit have
+signalled removal plans. Server-side transformation is the migration
+path. Server-side XSLT 3.0 migration recipes, streaming/bounded-memory
+transformation and the corresponding benchmarks are tracked in
+https://github.com/moxml/moxml-ruby/issues/964[moxml-ruby#964]; until
+that guide lands, use link:xslt.html[XSLT 2.0 and 3.0] and the
+run-anywhere `Context#xslt` API.
+
+== Evidence and capability reporting
+
+* link:capabilities.html[Cross-runtime capability matrix] — which faces
+  each runtime serves, generated from the runtimes themselves.
+* link:conformance.html[Conformance dataset] and
+  https://www.moxml.org/reports[public reports].
+* https://www.moxml.org/benchmarks[Benchmarks] and
+  https://github.com/moxml/moxml-ruby/issues/968[SOTA 2027 roadmap].

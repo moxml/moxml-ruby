@@ -1,0 +1,98 @@
+---
+title: Migrating from libxml2 and libxslt
+nav_order: 16.3
+---
+
+== Migrating from libxml2 and libxslt to moxml-rs / CLI
+
+libxml2 and libxslt are C libraries with a long maintenance tail and a
+volunteer-maintained CVE backlog; browser vendors are removing
+libxslt-based XSLT in 2026–2027. moxml-rs wraps the same processing
+model as the other runtimes over a memory-safe Rust core, and the
+`moxml` CLI exposes the common command-line workflows without a C build
+dependency.
+
+The detailed Rust/CLI migration guide is maintained with the Rust
+crate at
+https://github.com/moxml/moxml-rs/blob/main/docs/migration-libxml2.md[moxml-rs `docs/migration-libxml2.md`].
+
+== Build the CLI
+
+[source,sh]
+----
+cargo build --bin moxml          # from a moxml-rs checkout
+# or, inside the crate directory:
+cargo install --path . --bin moxml
+----
+
+== Command map
+
+[cols="2,3"]
+|===
+| libxml2 / libxslt task | `moxml` CLI / Rust API
+
+| `xmllint --noout doc.xml`
+| `moxml validate` (needs a schema) or `moxml format doc.xml >/dev/null`
+
+| `xmllint --xpath '//item/@id' doc.xml`
+| `moxml xpath '//item/@id' doc.xml [--json]`; `Document::xpath`
+
+| `xmllint --schema schema.xsd doc.xml`
+| `moxml validate doc.xml --xsd schema.xsd [--json]`
+
+| RELAX NG (`xmllint --relaxng`)
+| `moxml validate doc.xml --relaxng schema.rng`
+
+| Schematron (via Saxon/XSLT)
+| `moxml validate doc.xml --schematron rules.sch [--phase id] [--json]`
+
+| `xmllint --c14n`
+| `moxml c14n doc.xml [--exclusive] [--with-comments]`
+
+| Canonical SHA-256 digest
+| `moxml digest doc.xml`
+
+| `xmldiff` / structural comparison
+| `moxml diff a.xml b.xml`
+
+| `xmllint --format doc.xml`
+| `moxml format doc.xml`; deterministic formatter `moxml fmt [--check]`
+
+| `xmlsec1 --verify signed.xml`
+| `moxml verify signed.xml`
+
+| `xsltproc style.xsl doc.xml`
+| Rust API: `xslt::Stylesheet` (CLI has no `xslt` subcommand yet)
+|===
+
+== Rust example
+
+[source,rust]
+----
+use moxml::document::Document;
+
+let doc = Document::parse(b"<catalog><item id=\"1\">Alpha</item></catalog>")?;
+let hits = doc.xpath("//item/@id", &[])?;
+let xml = doc.to_xml()?;
+# Ok::<(), moxml::document::Error>(())
+----
+
+== Deliberate differences
+
+* **Safe defaults.** `Document` parsing defaults to
+  `ParseConfig { allow_doctype: false, .. }`; DOCTYPE, external entities
+  and network access are off unless explicitly enabled for trusted input.
+  This is the direct answer to libxml2's entity/XXE footguns.
+* **No drop-in C ABI yet.** A stable C ABI and a libxml2-compatible
+  migration shim are being implemented in
+  https://github.com/moxml/moxml-c[moxml-c] (tracked in
+  https://github.com/moxml/moxml-c/issues/1[moxml-c#1]). Until then the
+  migration path is the Rust crate, the `moxml` CLI, or one of the other
+  runtime bindings.
+* **Canonical form and serialization are model-defined.**
+  `moxml c14n` / `digest` and `to_xml()` produce the same bytes as every
+  other runtime; compare canonical forms when checking legacy output.
+* **XSLT 3.0 streaming and browser-XSLT replacement recipes** are tracked
+  in https://github.com/moxml/moxml-ruby/issues/964[moxml-ruby#964];
+  existing XSLT 2.0/3.0 usage is documented on the
+  link:xslt.html[XSLT page].

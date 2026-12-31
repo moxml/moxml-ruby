@@ -1,0 +1,51 @@
+---
+title: Evidence and dashboards
+nav_order: 5.8
+---
+
+== Evidence and dashboards
+
+Every public claim about moxml should point at a reproducible artifact.
+This page is the index to the live evidence:
+
+[cols="2,4"]
+|===
+| Evidence | Where to look
+
+| Conformance reports (published per runtime)
+| https://www.moxml.org/reports[www.moxml.org/reports] — HTML5, XMLTS, XSD, RELAX NG, C14N, YAML/JSON/TOML, with per-category metrics, failure buckets and provenance. Source: `moxml/moxml-testsuite` `reports/latest.json` and `reports/README.md`.
+
+| Cross-runtime capability matrix
+| link:capabilities.html[Capabilities] — the 24 model capability names × Ruby, Rust, Python, TypeScript, generated from each runtime's own capability report (`Moxml.capabilities`, `moxml::capabilities()`, `moxml.capabilities()`, `capabilities()`). Source: `moxml-testsuite/tests/capability-matrix.json`.
+
+| Conformance and identity datasets
+| link:conformance.html[Conformance dataset] and `moxml/moxml-testsuite` `tests/`: language-neutral model answers and the 215-row cross-runtime identity corpus asserted by all four runtimes.
+
+| Performance benchmarks
+| https://www.moxml.org/benchmarks[www.moxml.org/benchmarks] and the `benchmarks/` directory in `moxml-ruby`; `moxml-rs` carries `bench/` and the streaming pipeline benchmark.
+
+| Security and assurance evidence
+| `moxml-rs` `docs/security-testing.md` (fuzz targets, differential oracle, ASan/UBSan/TSan sanitizer workflows), `moxml-ruby` `SECURITY.md` (advisories, SBOM, Scorecard, trusted publishing) and the untrusted-document profile in `docs/_pages/security.adoc`.
+
+| Model proof
+| link:model-coverage.html[Model coverage] (generated from the consistency audit), link:divergences.html[Divergences] and the normative processing model in `docs/_references/processing-model.adoc`.
+
+| Release verification
+| link:release-gate.html[Release gate] — checks against the published artifact; CI workflows and signed/provenance-backed releases (see `SECURITY.md`).
+
+| SOTA 2027 roadmap and issues
+| https://www.moxml.org/roadmap/ and https://github.com/moxml/moxml-ruby/issues/968[moxml-ruby#968] — tracks HTML5/WPT, XML conformance, PQ XML security, server-side/streaming XSLT, runtime parity, regulated-document recipes, Rust assurance, C ABI, agent tooling, performance and adoption.
+|===
+
+== Reproducing a claim
+
+* **Conformance**: run `reports/harness.rb` in `moxml-testsuite` against
+  the pinned suites and compare with the committed report/JSON. Never
+  hand-edit report numbers.
+* **Capability matrix**: `ruby tools/capability_matrix.rb --out
+  tests/capability-matrix.json` queries the four runtimes' capability
+  APIs; `ruby tools/validate_capability_matrix.rb` checks structure, gap
+  coverage and evidence links. See the `moxml-testsuite` README for the
+  exact environment variables.
+* **Security**: run the sanitizer/fuzz workflows in `moxml-rs` and the
+  differential oracle; report findings through `SECURITY.md`.

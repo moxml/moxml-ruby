@@ -42,6 +42,8 @@ TODO*
 /.kilocode
 /*.md
 !SECURITY.md
+!CONTRIBUTING.md
+!RELEASING.md
 
 .rubocop-https*
 
