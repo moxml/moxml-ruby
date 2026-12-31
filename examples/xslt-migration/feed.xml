@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed>
+  <record id="1"><name>Alpha</name><amount>10.00</amount></record>
+  <record id="2"><name>Beta</name><amount>20.50</amount></record>
+  <record id="3"><name>Gamma</name><amount>5.25</amount></record>
+</feed>

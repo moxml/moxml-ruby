@@ -39,6 +39,7 @@ module Moxml
     XSLT_NAMESPACE = "http://www.w3.org/1999/XSL/Transform"
 
     autoload :Stylesheet, "moxml/xslt/stylesheet"
+    autoload :RecordStreamer, "moxml/xslt/record_streamer"
 
     SUPPORTED_ADAPTERS = %i[nokogiri leptris].freeze
 
@@ -70,6 +71,54 @@ module Moxml
           context: context, base_uri: base_uri, resolver: resolver,
         ).compile(stylesheet)
         Stylesheet.new(compiled, context)
+      end
+
+      # Transform a large record-oriented XML source with bounded
+      # memory: each matching record element is captured as a standalone
+      # fragment, transformed with +stylesheet+, and written to +sink+.
+      #
+      # Record-window streaming (not XSLT 3.0 xsl:stream): the stylesheet
+      # must be decomposable per record. See
+      # {Moxml::XSLT::RecordStreamer} and docs/_pages/xslt.adoc.
+      #
+      # @param stylesheet [Moxml::XSLT::Stylesheet, String, Moxml::Document]
+      # @param source [String, IO, StringIO, Enumerator] input XML
+      # @param sink [IO, StringIO] output destination
+      # @param record [String, Regexp, Proc, Method] record selector
+      # @param context [Moxml::Context, nil] parse/transform context
+      # @param adapter [Symbol, String, nil] adapter when no context given
+      # @param params [Hash] stylesheet parameters
+      # @param prolog [String, nil] output written before the first record
+      # @param epilog [String, nil] output written after the last record
+      # @param separator [String, nil] output written between records
+      # @param max_record_bytes [Integer, nil] per-record memory bound
+      # @param omit_xml_declaration [Boolean] strip each record's XML
+      #   declaration so concatenated output stays well-formed (default true)
+      # @return [Moxml::XSLT::RecordStreamer::Result]
+      def stream_records(stylesheet, source, sink:, record:, context: nil,
+                         adapter: nil, params: {}, prolog: nil, epilog: nil,
+                         separator: nil, max_record_bytes: nil,
+                         omit_xml_declaration: true)
+        ctx = context
+        sheet = if stylesheet.is_a?(Stylesheet)
+                  stylesheet
+                else
+                  compile(stylesheet, context: ctx)
+                end
+        ctx ||= sheet.context
+        ctx ||= Moxml.new(adapter)
+        RecordStreamer.new(
+          stylesheet: sheet,
+          context: ctx,
+          record: record,
+          sink: sink,
+          params: params,
+          prolog: prolog,
+          epilog: epilog,
+          separator: separator,
+          max_record_bytes: max_record_bytes,
+          omit_xml_declaration: omit_xml_declaration,
+        ).run(source)
       end
 
       # Parse +stylesheet+ into an XSLT document for version detection;

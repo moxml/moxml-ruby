@@ -23,9 +23,35 @@ module Moxml
                     end
       end
 
+      # The context bound to this stylesheet (nil for module-level
+      # compiled sheets).
+      def context
+        @context
+      end
+
       # Whether this stylesheet runs on the pure-Ruby XSLT 2.0/3.0 lane.
       def ruby_lane?
         !@compiled.nil?
+      end
+
+      # Bounded-memory record-window streaming transform. See
+      # {Moxml::XSLT::RecordStreamer} and {Moxml::XSLT.stream_records}.
+      def stream_records(source, sink:, record:, params: {}, prolog: nil,
+                         epilog: nil, separator: nil, max_record_bytes: nil,
+                         omit_xml_declaration: true)
+        context = @context || Moxml.new
+        RecordStreamer.new(
+          stylesheet: self,
+          context: context,
+          record: record,
+          sink: sink,
+          params: params,
+          prolog: prolog,
+          epilog: epilog,
+          separator: separator,
+          max_record_bytes: max_record_bytes,
+          omit_xml_declaration: omit_xml_declaration,
+        ).run(source)
       end
 
       # Transform +document+ and return the result as a
