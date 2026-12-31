@@ -694,9 +694,14 @@ RSpec.describe "Ractor safety" do
   end
 
   describe "global content and per-Ractor state" do
-    it "preloads the core and adapter autoloads on the main Ractor" do
+    it "keeps autoloads lazy at require and preloads them for Ractors on demand" do
       out = run_ractor_script(<<~'RUBY')
         require "moxml"
+        lazy = Moxml.constants(false).select do |name|
+          name != :Native && Moxml.autoload?(name)
+        end
+        abort "expected unresolved autoloads at require, got #{lazy.inspect}" if lazy.empty?
+        Moxml.preload_for_ractors!
         Moxml::Adapter.load(:leptris)
         unresolved = Moxml.constants(false).select { |name| Moxml.autoload?(name) }
         # Moxml::Native (the opt-in magnus engine) stays lazy by design:
@@ -721,6 +726,7 @@ RSpec.describe "Ractor safety" do
     it "resolves the Precono autoloads on the Ractor that loads the diagnostics" do
       out = run_ractor_script(<<~'RUBY')
         require "moxml"
+        Moxml::Diagnostics
         unresolved = Precono.constants(false).select { |name| Precono.autoload?(name) }
         abort "unresolved Precono autoloads: #{unresolved.inspect}" unless unresolved.empty?
         puts "RACTOR_OK"

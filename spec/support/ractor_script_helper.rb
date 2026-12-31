@@ -23,6 +23,17 @@ module RactorScriptHelper
   # A child that died without result is retried once; a crash that
   # repeats still surfaces its output.
   def run_ractor_script(script)
+    # Non-main Ractors cannot trigger autoload: worker scripts preload
+    # the autoloaded library files on the main Ractor right after the
+    # require (the opt-in contract documented on
+    # Moxml.preload_for_ractors!). Scripts that assert lazy require
+    # behaviour do not spawn Ractors and are not rewritten.
+    if script.include?("Ractor.new")
+      script = script.sub(
+        /^(\s*)require "moxml"\s*$/,
+        "\\1require \"moxml\"\n\\1Moxml.preload_for_ractors!",
+      )
+    end
     2.times do |attempt|
       out = IO.popen(
         [RbConfig.ruby, "-e", script],

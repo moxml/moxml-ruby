@@ -5,6 +5,53 @@ nav_order: 11
 
 == Performance considerations
 
+=== Load time, autoloads and Ractor preload
+
+`require "moxml"` is lazy: every constant stays an autoload until first
+use. Measured on Ruby 4.1.0 with the full autoload graph resolved at
+require time vs left lazy:
+
+[cols="2,1,1",options="header"]
+|===
+| Metric | eager preload | lazy require
+| CPU time | 164-182 ms | 2-5 ms
+| RSS delta | 24-25 MB | ~0 MB
+| moxml files loaded | 274 | 2
+|===
+
+Non-main Ractors cannot trigger autoload (workers on Ruby < 3.4 call
+`require`; Ruby 4.x raises `NameError` for an unresolved autoload), so
+a host that spawns worker Ractors calls `Moxml.preload_for_ractors!` on
+the main Ractor after `require "moxml"` and before creating the
+workers. It resolves the pure-Ruby autoloads and publishes the
+install-invariant node tables shareable; adapters stay lazy. A process
+that never uses Ractors pays no preload cost.
+
+=== Strict-mode well-formedness validation
+
+Default parsing (`strict: true`) runs `Moxml::StrictWF` before the
+leptris strict parser because the engine alone accepts namespace and
+grammar errors (unbound prefixes, duplicate expanded-name attributes,
+reserved `xml`/`xmlns` declarations, malformed QNames, illegal XML 1.0
+characters). The validator has three tiers:
+
+* `engine_fast_admit?` — plain ASCII documents without namespaces,
+  prefixes, comments, PIs, CDATA, DOCTYPE or non-builtin references
+  pass with a few C-level String scans (no Ruby parse). Default
+  `xmlns` declarations are checked for the reserved XML/xmlns
+  namespace URIs and small XML declarations (version 1.0, UTF-8
+  encoding, standalone) are admitted without preparation.
+* `namespace_fast_admit?` — common XML 1.0 namespaced documents
+  (default/prefixed declarations, builtin refs, UTF-8 declarations)
+  pass a leaf tag/QName/namespace scan that checks QName syntax,
+  prefix bindings, reserved declarations, duplicate expanded-name
+  attributes and illegal characters; any violation falls back to the
+  full validator for the error report. On a 24 KB, 300-record
+  namespaced document this cut strict validation from 14.4 ms /
+  17,740 Ruby allocations to ~8 ms / ~4,200 allocations.
+* Full `StrictWF` — DTDs, XML 1.1, non-UTF-8/BOM/CR preparation,
+  comments/CDATA/PIs and non-builtin entity references.
+
 === State of the art, honestly stated
 
 In a `SCORE_FORCE=1` smoke run of this branch on a busy shared M1
