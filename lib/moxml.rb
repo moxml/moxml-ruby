@@ -217,6 +217,7 @@ module Moxml
   autoload :DocumentBuilder, "moxml/document_builder"
   autoload :HtmlFragment, "moxml/html_fragment"
   autoload :HtmlFragmentContext, "moxml/html_fragment_context"
+  autoload :HtmlEncoding, "moxml/html_encoding"
   autoload :HtmlScripting, "moxml/html_scripting"
   autoload :DocumentFragment, "moxml/document_fragment"
   autoload :Css, "moxml/css"
