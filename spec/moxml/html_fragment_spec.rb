@@ -121,6 +121,42 @@ RSpec.describe "Context#parse_html_fragment" do
       expect(row.children.map(&:name)).to eq(["td"])
     end
 
+    it "handles WPT 2027 fragment-context edge cases" do
+      svg_path = ctx.parse_html_fragment("<g></path>X", context_tag: "svg path")
+      expect(svg_path.children.map(&:name)).to eq(["g"])
+      expect(svg_path.children.first.children.map(&:text).join).to eq("X")
+
+      table = ctx.parse_html_fragment("<table><tr>", context_tag: :table)
+      expect(table.children.map(&:name)).to eq(["tbody"])
+      expect(table.children.first.children.map(&:name)).to eq(["tr"])
+
+      tbody = ctx.parse_html_fragment("<a><tr>", context_tag: :tbody)
+      expect(tbody.children.map(&:name)).to eq(%w[a tr])
+
+      colgroup = ctx.parse_html_fragment("<a><col>", context_tag: :colgroup)
+      expect(colgroup.children.map(&:name)).to eq(["col"])
+
+      select = ctx.parse_html_fragment("<input><option>", context_tag: :select)
+      expect(select.children.map(&:name)).to eq(["option"])
+
+      script = ctx.parse_html_fragment("<!-- inside </script> -->", context_tag: :script)
+      expect(script.children.map(&:text).join).to eq("<!-- inside </script> -->")
+
+      breakout = ctx.parse_html_fragment("<p></p><foo>", context_tag: "svg svg")
+      expect(breakout.children.map(&:name)).to eq(%w[p foo])
+      expect(breakout.children.last.namespace_uri)
+        .to eq(Moxml::HtmlFragmentContext::SVG_NAMESPACE)
+
+      frame = ctx.parse_html_fragment("</frameset><frame>", context_tag: :frameset)
+      expect(frame.children.map(&:name)).to eq(["frame"])
+
+      template = ctx.parse_html_fragment("<form><div>E</form>F", context_tag: :template)
+      expect(template.children.map(&:name)).to eq(%w[form text])
+      expect(template.children.first.children.map(&:name)).to eq(["div"])
+      expect(template.children.first.children.first.text).to eq("E")
+      expect(template.children.last.text).to eq("F")
+    end
+
     it "parses noscript as raw text with scripting: true" do
       frag = ctx.parse_html_fragment(
         "<noscript><strong>A</strong></noscript><span>B</span>",
