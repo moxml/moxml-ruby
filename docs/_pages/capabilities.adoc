@@ -52,18 +52,37 @@ Every `no` cell is a documented gap with a rationale and issue link in
 the generated matrix; the current gaps are tracked in
 https://github.com/moxml/moxml-ruby/issues/983[moxml-ruby#983]:
 
-* **Ruby** — no complete node/attribute
-  byte-span API (`Node#source_span` is nil; `Node#byte_offset` is
-  available on leptris); no element-rows batch contract (`data_plane_rows`);
-  no unified five-format document model.
-* **Rust** — XPath 2.0/3.1 lane is not implemented (the reference lane is
-  Ruby-only, #897).
-* **Python** — XPath 2.0/3.1 lane; recover-mode diagnostics; unified
-  five-format model.
-* **TypeScript** — XPath 2.0/3.1; RELAX NG; Schematron; XSLT; bounded-memory
-  streaming C14N/digest; XML Signature; source spans; recover diagnostics;
-  unified model. These are binding/export gaps recorded honestly rather
-  than shimmed.
+Explicit per-runtime decisions (kept in the generated gap notes and
+validated by `tools/validate_capability_matrix.rb`):
+
+* **Ruby** —
+  * `source_spans`: **explicitly unsupported in the Ruby layer**. The
+    leptris engine exposes a node byte offset but no end offset, so
+    `Node#source_span` stays `nil` rather than synthesizing spans. Use
+    moxml-rs/moxml-py/moxml-ts for full node/attribute spans.
+  * `data_plane_rows`: **explicitly unsupported in Ruby**. The batch
+    `element_rows` contract is the Rust/Python/TypeScript data-plane
+    export; Ruby serves per-node access and lazy bulk XPath rows.
+  * `unified`: **explicitly unsupported in Ruby**. The unified
+    five-format document model is served by moxml-rs and moxml-py; Ruby
+    keeps its dedicated YAML/JSON/TOML format faces.
+* **Rust / Python / TypeScript** — `xpath2`: **intentional**; the XPath
+  2.0/3.1 reference lane is Ruby-only by design (#897). All other
+  runtimes serve XPath 1.0.
+* **Python** — `recover_diagnostics` and `unified` are implemented in
+  the current moxml-py source (`parse_recover`/`Document.parse_diagnostics`,
+  `UnifiedDocument`) and will report `true` in the matrix on the next
+  moxml-py release; the matrix snapshot stays `false` until that
+  published runtime is probed.
+* **TypeScript** — explicit unsupported decisions recorded in
+  https://github.com/moxml/moxml-ts/blob/main/docs/acceptance-gap.md[`docs/acceptance-gap.md`]:
+  `xpath2` (Ruby-only reference lane), `relaxng`/`schematron`/`xslt`
+  (native-engine validation/transform lanes are not exported through the
+  WASM bundle), `streaming` (bounded-memory C14N/digest needs the native
+  IO lane), `signature`/`recover_diagnostics`/`source_spans` (native
+  moxml-rs faces not bridged into WASM), and `unified` (not yet exported
+  by the WASM bundle; per-format JSON/YAML/TOML faces are supported).
+  These are binding/export gaps recorded honestly rather than shimmed.
 
 == Evidence
 
