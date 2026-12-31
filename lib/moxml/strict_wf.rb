@@ -223,8 +223,7 @@ module Moxml
         return false unless raw.ascii_only?
         return false unless raw.count("^\t\n\r -~").zero?
         return false if raw.include?(":") || raw.include?("<!") ||
-          raw.include?("\r") || raw.include?(XML_NS) ||
-          raw.include?(XMLNS_NS)
+          raw.include?("\r") || raw.include?("xmlns")
 
         r = routed_regexps
         return false if r[:non_builtin_ref].match?(raw)

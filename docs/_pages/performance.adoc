@@ -37,10 +37,9 @@ characters). The validator has three tiers:
 
 * `engine_fast_admit?` — plain ASCII documents without namespaces,
   prefixes, comments, PIs, CDATA, DOCTYPE or non-builtin references
-  pass with a few C-level String scans (no Ruby parse). Default
-  `xmlns` declarations are checked for the reserved XML/xmlns
-  namespace URIs and small XML declarations (version 1.0, UTF-8
-  encoding, standalone) are admitted without preparation.
+  pass with a few C-level String scans (no Ruby parse). Small XML
+  declarations (version 1.0, UTF-8 encoding, standalone) are admitted
+  without preparation.
 * `namespace_fast_admit?` — common XML 1.0 namespaced documents
   (default/prefixed declarations, builtin refs, UTF-8 declarations)
   pass a leaf tag/QName/namespace scan that checks QName syntax,
