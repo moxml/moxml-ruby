@@ -8,8 +8,9 @@ module Moxml
     class NamespaceHandler
       attr_reader :encoder
 
-      def initialize(encoder)
+      def initialize(encoder, emit_empty_default_namespace: true)
         @encoder = encoder
+        @emit_empty_default_namespace = emit_empty_default_namespace
       end
 
       def process_namespaces(element, output, parent_element = nil)
@@ -22,6 +23,10 @@ module Moxml
         end
 
         namespaces.each do |ns|
+          # An empty default namespace node is never rendered on the
+          # namespace axis itself; C14N 1.1 emits it only as the
+          # needed undeclaration handled above.
+          next if ns.default_namespace? && ns.uri.empty?
           next if should_skip_namespace?(ns, parent_element)
 
           output << " "
@@ -58,7 +63,9 @@ module Moxml
       # default namespace and this element does not.
       def should_emit_empty_default_namespace?(element, namespaces, parent_element)
         return false unless element.in_node_set?
-        return false if namespaces.first&.default_namespace?
+        return false if namespaces.any? do |ns|
+          ns.default_namespace? && !ns.uri.empty?
+        end
         return false unless parent_element
 
         parent_default_ns = parent_element.namespace_nodes.find do |ns|

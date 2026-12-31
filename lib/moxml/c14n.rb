@@ -146,7 +146,11 @@ module Moxml
         ExclusiveProcessor.new(with_comments: with_comments,
                                inclusive_namespaces: inclusive_namespaces).process(root)
       else
-        Processor.new(with_comments: with_comments).process(root)
+        Processor.new(
+          with_comments: with_comments,
+          emit_empty_default_namespace: %i[inclusive10 inclusive11].include?(algorithm),
+          c14n11: algorithm == :inclusive11,
+        ).process(root)
       end
     end
 

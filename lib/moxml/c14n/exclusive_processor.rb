@@ -73,9 +73,14 @@ module Moxml
         utilized = visibly_used_prefixes(node)
         default_listed = @inclusive_prefixes.include?(DEFAULT_PREFIX)
 
+        # Default namespace sorts first on the namespace axis; emit a
+        # needed xmlns="" undeclaration before the prefixed bindings.
+        render_empty_default_namespace(node, ancestor, utilized, default_listed)
+
         node.sorted_namespace_nodes.each do |ns|
           next unless ns.in_node_set?
           next if ns.xml_namespace?
+          next if ns.default_namespace? && ns.uri.empty?
 
           prefix = ns.prefix.to_s
           if @inclusive_prefixes.include?(prefix)
@@ -89,8 +94,6 @@ module Moxml
           @writer.namespace(prefix, ns.uri)
           @writer.mark_rendered(node, prefix, ns.uri)
         end
-
-        render_empty_default_namespace(node, ancestor, utilized, default_listed)
       end
 
       # The xmlns="" rule: with #default listed it is the inclusive
@@ -98,15 +101,20 @@ module Moxml
       # nearest output ancestor utilizing the default carries an
       # in-set default node (§3.4).
       def render_empty_default_namespace(node, ancestor, utilized, default_listed)
+        # An in-set non-empty default namespace renders in the axis
+        # loop above; an in-set empty node is the undeclaration we may
+        # need to emit here when an output ancestor rendered a
+        # non-empty default namespace.
         return if node.namespace_nodes.any? do |ns|
-          ns.in_node_set? && ns.default_namespace?
+          ns.in_node_set? && ns.default_namespace? && !ns.uri.empty?
         end
 
         emits = if default_listed
                   in_set_ancestor_declares?(ancestor, DEFAULT_PREFIX, nil,
                                             any_value: true)
                 else
-                  utilized.include?(DEFAULT_PREFIX) &&
+                  (utilized.include?(DEFAULT_PREFIX) ||
+                    node.namespace_uri.to_s.empty?) &&
                     nearest_utilizing_ancestor_has_default?(node)
                 end
         return unless emits
@@ -198,7 +206,7 @@ module Moxml
         while ancestor.is_a?(Nodes::ElementNode)
           if ancestor.in_node_set? && visibly_utilizes?(ancestor, DEFAULT_PREFIX)
             return ancestor.namespace_nodes.any? do |ns|
-              ns.in_node_set? && ns.default_namespace?
+              ns.in_node_set? && ns.default_namespace? && !ns.uri.empty?
             end
           end
           ancestor = ancestor.parent

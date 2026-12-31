@@ -114,7 +114,19 @@ module Moxml
           parent = cur.parent
           return nil unless parent
 
-          idx = parent.children.select { |c| buildable?(c) }.index { |c| c == cur }
+          siblings = if parent.is_a?(::Moxml::Document)
+                       # Document-level whitespace/CDATA/entity text is
+                       # not part of the C14N data model (build_from_document
+                       # skips it before assigning child indices).
+                       parent.children.select do |c|
+                         c.is_a?(::Moxml::Element) ||
+                           c.is_a?(::Moxml::Comment) ||
+                           c.is_a?(::Moxml::ProcessingInstruction)
+                       end
+                     else
+                       parent.children.select { |c| buildable?(c) }
+                     end
+          idx = siblings.index { |c| c == cur }
           return nil unless idx
 
           parts.unshift(idx)

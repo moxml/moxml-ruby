@@ -41,7 +41,11 @@ module Moxml
       # C14N 1.1 modification (drop fragment).
       def join_uri_references(base, ref)
         ref_parts = parse_uri(ref)
-        return remove_dot_segments(ref_parts[:path] || "") if ref_parts[:scheme]
+        if ref_parts[:scheme]
+          parts = ref_parts.dup
+          parts[:path] = remove_dot_segments(ref_parts[:path] || "")
+          return reconstruct_uri(parts)
+        end
 
         base_parts = parse_uri(base)
         result_parts = {}
@@ -80,7 +84,12 @@ module Moxml
       end
 
       def merge_paths(base_path, ref_path)
-        if base_path&.include?("/")
+        # C14N 1.1 §2.4 keeps relative dot-segment bases ("..", "../..")
+        # as directory prefixes rather than RFC 3986's file-replacement
+        # merge (libxml2 oracle: ".." + ".." + "x" => "../../x").
+        if base_path == ".." || base_path.to_s.end_with?("/..")
+          "#{base_path}/#{ref_path}"
+        elsif base_path&.include?("/")
           base_path.sub(Moxml::RactorLocal.regexp(%r{/[^/]*\z}), "/#{ref_path}")
         else
           ref_path
@@ -95,6 +104,14 @@ module Moxml
         input = path.to_s.dup
         input = input.sub(Moxml::RactorLocal.regexp(%r{/\.\.\z}), "/../")
         output = +""
+        # C14N 1.1 §2.4 keeps leading "../" segments of a relative base
+        # (they cannot be resolved without a document base URI).
+        leading = []
+        while input.start_with?("../")
+          leading << ".."
+          input = input[3..]
+        end
+        leading_prefix = leading.empty? ? "" : "#{leading.join('/')}/"
 
         until input.empty?
           if input.start_with?("../")
@@ -121,10 +138,11 @@ module Moxml
           end
         end
 
-        output.squeeze("/").then do |out|
+        result = output.squeeze("/").then do |out|
           out << "/" if out.end_with?("/..")
           out
         end
+        leading_prefix.empty? ? result : "#{leading_prefix}#{result.sub(%r{\A/+}, '')}"
       end
 
       def reconstruct_uri(parts)

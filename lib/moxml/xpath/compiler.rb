@@ -1913,7 +1913,7 @@ module Moxml
               node.is_a?(const_ref("Moxml", "Element")).if_true do
                 attr_var.assign(node.attribute(id_str_var)).followed_by do
                   attr_var.and(ids_var.include?(attr_var.value))
-                    .if_true { block_given? ? yield : matched << node }
+                    .if_true { block_given? ? yield(node) : matched << node }
                 end
               end
             end

@@ -10,10 +10,16 @@ module Moxml
     class Processor
       attr_reader :with_comments
 
-      def initialize(with_comments: false)
+      def initialize(with_comments: false,
+                     emit_empty_default_namespace: true,
+                     c14n11: false)
         @with_comments = with_comments
+        @c14n11 = c14n11
         @encoder = CharacterEncoder.new
-        @namespace_handler = NamespaceHandler.new(@encoder)
+        @namespace_handler = NamespaceHandler.new(
+          @encoder,
+          emit_empty_default_namespace: emit_empty_default_namespace,
+        )
         @attribute_handler = AttributeHandler.new(@encoder)
         @xml_base_handler = XmlBaseHandler.new
       end
@@ -74,15 +80,33 @@ module Moxml
       end
 
       def process_element_attributes(node, output, omitted_ancestors)
+        fixed_base = if omitted_ancestors.any?
+                       @xml_base_handler.fixup_xml_base(node, omitted_ancestors)
+                     end
+        fixed_base = nil if fixed_base.to_s.empty?
+        own_base = node.attribute_nodes.find(&:xml_base?)
+
+        if @c14n11 && own_base
+          # C14N 1.1 §2.4: an element's xml:base is fixed up when
+          # omitted ancestors carry xml:base and is rendered even when
+          # the attribute node itself is outside a node-set subset.
+          @attribute_handler.process_attributes(
+            node, output, omitted_ancestors,
+            xml_base_value: fixed_base || own_base.value,
+            include_xml_base: true
+          )
+          return
+        end
+
+        if fixed_base && own_base
+          @attribute_handler.process_attributes(
+            node, output, omitted_ancestors, xml_base_value: fixed_base
+          )
+          return
+        end
+
         @attribute_handler.process_attributes(node, output, omitted_ancestors)
-
-        return unless omitted_ancestors.any?
-
-        fixed_base = @xml_base_handler.fixup_xml_base(node, omitted_ancestors)
-        return unless fixed_base && !fixed_base.empty?
-
-        has_base = node.attribute_nodes.any?(&:xml_base?)
-        return if has_base
+        return unless fixed_base
 
         output << ' xml:base="'
         output << @encoder.encode_attribute(fixed_base)

@@ -13,15 +13,29 @@ module Moxml
         @encoder = encoder
       end
 
-      def process_attributes(element, output, omitted_ancestors = [])
+      def process_attributes(element, output, omitted_ancestors = [],
+                             xml_base_value: nil, include_xml_base: false)
         return unless element.in_node_set?
 
         attributes = collect_attributes(element, omitted_ancestors)
+        if include_xml_base && attributes.none?(&:xml_base?)
+          base_attr = element.attribute_nodes.find(&:xml_base?)
+          if base_attr
+            attributes = (attributes + [base_attr]).sort_by do |attr|
+              [attr.namespace_uri.to_s, attr.local_name]
+            end
+          end
+        end
         attributes.each do |attr|
+          value = if xml_base_value && attr.xml_base?
+                    xml_base_value
+                  else
+                    attr.value
+                  end
           output << " "
           output << attr.qname
           output << '="'
-          output << encoder.encode_attribute(attr.value)
+          output << encoder.encode_attribute(value)
           output << '"'
         end
       end
