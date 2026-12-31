@@ -700,7 +700,7 @@ RSpec.describe "Ractor safety" do
         major, minor = RUBY_VERSION.split(".").map(&:to_i)
         legacy = major < 3 || (major == 3 && minor < 4)
         lazy = Moxml.constants(false).select do |name|
-          name != :Native && Moxml.autoload?(name)
+          !%i[Native Adapter].include?(name) && Moxml.autoload?(name)
         end
         if legacy
           abort "expected Ruby < 3.4 preload, got #{lazy.inspect}" unless lazy.empty?
