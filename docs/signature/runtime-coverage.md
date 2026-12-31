@@ -31,3 +31,30 @@ Ruby reference implementation.
 The vectors are the contract for binding the remaining faces: a runtime
 that implements XML Encryption or XAdES should reproduce the committed
 answers for the `signature` and `encryption` vectors.
+
+## Classical XML security conformance snapshot (2027-01-01)
+
+Measured against the vendored OR13 `rfc9231bis-test-vectors` commit
+`5438aaf24693f82e71c93846f4e2f1d143c2ae2b` fixtures and committed
+tests:
+
+| Runtime | Classical XMLDSig (24 OR13 fixtures) | PQ ML-DSA/SLH-DSA (30 fixtures) | XML Encryption / XAdES |
+| --- | --- | --- | --- |
+| moxml-ruby 0.6.96 | **24 / 24** overall valid (RSA, ECDSA, RSA-PSS SHA-2/SHA-3 fixed URIs) | **30 / 30** + SignatureContext 18/18; ML-KEM 6/6; RenewedDigestsV2 tested | Full 1.1 + XAdES baseline profiles (B-B/B-T/B-LT/B-LTA) |
+| moxml-rs / moxml-py 0.1.23 / 0.1.9 | **16 / 24** signature + reference valid via moxml-py; 8 fixed `…-rsa-MGF1` SHA-2/SHA-3 URIs report `Unknown signature_method algorithm` | moxml-rs **30 / 30** after #93 (Python binding pending next release) | Existing signature layer; XML Encryption/XAdES bindings pending |
+| moxml-ts 0.1.18 | not supported (`signature: false` in generated capability matrix) | not supported | not supported |
+
+Notes:
+- OR13 fixtures sign a `Payload` element under an unsigned `Envelope`
+  root; moxml-rs/Python's hardened `valid` includes root-coverage policy
+  and returns `false` while `signature_valid` and every reference are
+  `true`. Ruby reports enveloped-reference validity as overall valid for
+  these fixtures.
+- Classical wrapping mitigation: duplicate ID resolution is rejected in
+  Ruby (`MalformedSignatureError`) and Rust (`AmbiguousId`); verify-before-
+  transforms and offline deterministic verification are documented in
+  `post-quantum.md` and `security.md`.
+- Local `xmlsec1` 1.3.12 classical interop: 24/24 OR13 classical + 3/3
+  controls (Ruby).
+- Remaining Rust/Python/TypeScript classical parity work is tracked in
+  https://github.com/moxml/moxml-rs/issues/96[moxml-rs#96].
