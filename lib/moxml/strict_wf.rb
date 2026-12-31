@@ -73,6 +73,9 @@ module Moxml
     QNAME_SOURCE =
       "\\A[#{NCSTART_RANGES}][#{NCCHAR_RANGES}]*" \
       "(?::[#{NCSTART_RANGES}][#{NCCHAR_RANGES}]*)?\\z".freeze
+    QNAME_SCAN_SOURCE =
+      "[#{NCSTART_RANGES}][#{NCCHAR_RANGES}]*" \
+      "(?::[#{NCSTART_RANGES}][#{NCCHAR_RANGES}]*)?".freeze
 
     # XML 1.0 [2] Char and XML 1.1 Char minus the literal restricted
     # characters (#x1-#x8, #xB, #xC, #xE-#x1F, #x7F-#x84, #x86-#x9F).
@@ -105,6 +108,17 @@ module Moxml
     XML_DECL_S_BYTES = [9, 10, 13, 32].freeze
     FAST_DECL_10 = %(<?xml version="1.0"?>)
     FAST_DECL_10_SQ = %(<?xml version='1.0'?>)
+    FAST_DECL_ANY_SOURCE =
+      "\\A<\\?xml[ \\t\\n]+version[ \\t\\n]*=[ \\t\\n]*" \
+      "(?:\"1\\.0\"|'1\\.0')" \
+      "(?:[ \\t\\n]+encoding[ \\t\\n]*=[ \\t\\n]*" \
+      "(?i:\"utf-8\"|'utf-8'))?" \
+      "(?:[ \\t\\n]+standalone[ \\t\\n]*=[ \\t\\n]*" \
+      "(?:\"(?:yes|no)\"|'(?:yes|no)'))?" \
+      "[ \\t\\n]*\\?>"
+    NON_BUILTIN_REF_SOURCE = "&(?!(?:amp|lt|gt|quot|apos);)"
+    CDATA_OR_PI_BYTES = [33, 63].freeze
+    QUOTE_BYTES = [34, 39].freeze
     STANDALONE_VALUES = %w[yes no].freeze
     VALUE_DEFAULT_KINDS = %i[default fixed].freeze
     EMPTY_ENTITIES = [].freeze
@@ -174,6 +188,7 @@ module Moxml
       def engine_text!(xml, **options)
         raw = xml.is_a?(String) ? xml : xml.to_s
         return raw if engine_fast_admit?(raw)
+        return raw if namespace_fast_admit?(raw)
 
         check!(raw, **options)
       end
@@ -197,30 +212,269 @@ module Moxml
 
       private
 
-      # True only for the subset the leptris strict engine already
-      # checks completely: plain ASCII UTF-8 with no declaration beyond
-      # exact version 1.0, no entities/character references, comments,
-      # PIs, CDATA, DOCTYPE, namespaces, colon names, literal restricted
-      # characters, or CR/NEL/LS normalization. Any other document runs
-      # the full validator.
+      # True for the subset the leptris strict engine already checks
+      # completely: ASCII UTF-8, no prefixes (colon names), DTDs,
+      # comments, PIs, CDATA, or CR; default-namespace declarations are
+      # allowed unless they bind the reserved XML or xmlns namespaces,
+      # and only builtin entity references are admitted. Any other
+      # document runs the extended namespace scan or the full validator.
       def engine_fast_admit?(raw)
         return false unless raw.encoding == Encoding::UTF_8 && raw.valid_encoding?
         return false unless raw.ascii_only?
         return false unless raw.count("^\t\n\r -~").zero?
-        return false if raw.include?("&") || raw.include?("]") ||
-          raw.include?(":") || raw.include?("xmlns") ||
-          raw.include?("<!") || raw.include?("\r")
+        return false if raw.include?(":") || raw.include?("<!") ||
+          raw.include?("\r") || raw.include?(XML_NS) ||
+          raw.include?(XMLNS_NS)
+
+        r = routed_regexps
+        return false if r[:non_builtin_ref].match?(raw)
 
         pos = if raw.start_with?(FAST_DECL_10)
                 FAST_DECL_10.bytesize
               elsif raw.start_with?(FAST_DECL_10_SQ)
                 FAST_DECL_10_SQ.bytesize
               elsif raw.start_with?("<?xml")
-                return false
+                m = r[:fast_decl_any].match(raw)
+                return false unless m
+
+                m.end(0)
               else
                 0
               end
         raw.index("<?", pos).nil?
+      end
+
+      # Extended fast admit for common namespaced XML 1.0 documents: the
+      # strict engine validates the element/attribute grammar, references
+      # and structural rules for this subset, while the fast scan checks
+      # QName syntax, namespace bindings/reserved declarations, duplicate
+      # expanded-name attributes and illegal XML 1.0 characters. Anything
+      # outside the subset (DTDs, comments, CDATA, PIs, CR/BOM/non-UTF-8,
+      # non-builtin references, XML 1.1 declarations) falls back to the
+      # full validator.
+      def namespace_fast_admit?(raw)
+        return false unless raw.encoding == Encoding::UTF_8 &&
+          raw.valid_encoding?
+        return false if raw.start_with?("\uFEFF") || raw.include?("\r") ||
+          raw.include?("<!")
+
+        r = routed_regexps
+        pos = 0
+        if raw.start_with?("<?xml")
+          m = r[:fast_decl_any].match(raw)
+          return false unless m
+
+          pos = m.end(0)
+        end
+        return false if raw.index("<?", pos)
+        return false if r[:non_builtin_ref].match?(raw)
+
+        if raw.ascii_only?
+          return false unless raw.count("^\t\n\r -~").zero?
+        elsif r[:illegal10].match?(raw)
+          return false
+        end
+
+        fast_namespace_scan(raw, pos, r)
+      end
+
+      def fast_skip?(scanner, regex)
+        return false unless scanner.match?(regex)
+
+        scanner.pos += scanner.matched_size
+        true
+      end
+
+      # Returns the index of the first colon inside raw[start, len] or nil.
+      # Bounded to the matched name so a name without a colon never scans
+      # the rest of the document (the old index(":") scan was quadratic).
+      def fast_colon_position(raw, start, len)
+        stop = start + len
+        i = start
+        while i < stop
+          return i if raw.getbyte(i) == 58
+
+          i += 1
+        end
+        nil
+      end
+
+      def fast_namespace_scan(raw, pos, regexps)
+        scanner = StringScanner.new(raw)
+        scanner.pos = pos
+        depth = 0
+        seen_root = false
+        frames = []
+        loop do
+          lt = raw.index("<", scanner.pos)
+          if lt.nil?
+            return false unless depth.zero? && seen_root
+
+            tail = raw.byteslice(scanner.pos, raw.bytesize - scanner.pos)
+            return tail.count("^ \t\n").zero?
+          end
+          if lt > scanner.pos && depth.zero?
+            text = raw.byteslice(scanner.pos, lt - scanner.pos)
+            return false unless text.count("^ \t\n").zero?
+          end
+          scanner.pos = lt
+          first = raw.getbyte(lt + 1)
+          if first == 47 # "/"
+            scanner.pos = lt + 2
+            start = scanner.pos
+            return false unless scanner.match?(regexps[:qname_scan])
+
+            scanner.pos = start + scanner.matched_size
+            fast_skip?(scanner, regexps[:s])
+            return false unless fast_skip?(scanner, regexps[:gt]) && depth.positive?
+
+            frames.pop while !frames.empty? && frames.last[0] >= depth
+            depth -= 1
+          elsif CDATA_OR_PI_BYTES.include?(first)
+            return false
+          else
+            scanner.pos = lt + 1
+            start = scanner.pos
+            return false unless scanner.match?(regexps[:qname_scan])
+
+            len = scanner.matched_size
+            colon = fast_colon_position(raw, start, len)
+            prefix = colon ? raw.byteslice(start, colon - start) : nil
+            scanner.pos = start + len
+            return false if depth.zero? && seen_root
+
+            seen_root = true
+            frame = scan_fast_start_tag(raw, scanner, regexps)
+            return false unless frame
+
+            elem_depth = depth + 1
+            frames << [elem_depth, frame[0]] if frame[0]
+            return false unless fast_prefixes_ok?(prefix, frame[1], frames)
+
+            if frame[2]
+              frames.pop if frame[0]
+            else
+              depth = elem_depth
+            end
+          end
+        end
+      end
+
+      # Scans a start tag's attributes; returns [namespace_frame,
+      # prefixed_attrs, self_closing] or nil on fallback.
+      def scan_fast_start_tag(raw, scanner, regexps)
+        frame = nil
+        prefixed = nil
+        loop do
+          had_s = fast_skip?(scanner, regexps[:s])
+          if fast_skip?(scanner, regexps[:selfclose])
+            return [frame, prefixed, true]
+          elsif fast_skip?(scanner, regexps[:gt])
+            return [frame, prefixed, false]
+          end
+          return nil unless had_s
+
+          astart = scanner.pos
+          return nil unless scanner.match?(regexps[:qname_scan])
+
+          alen = scanner.matched_size
+          acolon = fast_colon_position(raw, astart, alen)
+          scanner.pos = astart + alen
+          prefix = acolon ? raw.byteslice(astart, acolon - astart) : nil
+
+          fast_skip?(scanner, regexps[:s])
+          return nil unless fast_skip?(scanner, regexps[:eq])
+
+          fast_skip?(scanner, regexps[:s])
+          quote = raw.getbyte(scanner.pos)
+          return nil unless QUOTE_BYTES.include?(quote)
+
+          scanner.pos += 1
+          value_re = quote == 34 ? regexps[:not_dq] : regexps[:not_sq]
+          xmlns_attr = prefix == "xmlns" ||
+            (prefix.nil? && alen == 5 &&
+             raw.byteslice(astart, 5) == "xmlns")
+          if xmlns_attr
+            val = scanner.scan(value_re)
+            return nil unless val && raw.getbyte(scanner.pos) == quote
+
+            scanner.pos += 1
+            frame ||= {}
+            if prefix.nil?
+              return nil if [XML_NS, XMLNS_NS].include?(val)
+
+              frame[nil] = val.empty? ? :unbound : val
+            else
+              decl_prefix = raw.byteslice(astart + 6, alen - 6)
+              if decl_prefix == "xml"
+                return nil unless val == XML_NS
+              elsif decl_prefix == "xmlns" ||
+                  [XML_NS, XMLNS_NS].include?(val) || val.empty?
+                return nil
+              else
+                frame[decl_prefix] = val
+              end
+            end
+          else
+            fast_skip?(scanner, value_re)
+            return nil unless raw.getbyte(scanner.pos) == quote
+
+            scanner.pos += 1
+            if prefix
+              local = raw.byteslice(acolon + 1, astart + alen - acolon - 1)
+              (prefixed ||= []) << prefix << local
+            end
+          end
+        end
+      end
+
+      def fast_prefixes_ok?(prefix, prefixed, frames)
+        if prefix
+          return false if prefix == "xmlns"
+
+          if prefix != "xml"
+            uri = fast_lookup_prefix(frames, prefix)
+            return false if uri.nil? || uri == :unbound
+          end
+        end
+        return true unless prefixed
+
+        count = prefixed.length / 2
+        expanded = Array.new(count * 2)
+        i = 0
+        while i < count
+          attr_prefix = prefixed[i * 2]
+          local = prefixed[(i * 2) + 1]
+          uri = if attr_prefix == "xml"
+                  XML_NS
+                else
+                  fast_lookup_prefix(frames, attr_prefix)
+                end
+          return false if uri.nil? || uri == :unbound
+
+          j = 0
+          while j < i
+            return false if expanded[j * 2] == uri &&
+              expanded[(j * 2) + 1] == local
+
+            j += 1
+          end
+          expanded[i * 2] = uri
+          expanded[(i * 2) + 1] = local
+          i += 1
+        end
+        true
+      end
+
+      def fast_lookup_prefix(frames, prefix)
+        i = frames.length - 1
+        while i >= 0
+          frame = frames[i][1]
+          return frame[prefix] if frame.key?(prefix)
+
+          i -= 1
+        end
+        nil
       end
 
       def build_routed_regexps
@@ -229,6 +483,7 @@ module Moxml
           nmtoken_scan: Moxml::RactorLocal.regexp(NMTOKEN_SCAN_SOURCE),
           ncname: Moxml::RactorLocal.regexp(NCNAME_SOURCE),
           qname: Moxml::RactorLocal.regexp(QNAME_SOURCE),
+          qname_scan: Moxml::RactorLocal.regexp(QNAME_SCAN_SOURCE),
           illegal10: Moxml::RactorLocal.regexp(ILLEGAL_CHAR_10_SOURCE),
           illegal11: Moxml::RactorLocal.regexp(ILLEGAL_CHAR_11_SOURCE),
           s: Moxml::RactorLocal.regexp(S_SOURCE),
@@ -294,6 +549,8 @@ module Moxml
           builtin_ref: Moxml::RactorLocal.regexp(
             "(?:amp|lt|gt|quot|apos);",
           ),
+          fast_decl_any: Moxml::RactorLocal.regexp(FAST_DECL_ANY_SOURCE),
+          non_builtin_ref: Moxml::RactorLocal.regexp(NON_BUILTIN_REF_SOURCE),
         }.freeze
       end
     end
@@ -800,8 +1057,12 @@ module Moxml
 
       def starts_with?(str)
         pos = @s.pos
+        return false unless @src.getbyte(pos) == str.getbyte(0)
+
         len = str.bytesize
-        i = 0
+        return true if len == 1
+
+        i = 1
         while i < len
           return false unless @src.getbyte(pos + i) == str.getbyte(i)
 

@@ -322,6 +322,24 @@ end
 
 === Performance optimization
 
+==== Preload before spawning Ractors
+
+`require "moxml"` leaves its autoloads lazy (only the core file loads).
+Non-main Ractors cannot trigger autoload, so a host that spawns worker
+Ractors calls `Moxml.preload_for_ractors!` on the main Ractor after
+requiring moxml and before creating the workers:
+
+[source,ruby]
+----
+require "moxml"
+Moxml.preload_for_ractors!
+
+worker = Ractor.new(xml) { |source| Moxml.parse(source).root.name }
+worker.value
+----
+
+A process that does not use Ractors pays nothing for the preload.
+
 ==== Reuse context instances
 
 [source,ruby]

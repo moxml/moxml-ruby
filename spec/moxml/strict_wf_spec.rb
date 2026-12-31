@@ -521,4 +521,54 @@ RSpec.describe Moxml::StrictWF do
       end.to raise_error(Moxml::ParseError, /\(rule: char\)/)
     end
   end
+
+  describe "engine fast admit for common namespaced documents" do
+    it "passes default and prefixed namespaces, builtin refs and declarations" do
+      docs = [
+        %(<r xmlns="urn:x"><a>text</a></r>),
+        %(<r xmlns="urn:x" xmlns:p="urn:p"><p:a p:k="1">x</p:a></r>),
+        %(<r xmlns="urn:x">a &amp; b &lt; c</r>),
+        %(<?xml version="1.0" encoding="UTF-8"?><r xmlns="urn:x"/>),
+        %(<r xmlns="urn:x"><a xmlns=""><b/></a></r>),
+      ]
+      docs.each do |xml|
+        expect(described_class.engine_text!(xml)).to equal(xml)
+      end
+    end
+
+    it "falls back to the full validator for namespace violations" do
+      invalid = [
+        %(<p:r/>),
+        %(<r p:a="1"/>),
+        %(<r xmlns:p="urn:x" xmlns:q="urn:x" p:a="1" q:a="2"/>),
+        %(<r xmlns:xml="urn:x"/>),
+        %(<r xmlns:xmlns="urn:x"/>),
+        %(<r xmlns="http://www.w3.org/XML/1998/namespace"/>),
+        %(<r xmlns="http://www.w3.org/2000/xmlns/"/>),
+        %(<r xmlns:p="http://www.w3.org/XML/1998/namespace"/>),
+        %(<r xmlns:p=""/>),
+        %(<r :a="1"/>),
+        %(<r a:b:c="1"/>),
+      ]
+      invalid.each do |xml|
+        expect { described_class.engine_text!(xml) }
+          .to raise_error(Moxml::ParseError)
+      end
+    end
+
+    it "falls back for constructs outside the fast subset" do
+      docs = [
+        %(<r><!-- comment --></r>),
+        %(<r><![CDATA[x]]></r>),
+        %(<r><?pi data?></r>),
+        %(<!DOCTYPE r><r/>),
+        %(<r>\r</r>),
+        %(<r>\u00e9</r>),
+        %(<r>&unknown;</r>),
+      ]
+      docs.each do |xml|
+        expect { described_class.engine_text!(xml) }.not_to raise_error
+      end
+    end
+  end
 end

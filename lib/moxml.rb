@@ -130,11 +130,26 @@ module Moxml
       TOML.serialize(value)
     end
 
-    # Global content (the library's own pure-Ruby files) is loaded
-    # once on the Ractor that requires moxml. Non-main Ractors on
-    # Ruby < 3.4 cannot trigger autoload (it calls require), so later
-    # workers only read already-loaded constants. Adapter gems stay
-    # lazy: Adapter.load resolves the adapter's own nested autoloads.
+    # Lazy loading is the default: `require "moxml"` leaves every
+    # autoload unresolved. Non-main Ractors cannot trigger autoload
+    # (workers on Ruby < 3.4 call require, and Ruby 4.x raises
+    # NameError on an unresolved autoload), so a host that spawns
+    # worker Ractors calls {preload_for_ractors!} on the main Ractor
+    # after requiring moxml and before creating workers. Adapter gems
+    # stay lazy: Adapter.load resolves the adapter's own nested
+    # autoloads on the main Ractor when an adapter is actually selected.
+    def preload_for_ractors!
+      preload_global_content!
+      # Plain install-invariant tables are published shareable on the
+      # loading Ractor; workers read them instead of rebuilding.
+      Node.node_type_map
+      Node.contract_modules
+      nil
+    end
+
+    # Resolves every autoloaded pure-Ruby moxml file on the calling
+    # (main) Ractor. Adapter gems remain lazy. Used by
+    # {preload_for_ractors!} and safe to call repeatedly.
     def preload_global_content!(namespace = Moxml, seen = {}.compare_by_identity)
       return if seen[namespace]
 
@@ -258,12 +273,4 @@ module Moxml
   autoload :XIncludeError, "moxml/error"
   autoload :FormatParseError, "moxml/error"
   autoload :FormatSerializationError, "moxml/error"
-
-  if defined?(::Ractor)
-    preload_global_content!
-    # Plain install-invariant tables are published shareable on the
-    # loading Ractor; workers read them instead of rebuilding.
-    Node.node_type_map
-    Node.contract_modules
-  end
 end
