@@ -32,6 +32,9 @@ BUDGETS_PATH = File.join(__dir__, "cross_runtime_budgets.json")
 BUDGETS = JSON.parse(File.read(BUDGETS_PATH))
 OPERATIONS = %w[parse serialize xpath].freeze
 KNOWN_RUNTIMES = %w[ruby python typescript rust].freeze
+PYTHON_BIN = ENV.fetch("MOXML_PYTHON", "python3")
+NODE_BIN = ENV.fetch("MOXML_NODE_BIN", "node")
+NODE_DIR = ENV.fetch("MOXML_NODE_DIR", nil)
 
 def monotonic_ns
   Process.clock_gettime(Process::CLOCK_MONOTONIC, :nanosecond)
@@ -103,7 +106,7 @@ rescue StandardError
 end
 
 def python_runner_available?
-  _, status = Open3.capture2e("python3", "-c", "import moxml")
+  _, status = Open3.capture2e(PYTHON_BIN, "-c", "import moxml")
   status.success?
 rescue StandardError
   false
@@ -131,7 +134,7 @@ PYTHON_RUNNER = <<~PY
 PY
 
 def python_samples(operation, path, iterations)
-  out, status = Open3.capture2("python3", "-c", PYTHON_RUNNER, operation, path, iterations.to_s)
+  out, status = Open3.capture2(PYTHON_BIN, "-c", PYTHON_RUNNER, operation, path, iterations.to_s)
   return nil unless status.success?
 
   JSON.parse(out)
@@ -139,39 +142,46 @@ rescue StandardError
   nil
 end
 
+def node_options
+  NODE_DIR && Dir.exist?(NODE_DIR) ? { chdir: NODE_DIR } : {}
+end
+
 def node_runner_available?
-  _, status = Open3.capture2e("node", "-e", "require('@moxml/moxml')")
+  _, status = Open3.capture2e(NODE_BIN, "--input-type=module", "-e",
+                              "await import('@moxml/moxml')", **node_options)
   status.success?
 rescue StandardError
   false
 end
 
 NODE_RUNNER = <<~JS
-  const fs = require("fs");
-  const m = require("@moxml/moxml");
   const [op, path, nRaw] = process.argv.slice(1);
+  const fs = await import("node:fs");
+  const { initEngine, initModel, parse } = await import("@moxml/moxml");
+  await initEngine();
+  await initModel();
   const n = Number(nRaw);
   const xml = fs.readFileSync(path, "utf8");
-  const parse = m.parse || m.parseXml;
-  const doc = parse(xml);
+  const doc = await parse(xml);
   const samples = [];
-  const before = process.memoryUsage().heapUsed;
   for (let i = 0; i < n; i++) {
     const t0 = process.hrtime.bigint();
-    if (op === "parse") parse(xml);
-    else if (op === "serialize") (doc.toXml ? doc.toXml() : doc.to_xml());
-    else (doc.xpath ? doc.xpath("count(//record)") : doc.evaluate("count(//record)"));
+    if (op === "parse") await parse(xml);
+    else if (op === "serialize") doc.toXml();
+    else doc.xpathCount("//record");
     samples.push(Number(process.hrtime.bigint() - t0));
   }
-  const peak = Math.max(0, process.memoryUsage().heapUsed - before);
-  console.log(JSON.stringify({ runtime: "typescript", op, samples_ns: samples, peak_alloc_bytes: peak }));
+  console.log(JSON.stringify({ runtime: "typescript", op, samples_ns: samples, peak_alloc_bytes: null }));
 JS
 
 def node_samples(operation, path, iterations)
-  out, status = Open3.capture2("node", "-e", NODE_RUNNER, operation, path, iterations.to_s)
+  out, _err, status = Open3.capture3(
+    NODE_BIN, "--input-type=module", "-e", NODE_RUNNER,
+    operation, path, iterations.to_s, **node_options
+  )
   return nil unless status.success?
 
-  JSON.parse(out)
+  JSON.parse(out.lines.reverse.find { |line| line.start_with?("{") } || "{}")
 rescue StandardError
   nil
 end
@@ -196,11 +206,12 @@ rescue StandardError
   nil
 end
 
-def startup_ms(cmd)
+def startup_ms(cmd, chdir: nil)
   samples = []
+  opts = chdir && Dir.exist?(chdir) ? { chdir: chdir } : {}
   3.times do
     start = monotonic_ns
-    _, status = Open3.capture2e(*cmd)
+    _, status = Open3.capture2e(*cmd, **opts)
     break unless status.success?
 
     samples << ((monotonic_ns - start) / 1_000_000.0)
@@ -213,9 +224,9 @@ def startup_commands(requested)
     "ruby" => [RbConfig.ruby, "-I#{File.join(ROOT, 'lib')}", "-rmoxml", "-e", "exit 0"],
     "rust" => (ENV["MOXML_RS_BENCH"] ? [ENV["MOXML_RS_BENCH"], "--version"] : nil),
   }
-  commands["python"] = ["python3", "-c", "import moxml"] if requested.include?("python") && python_runner_available?
+  commands["python"] = [PYTHON_BIN, "-c", "import moxml"] if requested.include?("python") && python_runner_available?
   if requested.include?("typescript") && node_runner_available?
-    commands["typescript"] = ["node", "-e", "require('@moxml/moxml')"]
+    commands["typescript"] = [NODE_BIN, "--input-type=module", "-e", "await import('@moxml/moxml')"]
   end
   commands.compact
 end
@@ -287,14 +298,20 @@ if run_only.any? { |r| KNOWN_RUNTIMES.include?(r) }
   startup_commands(run_only).each do |runtime, cmd|
     next unless run_only.include?(runtime)
 
-    ms = startup_ms(cmd)
+    ms = startup_ms(cmd, chdir: runtime == "typescript" ? NODE_DIR : nil)
     startups[runtime] = ms if ms
   end
 end
 
 wasm = wasm_bytes
 budgets = BUDGETS.fetch("budgets")
-load1 = Process.respond_to?(:getloadavg) ? Process.getloadavg[0].to_f : 0.0
+load1 = if Process.respond_to?(:getloadavg)
+          Process.getloadavg[0].to_f
+        elsif File.readable?("/proc/loadavg")
+          File.read("/proc/loadavg").split.first.to_f
+        else
+          `uptime`.scan(/load averages?: ([\d.]+)/).flatten.first.to_f
+        end
 cpus = Etc.nprocessors
 overloaded = load1 > cpus * 0.5
 enforce = !overloaded || ENV["BENCH_FORCE"] == "1"
@@ -315,11 +332,13 @@ end
 if wasm && wasm > budgets.fetch("wasm_bytes")
   violations << "wasm_bytes=#{wasm} > #{budgets['wasm_bytes']}"
 end
+observed_violations = violations.dup
 violations = [] unless enforce
 
 report = {
   "schema" => "moxml-cross-runtime-budgets/1",
   "measured_at" => Time.now.utc.iso8601,
+  "publishable" => !overloaded,
   "ruby" => RUBY_VERSION,
   "budgets" => budgets,
   "results" => results,
@@ -329,6 +348,7 @@ report = {
   "cpu_count" => cpus,
   "load_gate" => (overloaded ? "overloaded: measurements informational (set BENCH_FORCE=1 to enforce)" : "ok"),
   "skipped" => skipped,
+  "observed_violations" => observed_violations,
   "violations" => violations,
 }
 

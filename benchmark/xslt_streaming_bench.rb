@@ -13,8 +13,10 @@
 require "json"
 require "open3"
 require "optparse"
+require "etc"
 require "rbconfig"
 require "stringio"
+require "time"
 lib_dir = File.expand_path("../lib", __dir__)
 $LOAD_PATH.unshift(lib_dir) if File.directory?(lib_dir)
 require "moxml"
@@ -47,6 +49,7 @@ module XsltStreamingBench
       records: 200,
       record_size: 4096,
       adapter: "nokogiri",
+      out: nil,
     }
     OptionParser.new do |opts|
       opts.banner = "Usage: ruby benchmark/xslt_streaming_bench.rb [options]"
@@ -54,6 +57,7 @@ module XsltStreamingBench
       opts.on("--records N", Integer, "Number of record elements (default 200)") { |v| options[:records] = v }
       opts.on("--record-size N", Integer, "Approximate payload bytes per record (default 4096)") { |v| options[:record_size] = v }
       opts.on("--adapter NAME", "moxml adapter (default nokogiri)") { |v| options[:adapter] = v }
+      opts.on("--out PATH", "Write the JSON result to PATH") { |v| options[:out] = v }
     end.parse!(argv)
     options
   end
@@ -134,7 +138,7 @@ module XsltStreamingBench
         "--mode", mode,
         "--records", options[:records].to_s,
         "--record-size", options[:record_size].to_s,
-        "--adapter", options[:adapter].to_s,
+        "--adapter", options[:adapter].to_s
       )
       unless status.success?
         warn "#{mode} benchmark failed: #{stderr}"
@@ -149,6 +153,26 @@ module XsltStreamingBench
       | DOM (`apply_to_string`) | #{dom['records']} | #{dom['input_bytes']} | #{dom['output_bytes']} | #{dom['seconds']} | #{dom['rss_kb']} |
       | Record streaming (`stream_records`) | #{stream['records']} | #{stream['input_bytes']} | #{stream['output_bytes']} | #{stream['seconds']} | #{stream['rss_kb']} |
     MARKDOWN
+    load1 = if Process.respond_to?(:getloadavg)
+              Process.getloadavg[0].to_f
+            elsif File.readable?("/proc/loadavg")
+              File.read("/proc/loadavg").split.first.to_f
+            else
+              `uptime`.scan(/load averages?: ([\d.]+)/).flatten.first.to_f
+            end
+    cpus = Etc.nprocessors
+    record = {
+      "schema" => "moxml-xslt-streaming-bench/1",
+      "measured_at" => Time.now.utc.iso8601,
+      "publishable" => load1 <= cpus * 0.5,
+      "load_1m" => load1.round(2),
+      "cpu_count" => cpus,
+      "ruby" => RUBY_VERSION,
+      "adapter" => options[:adapter],
+      "dom" => dom,
+      "stream" => stream,
+    }
+    File.write(options[:out], "#{JSON.pretty_generate(record)}\n") if options[:out]
     puts
     puts JSON.pretty_generate("dom" => dom, "stream" => stream)
   end
