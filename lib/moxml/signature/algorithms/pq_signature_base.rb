@@ -19,9 +19,14 @@ module Moxml
           attr_reader :pairings
 
           def pair(uri, openssl:, oid:, family:)
-            @pairings ||= {}
-            @pairings[uri] = { openssl: openssl, oid: oid, family: family }.freeze
-            identifier uri
+            frozen_uri = uri.to_s.dup.freeze
+            entry = {
+              openssl: openssl.to_s.dup.freeze,
+              oid: oid.to_s.dup.freeze,
+              family: family,
+            }.freeze
+            @pairings = (@pairings || {}).merge(frozen_uri => entry).freeze
+            identifier frozen_uri
           end
 
           def pairing_for(uri)

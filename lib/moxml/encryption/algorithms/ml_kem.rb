@@ -20,19 +20,19 @@ module Moxml
         NS = "http://www.w3.org/2026/08/xmldsig-more#"
 
         PAIRINGS = {
-          "#{NS}ml-kem-512" => {
+          "http://www.w3.org/2026/08/xmldsig-more#ml-kem-512".freeze => {
             openssl: "ML-KEM-512",
             oid: "2.16.840.1.101.3.4.4.1",
             ciphertext_bytes: 768,
             shared_secret_bytes: 32,
           }.freeze,
-          "#{NS}ml-kem-768" => {
+          "http://www.w3.org/2026/08/xmldsig-more#ml-kem-768".freeze => {
             openssl: "ML-KEM-768",
             oid: "2.16.840.1.101.3.4.4.2",
             ciphertext_bytes: 1088,
             shared_secret_bytes: 32,
           }.freeze,
-          "#{NS}ml-kem-1024" => {
+          "http://www.w3.org/2026/08/xmldsig-more#ml-kem-1024".freeze => {
             openssl: "ML-KEM-1024",
             oid: "2.16.840.1.101.3.4.4.3",
             ciphertext_bytes: 1568,

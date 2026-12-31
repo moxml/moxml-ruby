@@ -11,8 +11,9 @@ module Moxml
       class KeyTransportBase
         class << self
           def identifier(uri)
-            @identifier_uris = ((@identifier_uris || []) + [uri]).freeze
-            Algorithms.register(:key_transport, uri, self)
+            frozen_uri = uri.to_s.dup.freeze
+            @identifier_uris = ((@identifier_uris || []) + [frozen_uri]).freeze
+            Algorithms.register(:key_transport, frozen_uri, self)
           end
 
           def identifier_uris

@@ -15,10 +15,11 @@ module Moxml
           attr_reader :identifier_uri, :digest_uri
 
           def identifier(uri, digest_uri: nil)
-            @identifier_uri = uri
-            @digest_uri = digest_uri
-            @identifier_uris = ((@identifier_uris || []) + [uri]).freeze
-            Algorithms.register(:signature_method, uri, self)
+            frozen_uri = uri.to_s.dup.freeze
+            @identifier_uri = frozen_uri
+            @digest_uri = digest_uri.nil? ? nil : digest_uri.to_s.dup.freeze
+            @identifier_uris = ((@identifier_uris || []) + [frozen_uri]).freeze
+            Algorithms.register(:signature_method, frozen_uri, self)
           end
 
           def identifier_uris
