@@ -30,6 +30,8 @@ require "moxml"
 ROOT = File.expand_path("..", __dir__)
 BUDGETS_PATH = File.join(__dir__, "cross_runtime_budgets.json")
 BUDGETS = JSON.parse(File.read(BUDGETS_PATH))
+OPERATIONS = %w[parse serialize xpath].freeze
+KNOWN_RUNTIMES = %w[ruby python typescript rust].freeze
 
 def monotonic_ns
   Process.clock_gettime(Process::CLOCK_MONOTONIC, :nanosecond)
@@ -64,7 +66,7 @@ end
 
 def workload_paths(dir)
   BUDGETS.fetch("workloads").transform_values do |cfg|
-    path = File.join(dir, "workload-#{cfg.fetch("records")}.xml")
+    path = File.join(dir, "workload-#{cfg.fetch('records')}.xml")
     File.write(path, generate_workload(cfg.fetch("records"))) unless File.exist?(path)
     path
   end
@@ -72,7 +74,7 @@ end
 
 # ---- runners ---------------------------------------------------------------
 
-def ruby_samples(op, path, iterations)
+def ruby_samples(operation, path, iterations)
   ctx = Moxml.new(:leptris)
   xml = File.read(path)
   doc = ctx.parse(xml)
@@ -81,7 +83,7 @@ def ruby_samples(op, path, iterations)
   GC.start
   iterations.times do
     start = monotonic_ns
-    case op
+    case operation
     when "parse" then ctx.parse(xml)
     when "serialize" then doc.to_xml
     when "xpath" then doc.xpath("count(//record)").to_s
@@ -89,13 +91,13 @@ def ruby_samples(op, path, iterations)
     samples << (monotonic_ns - start)
   end
   allocs = GC.stat(:total_allocated_objects) - alloc_before
-  { "runtime" => "ruby", "op" => op, "samples_ns" => samples,
+  { "runtime" => "ruby", "op" => operation, "samples_ns" => samples,
     "peak_alloc_bytes" => nil, "allocations" => allocs, "rss_bytes" => rss_bytes }
 end
 
 def command_available?(*cmd)
   out, status = Open3.capture2e(*cmd)
-  status.success? && !out.to_s.empty? || status.success?
+  (status.success? && !out.to_s.empty?) || status.success?
 rescue StandardError
   false
 end
@@ -128,8 +130,8 @@ PYTHON_RUNNER = <<~PY
   print(json.dumps({"runtime": "python", "op": op, "samples_ns": samples, "peak_alloc_bytes": peak}))
 PY
 
-def python_samples(op, path, iterations)
-  out, status = Open3.capture2("python3", "-c", PYTHON_RUNNER, op, path, iterations.to_s)
+def python_samples(operation, path, iterations)
+  out, status = Open3.capture2("python3", "-c", PYTHON_RUNNER, operation, path, iterations.to_s)
   return nil unless status.success?
 
   JSON.parse(out)
@@ -165,8 +167,8 @@ NODE_RUNNER = <<~JS
   console.log(JSON.stringify({ runtime: "typescript", op, samples_ns: samples, peak_alloc_bytes: peak }));
 JS
 
-def node_samples(op, path, iterations)
-  out, status = Open3.capture2("node", "-e", NODE_RUNNER, op, path, iterations.to_s)
+def node_samples(operation, path, iterations)
+  out, status = Open3.capture2("node", "-e", NODE_RUNNER, operation, path, iterations.to_s)
   return nil unless status.success?
 
   JSON.parse(out)
@@ -174,8 +176,8 @@ rescue StandardError
   nil
 end
 
-def rust_samples(op, path, iterations)
-  bench = ENV["MOXML_RS_BENCH"]
+def rust_samples(operation, path, iterations)
+  bench = ENV.fetch("MOXML_RS_BENCH", nil)
   command =
     if bench && File.executable?(bench)
       [bench]
@@ -186,7 +188,7 @@ def rust_samples(op, path, iterations)
     end
   return nil unless command
 
-  out, status = Open3.capture2(*command, op, path, iterations.to_s)
+  out, status = Open3.capture2(*command, operation, path, iterations.to_s)
   return nil unless status.success?
 
   JSON.parse(out.lines.reverse.find { |line| line.start_with?("{") } || "{}")
@@ -201,15 +203,15 @@ def startup_ms(cmd)
     _, status = Open3.capture2e(*cmd)
     break unless status.success?
 
-    samples << (monotonic_ns - start) / 1_000_000.0
+    samples << ((monotonic_ns - start) / 1_000_000.0)
   end
   samples.empty? ? nil : median(samples).round(2)
 end
 
 def startup_commands(requested)
   commands = {
-    "ruby" => [RbConfig.ruby, "-I#{File.join(ROOT, "lib")}", "-rmoxml", "-e", "exit 0"],
-    "rust" => (ENV["MOXML_RS_BENCH"] ? [ENV["MOXML_RS_BENCH"], "--version"] : nil)
+    "ruby" => [RbConfig.ruby, "-I#{File.join(ROOT, 'lib')}", "-rmoxml", "-e", "exit 0"],
+    "rust" => (ENV["MOXML_RS_BENCH"] ? [ENV["MOXML_RS_BENCH"], "--version"] : nil),
   }
   commands["python"] = ["python3", "-c", "import moxml"] if requested.include?("python") && python_runner_available?
   if requested.include?("typescript") && node_runner_available?
@@ -219,7 +221,7 @@ def startup_commands(requested)
 end
 
 def wasm_bytes
-  candidates = [ENV["MOXML_WASM_PATH"],
+  candidates = [ENV.fetch("MOXML_WASM_PATH", nil),
                 File.join(ROOT, "..", "moxml-ts", "pkg", "moxml_bg.wasm"),
                 File.join(ROOT, "..", "moxml-rs", "pkg", "moxml_bg.wasm")].compact
   path = candidates.find { |p| File.file?(p) }
@@ -245,19 +247,19 @@ Dir.mktmpdir("moxml-perf") do |dir|
   BUDGETS.fetch("workloads").each do |size, cfg|
     path = paths.fetch(size)
     iterations = cfg.fetch("iterations")
-    %w[parse serialize xpath].each do |op|
-      next if op != "parse" && size != "medium"
+    OPERATIONS.each do |operation|
+      next if operation != "parse" && size != "medium"
 
       run_only.each do |runtime|
         data =
           case runtime
-          when "ruby" then ruby_samples(op, path, iterations)
-          when "python" then python_ok ? python_samples(op, path, iterations) : nil
-          when "typescript" then node_ok ? node_samples(op, path, iterations) : nil
-          when "rust" then rust_samples(op, path, iterations)
+          when "ruby" then ruby_samples(operation, path, iterations)
+          when "python" then python_ok ? python_samples(operation, path, iterations) : nil
+          when "typescript" then node_ok ? node_samples(operation, path, iterations) : nil
+          when "rust" then rust_samples(operation, path, iterations)
           end
         if data.nil?
-          skipped << { "runtime" => runtime, "op" => op, "size" => size,
+          skipped << { "runtime" => runtime, "op" => operation, "size" => size,
                        "reason" => "runner or package unavailable" }
           next
         end
@@ -267,13 +269,13 @@ Dir.mktmpdir("moxml-perf") do |dir|
           "runtime" => data.fetch("runtime"),
           "size" => size,
           "input_bytes" => File.size(path),
-          "op" => op,
+          "op" => operation,
           "iterations" => samples.length,
           "median_ms" => (med / 1_000_000.0).round(3),
           "p99_ms" => (percentile(samples, 99) / 1_000_000.0).round(3),
           "peak_alloc_bytes" => data["peak_alloc_bytes"],
           "allocations" => data["allocations"],
-          "rss_bytes" => data["rss_bytes"]
+          "rss_bytes" => data["rss_bytes"],
         }
       end
     end
@@ -281,7 +283,7 @@ Dir.mktmpdir("moxml-perf") do |dir|
 end
 
 startups = {}
-if run_only.any? { |r| %w[ruby python typescript rust].include?(r) }
+if run_only.any? { |r| KNOWN_RUNTIMES.include?(r) }
   startup_commands(run_only).each do |runtime, cmd|
     next unless run_only.include?(runtime)
 
@@ -298,20 +300,20 @@ overloaded = load1 > cpus * 0.5
 enforce = !overloaded || ENV["BENCH_FORCE"] == "1"
 violations = []
 results.each do |row|
-  key = "#{row["op"]}_#{row["size"]}_median_ms"
-  limit = budgets[key] || budgets["#{row["op"]}_median_ms"]
+  key = "#{row['op']}_#{row['size']}_median_ms"
+  limit = budgets[key] || budgets["#{row['op']}_median_ms"]
   if limit && row["median_ms"] > limit
-    violations << "#{row["runtime"]} #{key}=#{row["median_ms"]}ms > #{limit}ms"
+    violations << "#{row['runtime']} #{key}=#{row['median_ms']}ms > #{limit}ms"
   end
   if row["peak_alloc_bytes"] && row["peak_alloc_bytes"] > budgets.fetch("peak_alloc_bytes")
-    violations << "#{row["runtime"]} peak_alloc_bytes=#{row["peak_alloc_bytes"]} > #{budgets["peak_alloc_bytes"]}"
+    violations << "#{row['runtime']} peak_alloc_bytes=#{row['peak_alloc_bytes']} > #{budgets['peak_alloc_bytes']}"
   end
 end
 startups.each do |runtime, ms|
-  violations << "#{runtime} startup=#{ms}ms > #{budgets["startup_median_ms"]}ms" if ms > budgets["startup_median_ms"]
+  violations << "#{runtime} startup=#{ms}ms > #{budgets['startup_median_ms']}ms" if ms > budgets["startup_median_ms"]
 end
 if wasm && wasm > budgets.fetch("wasm_bytes")
-  violations << "wasm_bytes=#{wasm} > #{budgets["wasm_bytes"]}"
+  violations << "wasm_bytes=#{wasm} > #{budgets['wasm_bytes']}"
 end
 violations = [] unless enforce
 
@@ -327,7 +329,7 @@ report = {
   "cpu_count" => cpus,
   "load_gate" => (overloaded ? "overloaded: measurements informational (set BENCH_FORCE=1 to enforce)" : "ok"),
   "skipped" => skipped,
-  "violations" => violations
+  "violations" => violations,
 }
 
 if as_json
@@ -336,18 +338,21 @@ else
   puts "| Runtime | Size | Op | Input bytes | median ms | p99 ms | Peak alloc bytes | Allocs |"
   puts "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |"
   results.each do |r|
-    puts format("| %s | %s | %s | %s | %.3f | %.3f | %s | %s |",
-                r["runtime"], r["size"], r["op"], r["input_bytes"], r["median_ms"], r["p99_ms"],
-                r["peak_alloc_bytes"] || "—", r["allocations"] || "—")
+    puts format(
+      "| %<runtime>s | %<size>s | %<op>s | %<bytes>s | %<median>.3f | %<p99>.3f | %<peak>s | %<allocs>s |",
+      runtime: r["runtime"], size: r["size"], op: r["op"], bytes: r["input_bytes"],
+      median: r["median_ms"], p99: r["p99_ms"], peak: r["peak_alloc_bytes"] || "—",
+      allocs: r["allocations"] || "—"
+    )
   end
   puts
-  puts "Startup (median ms): #{startups.map { |k, v| "#{k}=#{v}" }.join(", ")}" unless startups.empty?
-  puts "WASM bytes: #{wasm || "not found"}"
-  puts "Skipped: #{skipped.map { |s| "#{s["runtime"]}/#{s["op"]}/#{s["size"]} (#{s["reason"]})" }.join("; ")}" unless skipped.empty?
-  if !enforce
-    puts "Budgets: SKIPPED — load #{load1.round(2)} on #{cpus} CPUs exceeds 50% gate (measurements informational)"
+  puts "Startup (median ms): #{startups.map { |k, v| "#{k}=#{v}" }.join(', ')}" unless startups.empty?
+  puts "WASM bytes: #{wasm || 'not found'}"
+  puts "Skipped: #{skipped.map { |s| "#{s['runtime']}/#{s['op']}/#{s['size']} (#{s['reason']})" }.join('; ')}" unless skipped.empty?
+  if enforce
+    puts violations.empty? ? "Budgets: PASS" : "Budgets: FAIL — #{violations.join('; ')}"
   else
-    puts violations.empty? ? "Budgets: PASS" : "Budgets: FAIL — #{violations.join("; ")}"
+    puts "Budgets: SKIPPED — load #{load1.round(2)} on #{cpus} CPUs exceeds 50% gate (measurements informational)"
   end
 end
 exit(1) if check && !violations.empty?
