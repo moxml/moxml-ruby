@@ -33,6 +33,9 @@ This page is the index to the live evidence:
 | Release verification
 | link:release-gate.html[Release gate] — checks against the published artifact; CI workflows and signed/provenance-backed releases (see `SECURITY.md`).
 
+| Adoption metrics baseline
+| link:adoption-metrics.html[Adoption metrics] — dated snapshot of repository, registry and package adoption for roadmap reviews (#967).
+
 | SOTA 2027 roadmap and issues
 | https://www.moxml.org/roadmap/ and https://github.com/moxml/moxml-ruby/issues/968[moxml-ruby#968] — tracks HTML5/WPT, XML conformance, PQ XML security, server-side/streaming XSLT, runtime parity, regulated-document recipes, Rust assurance, C ABI, agent tooling, performance and adoption.
 |===
