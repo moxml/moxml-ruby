@@ -371,7 +371,10 @@ module Moxml
         end
 
         def xsd_compile_error(xsd_handle)
-          msgs = xsd_handle.errors.map(&:to_s)
+          # libxml2 reports benign schema-compile warnings (for example a
+          # circular TEI import already loaded in memory) in #errors. Only
+          # error/fatal diagnostics mean the schema failed to compile.
+          msgs = xsd_handle.errors.reject(&:warning?).map(&:to_s)
           msgs.empty? ? nil : msgs.join("; ")
         end
 
