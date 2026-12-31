@@ -79,6 +79,41 @@ RSpec.describe Moxml::StrictWF do
       expect(doc.root.text).to eq("&nbsp;&copy;")
       expect(doc.to_xml).to include("&nbsp;&copy;")
     end
+
+    it "enforces the entity-declared WFC for DTD-less XML on opt-in" do
+      expect do
+        leptris.parse(
+          "<r>&nbsp;</r>",
+          strict: true,
+          require_declared_entities: true,
+        )
+      end.to raise_error(Moxml::ParseError, /\(rule: entity_declared\)/)
+
+      expect do
+        leptris.parse(
+          "<r>&amp;</r>",
+          strict: true,
+          require_declared_entities: true,
+        )
+      end.not_to raise_error
+    end
+
+    it "still accepts references declared in an external subset on opt-in" do
+      expect do
+        leptris.parse(
+          %(<r>&e;</r>),
+          strict: true,
+          require_declared_entities: true,
+        )
+      end.to raise_error(Moxml::ParseError, /\(rule: entity_declared\)/)
+      expect do
+        leptris.parse(
+          %(<!DOCTYPE r SYSTEM "r.dtd"><r>&e;</r>),
+          strict: true,
+          require_declared_entities: true,
+        )
+      end.not_to raise_error
+    end
   end
 
   describe "document structure" do

@@ -91,8 +91,13 @@ engine_xml = Moxml::StrictWF.check!(xml)
 
 Recover-mode parsing (`strict: false`) is unchanged and does not run
 the validator. Documents without a DOCTYPE keep moxml's named-entity
-preservation (`&nbsp;`, `&copy;`); see the processing model reference
-for the full rule list and the entity-declared exemption.
+preservation (`&nbsp;`, `&copy;`); pass
+`require_declared_entities: true` to enforce the XML 1.0
+entity-declared well-formedness constraint for DTD-less documents as
+well (the external-subset and parameter-entity exemptions remain, since
+a non-validating parser does not read those resources). See the
+processing model reference for the full rule list and the
+entity-declared exemption.
 
 === Handling parse errors
 
