@@ -28,7 +28,7 @@ typescript 0.1.18.
 | `xsd` | XSD 1.0/1.1 schema compilation and validation | yes | yes | yes | yes
 | `xsd_set` | XSD schema sets (include/import composition) | yes | yes | yes | yes
 | `relaxng` | RELAX NG schema compilation and validation | yes | yes | yes | no
-| `schematron` | ISO/IEC 19757-3 Schematron validation | no | yes | yes | no
+| `schematron` | ISO/IEC 19757-3 Schematron validation | yes | yes | yes | no
 | `xslt` | XSLT transformation | yes | yes | yes | no
 | `c14n` | Canonical XML (C14N 1.0/1.1 and exclusive) | yes | yes | yes | yes
 | `streaming` | Bounded-memory streaming C14N/digest | yes | yes | yes | no
@@ -52,7 +52,7 @@ Every `no` cell is a documented gap with a rationale and issue link in
 the generated matrix; the current gaps are tracked in
 https://github.com/moxml/moxml-ruby/issues/965[moxml-ruby#965]:
 
-* **Ruby** — no ISO Schematron validator yet; no complete node/attribute
+* **Ruby** — no complete node/attribute
   byte-span API (`Node#source_span` is nil; `Node#byte_offset` is
   available on leptris); no element-rows batch contract (`data_plane_rows`);
   no unified five-format document model.

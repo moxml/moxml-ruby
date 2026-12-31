@@ -28,16 +28,16 @@ RSpec.describe "runtime capability report" do
 
   it "reports the faces the Ruby runtime serves" do
     %i[
-      parse dom xpath xpath2 css xsd xsd_set relaxng xslt c14n streaming
-      digest html signature parse_error_positions recover_diagnostics
-      untrusted_profile yaml json toml
+      parse dom xpath xpath2 css xsd xsd_set relaxng schematron xslt c14n
+      streaming digest html signature parse_error_positions
+      recover_diagnostics untrusted_profile yaml json toml
     ].each do |face|
       expect(report[face]).to be(true), "#{face} should be served"
     end
   end
 
   it "reports the documented Ruby gaps as false" do
-    %i[schematron source_spans data_plane_rows unified].each do |face|
+    %i[source_spans data_plane_rows unified].each do |face|
       expect(report[face]).to be(false), "#{face} is a documented gap"
     end
   end

@@ -13,8 +13,6 @@ module Moxml
   #
   # `false` entries are documented gaps, not hidden shims:
   #
-  # * `schematron` — no Schematron validator in the Ruby runtime yet
-  #   (Rust and Python serve the ISO Schematron lane).
   # * `source_spans` — no engine exposes a complete byte span
   #   (`Node#source_span` answers nil; `byte_offset` is available on
   #   leptris).
@@ -57,7 +55,7 @@ module Moxml
         xsd: !!engine[:xsd],
         xsd_set: true,
         relaxng: !!engine[:relaxng],
-        schematron: false,
+        schematron: true,
         xslt: !!engine[:xslt],
         c14n: true,
         streaming: true,
