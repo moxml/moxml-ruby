@@ -141,6 +141,12 @@ module Moxml
         assertion explicitTimezone minScale maxScale
       ].freeze
 
+      VC_FACET_NAMES = %w[length minLength maxLength pattern enumeration
+                          whiteSpace maxInclusive maxExclusive minInclusive
+                          minExclusive totalDigits fractionDigits
+                          explicitTimezone assertion minScale maxScale]
+        .freeze
+
       BOOLEAN_VALUES = %w[true false 1 0].freeze
       PROCESS_CONTENTS = %w[strict lax skip].freeze
       FORM_VALUES = %w[qualified unqualified].freeze
@@ -299,15 +305,16 @@ module Moxml
           Emoticons TransportAndMapSymbols AlchemicalSymbols
         ].freeze
 
-        def valid?(pattern)
-          Parser.new(pattern.to_s).valid?
+        def valid?(pattern, version = "1.0")
+          Parser.new(pattern.to_s, version).valid?
         end
 
         class Parser
-          def initialize(pattern)
+          def initialize(pattern, version = "1.0")
             @s = pattern
             @i = 0
             @len = pattern.length
+            @xsd11 = version.to_s == "1.1"
           end
 
           def valid?
@@ -428,6 +435,8 @@ module Moxml
 
             group = false
             if peek == "-"
+              return false if @xsd11 && peek(1) == "-"
+
               @i += 1
               group = true
             end
@@ -443,7 +452,7 @@ module Moxml
                 group = true
                 next
               end
-              if peek == "-" && peek(1) == "-"
+              if !@xsd11 && peek == "-" && peek(1) == "-"
                 @i += 1
                 group = true
                 next
@@ -466,7 +475,8 @@ module Moxml
             end
             return false if peek == "]"
 
-            if peek == "-" && peek(1) != "]" && peek(1) != "["
+            if @xsd11 && peek == "-" && peek(1) != "]" &&
+                peek(1) != "[" && peek(1) != "-"
               @i += 1
               return true
             end
@@ -661,13 +671,69 @@ module Moxml
         def version_excluded?(node)
           min = namespaced_attr(node, VC_NS, "minVersion")
           max = namespaced_attr(node, VC_NS, "maxVersion")
-          return false unless min || max
+          if min || max
+            version = node_effective_version(node)
+            return true if min && version_compare(min.value, version).positive?
+            return true if max && version_compare(version, max.value).positive?
+          end
+          return false unless node_effective_version(node) == "1.1"
 
-          version = node_effective_version(node)
-          return true if min && version_compare(min.value, version).positive?
-          return true if max && version_compare(version, max.value).positive?
+          vc_condition_excluded?(node)
+        end
 
+        # XSD 1.1 §4.2.2 conditional inclusion: type/facet availability
+        # annotations on a schema component. Only evaluated under the
+        # 1.1 processor posture.
+        def vc_condition_excluded?(node)
+          available = namespaced_attr(node, VC_NS, "typeAvailable")
+          unavailable = namespaced_attr(node, VC_NS, "typeUnavailable")
+          facet_avail = namespaced_attr(node, VC_NS, "facetAvailable")
+          facet_unavail = namespaced_attr(node, VC_NS, "facetUnavailable")
+          if available
+            tokens = available.value.to_s.strip.split(Moxml::RactorLocal.regexp(/[ \t\r\n]+/)).reject(&:empty?)
+            return true unless tokens.all? { |q| vc_type_available?(node, q) }
+          end
+          if unavailable
+            tokens = unavailable.value.to_s.strip.split(Moxml::RactorLocal.regexp(/[ \t\r\n]+/)).reject(&:empty?)
+            return true unless tokens.any? { |q| !vc_type_available?(node, q) }
+          end
+          if facet_avail
+            tokens = facet_tokens(facet_avail.value)
+            return true unless tokens.all? { |f| VC_FACET_NAMES.include?(f) }
+          end
+          if facet_unavail
+            tokens = facet_tokens(facet_unavail.value)
+            return true unless tokens.any? { |f| !VC_FACET_NAMES.include?(f) }
+          end
           false
+        end
+
+        def facet_tokens(value)
+          value.to_s.split(Moxml::RactorLocal.regexp(/[ \t\r\n]+/)).reject(&:empty?)
+            .map { |token| token.split(",", 2).first.to_s.split(":").last }
+        end
+
+        def vc_type_available?(node, token)
+          qname = resolve_qname(token, node)
+          return false unless qname.is_a?(String)
+
+          if qname.start_with?("{#{XSD_NS}}")
+            return BUILTIN_TYPES.include?(local_part(qname))
+          end
+
+          current = node
+          current = current.parent while current && current.name != "schema" && current.parent
+          return false unless current
+
+          target = plain_attr(current, "targetNamespace").to_s
+          ns = namespace_part(qname)
+          local = local_part(qname)
+          return false unless ns == target || (ns.empty? && target.empty?)
+
+          xs_children(current).any? do |c|
+            %w[simpleType complexType].include?(c.name) &&
+              plain_attr(c, "name") == local
+          end
         end
 
         def node_effective_version(node)
@@ -976,7 +1042,7 @@ module Moxml
         def parse_file(path)
           return nil unless File.file?(path)
 
-          @context.parse(File.read(path)).root
+          @context.parse(Moxml::XSD.read_schema_file(path)).root
         rescue StandardError
           nil
         end
@@ -1541,6 +1607,18 @@ module Moxml
             add("scc-complexType", "complexType may contain only one content model")
           end
           if content.any?
+            wrapper = content.first
+            type_mixed = plain_attr(node, "mixed")
+            content_mixed = plain_attr(wrapper, "mixed") if wrapper.name == "complexContent"
+            if type_mixed && content_mixed &&
+                boolean_lexical?(type_mixed) && boolean_lexical?(content_mixed)
+              type_true = %w[true 1].include?(collapse(type_mixed))
+              content_true = %w[true 1].include?(collapse(content_mixed))
+              if type_true != content_true
+                add("ct-props-correct",
+                    "complexType @mixed conflicts with complexContent @mixed")
+              end
+            end
             others = content_kids - content
             others.each do |other|
               if other.name == "assert"
@@ -1758,6 +1836,9 @@ module Moxml
               if bq == "{#{XSD_NS}}anySimpleType"
                 add("cos-st-restricts",
                     "a simpleType restriction base must not be xs:anySimpleType")
+              elsif bq == "{#{XSD_NS}}anyAtomicType"
+                add("cos-st-restricts",
+                    "a simpleType restriction base must not be xs:anyAtomicType")
               end
             end
             inline_bases.each do |st|
@@ -1793,7 +1874,12 @@ module Moxml
             elsif inline.size > 1
               add("scc-list", "list may carry only one inline itemType simpleType")
             end
-            check_qname_attr(node, "itemType") if has_item
+            if has_item
+              iq = check_qname_attr(node, "itemType")
+              if iq == "{#{XSD_NS}}anyAtomicType"
+                add("scc-list", "xs:anyAtomicType cannot be the item type of a list")
+              end
+            end
             inline.each { |st| check_declaration(st, unit, global: false) }
             kids.each do |child|
               next if child.name == "simpleType"
@@ -1808,6 +1894,12 @@ module Moxml
             inline = kids.select { |k| k.name == "simpleType" }
             if (members.nil? || members.empty?) && inline.empty?
               add("scc-union", "union requires @memberTypes or inline simpleTypes")
+            end
+            (members || []).each do |(_, mq)|
+              next unless mq == "{#{XSD_NS}}anyAtomicType"
+
+              add("scc-union",
+                  "xs:anyAtomicType cannot be a union member type")
             end
             inline.each { |st| check_declaration(st, unit, global: false) }
             kids.each do |child|
@@ -1834,6 +1926,16 @@ module Moxml
             if content_kids.size != 1 ||
                 !%w[sequence choice all].include?(content_kids.first&.name)
               add("scc-group", "a named group must contain exactly one model group")
+            end
+            if content_kids.size == 1 &&
+                %w[sequence choice all].include?(content_kids.first.name)
+              %w[minOccurs maxOccurs].each do |attr|
+                value = plain_attr(content_kids.first, attr)
+                if value && collapse(value) != "1"
+                  add("scc-group",
+                      "the model group of a named group definition cannot carry @#{attr} other than 1")
+                end
+              end
             end
             content_kids.each do |child|
               if %w[sequence choice all].include?(child.name)
@@ -2515,6 +2617,9 @@ module Moxml
           check_identity_constraint_integrity
           check_element_consistency
           check_attribute_integrity
+          check_particle_upa
+          check_simple_type_cycles
+          check_simple_type_notation_rules
         end
 
         def identity_constraint_declarations
@@ -2581,6 +2686,8 @@ module Moxml
 
             type_node = decl[:node]
             particles = content_particles(type_node)
+            base_particles = extension_base_particles(type_node, {})
+            particles = base_particles + particles
             next if particles.empty?
 
             seen = {}
@@ -2593,7 +2700,126 @@ module Moxml
               add("cos-element-consistent",
                   "element '#{local_part(qname)}' is declared with inconsistent types in one content model")
             end
+            wildcards = content_wildcards(particles)
+            wildcards.each do |any_node|
+              next if plain_attr(any_node, "processContents") == "skip"
+
+              seen.each_key do |qname|
+                global = @globals[:element][qname]
+                next unless global
+                next unless wildcard_admits_child?(any_node, qname)
+
+                local_node = content_element_particles(particles).find do |p|
+                  element_particle_qname(p) == qname
+                end
+                next unless local_node
+
+                local_alts = element_alternatives_key(local_node)
+                global_alts = element_alternatives_key(global)
+                next if local_alts == global_alts
+
+                add("cos-element-consistent",
+                    "element '#{local_part(qname)}' type table conflicts with a wildcard-admitted global declaration")
+              end
+            end
           end
+        end
+
+        def content_element_particles(particles, visited = {}, out = [])
+          particles.each do |particle|
+            case particle.name
+            when "element"
+              out << particle
+            when "sequence", "choice", "all"
+              content_element_particles(xs_children(particle), visited, out)
+            when "group"
+              ref = plain_attr(particle, "ref")
+              q = ref && resolve_qname(ref, particle)
+              group = q.is_a?(String) ? @globals[:group][q] : nil
+              next unless group
+              next if visited[group.object_id]
+
+              visited[group.object_id] = true
+              inner = xs_children(group).find do |c|
+                %w[all choice sequence].include?(c.name)
+              end
+              content_element_particles([inner], visited, out) if inner
+            end
+          end
+          out
+        end
+
+        def content_wildcards(particles, visited = {}, out = [])
+          particles.each do |particle|
+            case particle.name
+            when "any"
+              out << particle
+            when "sequence", "choice", "all"
+              content_wildcards(xs_children(particle), visited, out)
+            when "group"
+              ref = plain_attr(particle, "ref")
+              q = ref && resolve_qname(ref, particle)
+              group = q.is_a?(String) ? @globals[:group][q] : nil
+              next unless group
+              next if visited[group.object_id]
+
+              visited[group.object_id] = true
+              inner = xs_children(group).find do |c|
+                %w[all choice sequence].include?(c.name)
+              end
+              content_wildcards([inner], visited, out) if inner
+            end
+          end
+          out
+        end
+
+        def wildcard_admits_child?(any_node, qname)
+          ns = namespace_part(qname).to_s
+          unit = owner_unit(any_node)
+          tns = unit&.tns.to_s
+          not_ns = plain_attr(any_node, "notNamespace")
+          if not_ns && !not_ns.to_s.strip.empty?
+            not_ns.to_s.split(Moxml::RactorLocal.regexp(/[ \t\r\n]+/)).each do |tok|
+              return false if tok == "##local" && ns.empty?
+              return false if tok == "##targetNamespace" && ns == tns
+              return false if tok == ns
+            end
+            return true
+          end
+          grammar = plain_attr(any_node, "namespace").to_s.strip
+          return true if grammar.empty? || grammar == "##any"
+          return ns.empty? if grammar == "##local"
+          if grammar == "##targetNamespace"
+            return !tns.empty? && ns == tns
+          end
+          return !ns.empty? && ns != tns if grammar == "##other"
+
+          grammar.split(Moxml::RactorLocal.regexp(/[ \t\r\n]+/)).any? do |tok|
+            (tok == "##local" && ns.empty?) ||
+              (tok == "##targetNamespace" && !tns.empty? && ns == tns) ||
+              tok == ns
+          end
+        end
+
+        # Particles inherited through a complexContent extension chain
+        # join the derived type's content model for EDC purposes.
+        def extension_base_particles(type_node, seen)
+          return [] if seen[type_node.object_id]
+
+          seen[type_node.object_id] = true
+          kids = xs_children(type_node)
+          wrapper = kids.find { |c| c.name == "complexContent" }
+          return [] unless wrapper
+
+          deriv = xs_children(wrapper).find { |c| c.name == "extension" }
+          return [] unless deriv
+
+          base_q = resolve_qname(plain_attr(deriv, "base").to_s, deriv)
+          base_node = base_q.is_a?(String) ? @globals[:complexType][base_q] : nil
+          return [] unless base_node
+
+          extension_base_particles(base_node, seen) +
+            content_particles(base_node)
         end
 
         def collect_content_elements(particles, seen, visited_groups)
@@ -2604,6 +2830,18 @@ module Moxml
               next unless qname
 
               (seen[qname] ||= []) << element_particle_type(particle)
+              if plain_attr(particle, "ref")
+                subst = substitution_members_map
+                substitution_closure(qname, subst).each do |member|
+                  next if member == qname
+
+                  member_node = @globals[:element][member]
+                  next unless member_node
+                  next if %w[true 1].include?(plain_attr(member_node, "abstract").to_s.strip)
+
+                  (seen[member] ||= []) << element_decl_type_key(member_node)
+                end
+              end
             when "group"
               ref = plain_attr(particle, "ref")
               next unless ref
@@ -2656,18 +2894,123 @@ module Moxml
         end
 
         def element_decl_type_key(decl)
-          type_attr = plain_attr(decl, "type")
-          if type_attr && !type_attr.to_s.empty?
-            q = resolve_qname(type_attr, decl)
-            return q.is_a?(String) ? q : :unknown
+          type_key = begin
+            type_attr = plain_attr(decl, "type")
+            if type_attr && !type_attr.to_s.empty?
+              q = resolve_qname(type_attr, decl)
+              q.is_a?(String) ? q : :unknown
+            else
+              inline = xs_children(decl).find do |c|
+                %w[simpleType complexType].include?(c.name)
+              end
+              inline ? "inline:#{inline.object_id}" : :any
+            end
           end
-          inline = xs_children(decl).find do |c|
-            %w[simpleType complexType].include?(c.name)
+          alternatives = xs_children(decl).select { |c| c.name == "alternative" }
+          return type_key if alternatives.empty?
+
+          alt_keys = alternatives.map do |alt|
+            test = plain_attr(alt, "test").to_s
+            atype = plain_attr(alt, "type")
+            key = if atype && !atype.to_s.empty?
+                    resolve_qname(atype, alt)
+                  else
+                    inline = xs_children(alt).find { |c| ["complexType", "simpleType"].include?(c.name) }
+                    inline ? "inline:#{inline.object_id}" : :any
+                  end
+            "#{test}=>#{key}"
           end
-          inline ? "inline:#{inline.object_id}" : :any
+          [type_key, alt_keys]
         end
 
-        # ---- attribute integrity ----
+        def element_alternatives_key(decl)
+          xs_children(decl).select { |c| c.name == "alternative" }.map do |alt|
+            test = plain_attr(alt, "test").to_s
+            atype = plain_attr(alt, "type")
+            key = if atype && !atype.to_s.empty?
+                    resolve_qname(atype, alt)
+                  else
+                    inline = xs_children(alt).find { |c| ["complexType", "simpleType"].include?(c.name) }
+                    inline ? "inline:#{inline.object_id}" : :any
+                  end
+            "#{test}=>#{key}"
+          end
+        end
+
+        def substitution_type_compatible?(derived, base)
+          return true if derived == base
+          return true if base == :any
+          return false if derived == :any
+
+          if derived.is_a?(String) && base.is_a?(String)
+            derives_from_type_qname?(derived, base, 0)
+          else
+            true
+          end
+        end
+
+        def derives_from_type_qname?(derived, base, depth)
+          return false if depth > 16
+          return true if derived == base
+
+          if derived.start_with?("{#{XSD_NS}}")
+            return builtin_derives_from?(local_part(derived), local_part(base))
+          end
+
+          node = @globals[:simpleType][derived] || @globals[:complexType][derived]
+          return false unless node
+
+          bodies = if @globals[:simpleType][derived]
+                     [xs_children(node).find { |c| c.name == "restriction" }]
+                   else
+                     content_derivs = xs_children(node).select do |c|
+                       %w[simpleContent complexContent].include?(c.name)
+                     end
+                     content_derivs.filter_map do |c|
+                       xs_children(c).find { |d| ["restriction", "extension"].include?(d.name) }
+                     end
+                   end
+          bodies.compact.any? do |body|
+            base_attr = plain_attr(body, "base")
+            next false unless base_attr && !base_attr.empty?
+
+            q = resolve_qname(base_attr, body)
+            q.is_a?(String) && derives_from_type_qname?(q, base, depth + 1)
+          end
+        end
+
+        def builtin_derives_from?(derived, base)
+          chains = {
+            "string" => [],
+            "normalizedString" => %w[string],
+            "token" => %w[normalizedString string],
+            "language" => %w[token normalizedString string],
+            "Name" => %w[token normalizedString string],
+            "NCName" => %w[Name token normalizedString string],
+            "ID" => %w[NCName Name token normalizedString string],
+            "IDREF" => %w[NCName Name token normalizedString string],
+            "ENTITY" => %w[NCName Name token normalizedString string],
+            "NMTOKEN" => %w[token normalizedString string],
+            "integer" => %w[decimal],
+            "long" => %w[integer decimal],
+            "int" => %w[long integer decimal],
+            "short" => %w[int long integer decimal],
+            "byte" => %w[short int long integer decimal],
+            "nonNegativeInteger" => %w[integer decimal],
+            "positiveInteger" => %w[nonNegativeInteger integer decimal],
+            "unsignedLong" => %w[nonNegativeInteger integer decimal],
+            "unsignedInt" => %w[unsignedLong nonNegativeInteger integer decimal],
+            "unsignedShort" => %w[unsignedInt unsignedLong nonNegativeInteger integer decimal],
+            "unsignedByte" => %w[unsignedShort unsignedInt unsignedLong nonNegativeInteger integer decimal],
+            "nonPositiveInteger" => %w[integer decimal],
+            "negativeInteger" => %w[nonPositiveInteger integer decimal],
+          }
+          chain = chains[derived]
+          return false unless chain
+
+          chain.include?(base) || base == "anySimpleType" || base == "anyAtomicType"
+        end
+
         def check_attribute_integrity
           @declarations.each do |decl|
             next unless decl[:kind] == "attributeGroup"
@@ -3033,6 +3376,20 @@ module Moxml
                     "@substitutionGroup '#{tok}' does not resolve to a global element")
               end
             end
+            if unit && version_of(unit) == "1.1" && tokens.size > 1
+              member_type = element_decl_type_key(node)
+              tokens.each do |tok|
+                hq = resolve_qname(tok, node)
+                head_node = hq.is_a?(String) ? @globals[:element][hq] : nil
+                next unless head_node
+
+                head_type = element_decl_type_key(head_node)
+                next if substitution_type_compatible?(member_type, head_type)
+
+                add("cos-equiv-derived-ok",
+                    "element type is not validly substitutable for substitution group head '#{tok}'")
+              end
+            end
           end
 
           inline = xs_children(node).find do |c|
@@ -3091,6 +3448,10 @@ module Moxml
             type = check_type_reference(node, unit, "type", simple_only: true)
           end
           if type.is_a?(String)
+            if notation_qname?(type) && unit && version_of(unit) == "1.1"
+              add("enumeration-required",
+                  "xs:NOTATION is not allowed directly as an attribute type")
+            end
             check_attribute_value_constraint(node, unit, type)
           end
           # An attribute declaration whose target namespace is the
@@ -3113,17 +3474,88 @@ module Moxml
         def check_value_constraint(node, _unit, type_qname)
           value = plain_attr(node, "default") || plain_attr(node, "fixed")
           return if value.nil?
-
           return unless type_qname.is_a?(String)
-          return unless type_qname.start_with?("{#{XSD_NS}}")
 
-          builtin = local_part(type_qname)
-          return unless BuiltinLexical.names.include?("xs:#{builtin}")
-
-          normalized = normalize_for_type(builtin, value)
-          unless BuiltinLexical.valid?("xs:#{builtin}", normalized)
+          unless simple_value_valid?(value, type_qname, node, 0)
             add("scc-value-constraint",
-                "value constraint '#{value}' is not a valid lexical of xs:#{builtin}")
+                "value constraint '#{value}' does not satisfy its simple type")
+          end
+        end
+
+        # Checks a default/fixed value against the simple type named
+        # by +type_qname+: builtin lexical space, restriction base
+        # chain, list items and every enumeration facet in the chain.
+        # Unresolvable/unknown and non-simple types vouch (the
+        # separate reference checks own dangling names).
+        def simple_value_valid?(value, type_qname, node, depth)
+          return true if depth > 16
+          return true unless type_qname.is_a?(String)
+
+          if type_qname.start_with?("{#{XSD_NS}}")
+            builtin = local_part(type_qname)
+            return true unless BuiltinLexical.names.include?("xs:#{builtin}")
+
+            normalized = normalize_for_type(builtin, value.to_s)
+            return BuiltinLexical.valid?("xs:#{builtin}", normalized)
+          end
+          simple_node = @globals[:simpleType][type_qname]
+          return true unless simple_node
+
+          simple_node_value_valid?(value, simple_node, node, depth + 1)
+        end
+
+        def simple_node_value_valid?(value, simple_node, node, depth)
+          return true if depth > 16
+
+          body = xs_children(simple_node).find do |c|
+            %w[restriction list union].include?(c.name)
+          end
+          return true unless body
+
+          case body.name
+          when "restriction"
+            base = plain_attr(body, "base")
+            base_ok = if base && !base.empty?
+                        qname = resolve_qname(base, body)
+                        simple_value_valid?(value, qname, node, depth + 1)
+                      else
+                        inline = xs_children(body).find { |c| c.name == "simpleType" }
+                        inline ? simple_node_value_valid?(value, inline, node, depth + 1) : true
+                      end
+            return false unless base_ok
+
+            enums = xs_children(body).select { |c| c.name == "enumeration" }
+            return true if enums.empty?
+
+            normalized = collapse(value)
+            enums.any? { |facet| collapse(plain_attr(facet, "value")) == normalized }
+          when "list"
+            item = plain_attr(body, "itemType")
+            if item && !item.empty?
+              qname = resolve_qname(item, body)
+              items = value.to_s.split(Moxml::RactorLocal.regexp(/[ \t\r\n]+/))
+                .reject(&:empty?)
+              return true if items.empty?
+
+              items.all? { |item| simple_value_valid?(item, qname, node, depth + 1) }
+            else
+              inline = xs_children(body).find { |c| c.name == "simpleType" }
+              return true unless inline
+
+              items = value.to_s.split(Moxml::RactorLocal.regexp(/[ \t\r\n]+/))
+                .reject(&:empty?)
+              items.all? { |item| simple_node_value_valid?(item, inline, node, depth + 1) }
+            end
+          when "union"
+            members = qname_list(body, "memberTypes") || []
+            members.any? do |(_, qname)|
+              simple_value_valid?(value, qname, node, depth + 1)
+            end || xs_children(body).any? do |inline|
+              inline.name == "simpleType" &&
+                simple_node_value_valid?(value, inline, node, depth + 1)
+            end
+          else
+            true
           end
         end
 
@@ -3425,6 +3857,239 @@ module Moxml
                 add("cos-ct-extends",
                     "a type with xs:all content cannot be extended in XSD 1.0")
               end
+              if version == "1.1" && base_kind_p == :all &&
+                  derived_kind != :all
+                add("cos-ct-extends",
+                    "an xs:all base content model can only be extended by xs:all in XSD 1.1")
+              end
+              if version == "1.1" && base_kind_p == :all &&
+                  derived_kind == :all
+                check_all_extension(base_particle, derived_particle, base_node)
+              end
+            elsif version == "1.1" && derived_particle &&
+                particle_kind(derived_particle) == :all &&
+                (mn = plain_attr(derived_particle, "minOccurs")) &&
+                collapse(mn) != "1"
+              add("cos-ct-extends",
+                  "an xs:all extension particle must have minOccurs=1")
+            end
+          end
+        end
+
+        # UPA ambiguity between element particles and substitution
+        # groups in one model group: the admitted-name sets (the
+        # particle's own element plus every transitive substitution
+        # member) must not intersect unless both particles name the
+        # same element with the same type signature (a repeated
+        # same-name, same-type particle is legal). Wildcard pairs
+        # whose namespace constraints overlap are ambiguous too.
+        def check_particle_upa
+          map = substitution_members_map
+          @declarations.each do |decl|
+            next unless %w[complexType complexType_local].include?(decl[:kind])
+
+            check_group_upa_walk(decl[:node], map, {})
+          end
+        end
+
+        def substitution_members_map
+          @substitution_members_map ||= begin
+            map = Hash.new { |h, k| h[k] = [] }
+            @globals[:element].each do |qname, node|
+              head = plain_attr(node, "substitutionGroup")
+              next if head.nil? || head.empty?
+
+              unit = owner_unit(node)
+              tokens = if unit && version_of(unit) == "1.1"
+                         head.to_s.split(Moxml::RactorLocal.regexp(/[ \t\r\n]+/))
+                       else
+                         [head]
+                       end
+              tokens.reject(&:empty?).each do |tok|
+                hq = resolve_qname(tok, node)
+                next unless hq.is_a?(String)
+
+                head_node = @globals[:element][hq]
+                block = head_node ? plain_attr(head_node, "block").to_s : ""
+                next if block.split(Moxml::RactorLocal.regexp(/[ \t\r\n]+/))
+                  .any? { |btok| %w[#all substitution].include?(btok) }
+
+                map[hq] << qname
+              end
+            end
+            map
+          end
+        end
+
+        def substitution_closure(qname, map, seen = {})
+          return [] if seen[qname]
+
+          seen[qname] = true
+          out = [qname]
+          map[qname].each { |m| out.concat(substitution_closure(m, map, seen)) }
+          out.uniq
+        end
+
+        def check_group_upa_walk(node, map, visited)
+          return if visited[node.object_id]
+
+          visited[node.object_id] = true
+          xs_children(node).each do |child|
+            if %w[sequence choice all].include?(child.name)
+              check_group_upa([child], map)
+              check_group_upa_walk(child, map, visited)
+            elsif child.name == "group"
+              ref = plain_attr(child, "ref")
+              q = ref && resolve_qname(ref, child)
+              group = q.is_a?(String) ? @globals[:group][q] : nil
+              if group
+                inner = xs_children(group).find do |c|
+                  %w[sequence choice all].include?(c.name)
+                end
+                check_group_upa([inner], map) if inner
+                check_group_upa_walk(group, map, visited)
+              end
+            else
+              check_group_upa_walk(child, map, visited)
+            end
+          end
+        end
+
+        def check_group_upa(groups, map)
+          groups.each do |group|
+            next unless group
+
+            kids = xs_children(group).reject { |c| c.name == "annotation" }
+            elements = kids.select { |c| c.name == "element" }
+            wildcards = kids.select { |c| c.name == "any" }
+            element_sets = elements.filter_map do |particle|
+              q = element_particle_qname(particle)
+              next unless q
+
+              [particle, q, substitution_closure(q, map), element_particle_type(particle)]
+            end
+            deterministic = group.name != "all" &&
+              elements.all? do |particle|
+                occur_value_for(particle, "minOccurs") == 1 &&
+                  occur_value_for(particle, "maxOccurs") == 1
+              end
+            element_sets.each_with_index do |a, i|
+              element_sets[(i + 1)..].each_with_index do |b, offset|
+                next if deterministic
+                next if group.name != "all" && offset.positive?
+
+                overlap = a[2] & b[2]
+                next if overlap.empty?
+                next if a[1] == b[1] && a[3] == b[3]
+
+                add("cos-nonambig",
+                    "element particles '#{local_part(a[1])}' and " \
+                    "'#{local_part(b[1])}' overlap in the same model group")
+                break
+              end
+            end
+            next unless group.name == "all"
+
+            wildcards.each_with_index do |a, i|
+              wildcards[(i + 1)..].each do |b|
+                next unless wildcards_overlap?(a, b)
+
+                add("cos-nonambig",
+                    "wildcard particles overlap in the same model group")
+                break
+              end
+            end
+          end
+        end
+
+        def occur_value_for(particle, attr)
+          value = plain_attr(particle, attr)
+          return 1 if value.nil? || value.empty?
+          return :unbounded if value == "unbounded"
+
+          Integer(value, 10)
+        rescue ArgumentError
+          1
+        end
+
+        def wildcards_overlap?(left, right)
+          pa = wildcard_namespace_expr(left)
+          pb = wildcard_namespace_expr(right)
+          case [pa[0], pb[0]]
+          when ["any", "any"], ["any", "except"], ["except", "any"],
+               ["except", "except"]
+            true
+          when ["except", "list"]
+            pb[1].any? { |uri| !pa[1].include?(uri) }
+          when ["list", "except"]
+            pa[1].any? { |uri| !pb[1].include?(uri) }
+          when ["list", "list"]
+            !(pa[1] & pb[1]).empty?
+          else
+            false
+          end
+        end
+
+        def wildcard_namespace_expr(node)
+          not_ns = plain_attr(node, "notNamespace")
+          if not_ns && !not_ns.to_s.strip.empty?
+            return ["except", not_ns.to_s.split(Moxml::RactorLocal.regexp(/[ \t\r\n]+/))]
+          end
+
+          ns = plain_attr(node, "namespace").to_s.strip
+          return ["any", []] if ns.empty? || ns == "##any"
+          return ["except", ["##targetNamespace", "##local"]] if ns == "##other"
+
+          ["list", ns.split(Moxml::RactorLocal.regexp(/[ \t\r\n]+/))]
+        end
+
+        def check_all_extension(base_particle, derived_particle, _base_node)
+          %w[minOccurs maxOccurs].each do |attr|
+            base_val = plain_attr(base_particle, attr)
+            derived_val = plain_attr(derived_particle, attr)
+            base_val = collapse(base_val) if base_val
+            derived_val = collapse(derived_val) if derived_val
+            base_val ||= "1"
+            derived_val ||= "1"
+            if base_val != derived_val
+              add("cos-ct-extends",
+                  "an xs:all extension particle must repeat the base particle's @#{attr}")
+              return
+            end
+          end
+          base_kids = xs_children(base_particle).reject { |c| c.name == "annotation" }
+          derived_kids = xs_children(derived_particle).reject { |c| c.name == "annotation" }
+          map = substitution_members_map
+          base_names = base_kids.filter_map do |c|
+            next unless c.name == "element"
+
+            q = element_particle_qname(c)
+            q ? [q, substitution_closure(q, map)] : nil
+          end
+          derived_names = derived_kids.filter_map do |c|
+            next unless c.name == "element"
+
+            q = element_particle_qname(c)
+            q ? [q, substitution_closure(q, map)] : nil
+          end
+          base_names.each do |bq, bcl|
+            derived_names.each do |dq, dcl|
+              next if (bcl & dcl).empty? && bq != dq
+
+              add("cos-nonambig",
+                  "an xs:all extension redeclares or overlaps element '#{local_part(dq)}'")
+              return
+            end
+          end
+          base_wild = base_kids.select { |c| c.name == "any" }
+          derived_wild = derived_kids.select { |c| c.name == "any" }
+          base_wild.each do |bw|
+            derived_wild.each do |dw|
+              next unless wildcards_overlap?(bw, dw)
+
+              add("cos-nonambig",
+                  "an xs:all extension redeclares overlapping wildcards")
+              return
             end
           end
         end
@@ -3510,6 +4175,128 @@ module Moxml
 
           unit = owner_unit(node)
           "{#{unit&.tns}}#{collapse(name)}"
+        end
+
+        # Every reference edge a global simpleType's body declares
+        # joins the derivation graph: a cycle through restriction,
+        # list or union is never a valid derivation (simple017-020,
+        # IBM S3_16_2).
+        def check_simple_type_cycles
+          active_xsd11 = @version_override == "1.1" ||
+            @units&.any? { |unit| version_of(unit) == "1.1" }
+          return unless active_xsd11
+
+          graph = {}
+          redefined = {}
+          @globals[:simpleType].each do |qname, node|
+            redefined[qname] = true if inside_redefine?(node)
+          end
+          @globals[:simpleType].each do |qname, node|
+            next if redefined[qname]
+
+            body = xs_children(node).find do |c|
+              %w[restriction list union].include?(c.name)
+            end
+            next unless body
+
+            edges = []
+            case body.name
+            when "restriction"
+              base = plain_attr(body, "base")
+              edges << resolve_qname(base, body) if base && !base.empty?
+            when "list"
+              item = plain_attr(body, "itemType")
+              edges << resolve_qname(item, body) if item && !item.empty?
+            when "union"
+              (qname_list(body, "memberTypes") || []).each do |(_, q)|
+                edges << q if q.is_a?(String)
+              end
+            end
+            graph[qname] = edges.select do |q|
+              @globals[:simpleType].key?(q) && !redefined[q]
+            end
+          end
+
+          visiting = {}
+          done = {}
+          reported = {}
+          detect = lambda do |q|
+            visiting[q] = true
+            graph[q].each do |nxt|
+              if visiting[nxt]
+                unless reported[nxt]
+                  reported[nxt] = true
+                  add("st-props-correct",
+                      "circular simpleType definition involving '#{local_part(nxt)}'")
+                end
+              elsif !done[nxt]
+                detect.call(nxt)
+              end
+            end
+            visiting.delete(q)
+            done[q] = true
+          end
+          graph.each_key { |q| detect.call(q) unless done[q] }
+        end
+
+        def notation_qname?(qname)
+          qname.is_a?(String) && qname == "{#{XSD_NS}}NOTATION"
+        end
+
+        def check_notation_restriction(body)
+          base = plain_attr(body, "base")
+          return unless base && !base.empty?
+
+          qname = resolve_qname(base, body)
+          return unless notation_qname?(qname)
+
+          enums = xs_children(body).select { |c| c.name == "enumeration" }
+          if enums.empty?
+            add("enumeration-required",
+                "a restriction of xs:NOTATION must carry an enumeration facet")
+            return
+          end
+          enums.each do |facet|
+            raw = plain_attr(facet, "value").to_s.strip
+            resolved = resolve_qname(raw, facet)
+            unless resolved.is_a?(String) && @globals[:notation].key?(resolved)
+              add("enumeration-required",
+                  "xs:NOTATION enumeration value '#{raw}' is not a declared notation")
+            end
+          end
+        end
+
+        def check_simple_type_notation_rules
+          @globals[:simpleType].each_value do |node|
+            unit = owner_unit(node)
+            next unless unit && version_of(unit) == "1.1"
+
+            body = xs_children(node).find do |c|
+              %w[restriction list union].include?(c.name)
+            end
+            next unless body
+
+            case body.name
+            when "restriction"
+              check_notation_restriction(body)
+            when "list"
+              item = plain_attr(body, "itemType")
+              next unless item && !item.empty?
+
+              qname = resolve_qname(item, body)
+              if notation_qname?(qname)
+                add("scc-list",
+                    "xs:NOTATION cannot be the item type of a list")
+              end
+            when "union"
+              (qname_list(body, "memberTypes") || []).each do |(_, qname)|
+                next unless notation_qname?(qname)
+
+                add("scc-union",
+                    "xs:NOTATION cannot be a union member type")
+              end
+            end
+          end
         end
 
         def check_simple_type_references(node, _unit)
@@ -3631,6 +4418,23 @@ module Moxml
         end
 
         def check_identity_constraint_references(node, _unit)
+          ref = plain_attr(node, "ref")
+          if ref && !ref.empty?
+            qname = check_qname_attr(node, "ref")
+            if qname.is_a?(String)
+              target = @declarations.find do |decl|
+                decl[:kind] == "identity_constraint" && decl[:qname] == qname
+              end
+              if target.nil?
+                add("scc-identity-constraint",
+                    "@ref '#{ref}' does not resolve to an identity constraint")
+              elsif target[:ic_type] != node.name
+                add("src-identity-constraint",
+                    "@ref '#{ref}' refers to a #{target[:ic_type]} constraint, not a #{node.name}")
+              end
+            end
+            return
+          end
           return unless node.name == "keyref"
 
           refer = plain_attr(node, "refer")
@@ -3706,11 +4510,15 @@ module Moxml
             restriction = node.parent
             if restriction && restriction.name == "restriction"
               base_info = resolve_simple_base(restriction)
-              if base_info && !base_info[:union] &&
+              if base_info &&
                   !%w[dateTime dateTimeStamp time date gYearMonth gYear
                       gMonthDay gDay gMonth].include?(base_info[:primitive].to_s)
                 add("facet-applicability",
                     "the explicitTimezone facet is not applicable to its base type")
+              elsif base_info && base_info[:builtin] == "dateTimeStamp" &&
+                  value != "required"
+                add("facet-value",
+                    "explicitTimezone on dateTimeStamp must be 'required'")
               end
             end
             return
@@ -3734,7 +4542,7 @@ module Moxml
                   "'#{value}' is not preserve|replace|collapse for the whiteSpace facet")
             end
           when "pattern"
-            unless RegexSyntax.valid?(value)
+            unless RegexSyntax.valid?(value, unit && version_of(unit))
               add("pattern facet is not a valid XSD regular expression",
                   "'#{value}'")
             end

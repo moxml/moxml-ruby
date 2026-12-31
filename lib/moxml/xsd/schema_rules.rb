@@ -197,7 +197,8 @@ module Moxml
                                :attribute_default, :elements,
                                :attributes, :contents, :version,
                                :element_patterns, :attribute_patterns,
-                               :substitution_members, :self_contained)
+                               :substitution_members, :self_contained,
+                               :has_cta, :version_controlled)
 
       # Resolves a QName token against an element's in-scope
       # bindings. node.namespaces is adapter-divergent (some
@@ -358,12 +359,14 @@ module Moxml
           root = context.parse(schema_source).root
           return nil unless root&.name == "schema"
 
+          has_cta, version_controlled = schema_flags(root)
           index = SchemaIndex.new(
             root["targetNamespace"].to_s,
             root["elementFormDefault"] == "qualified",
             root["attributeFormDefault"] == "qualified",
             {}, {}, {}, schema_version(root), {}, {}, {},
-            self_contained.nil? ? composition_free?(root) : self_contained
+            self_contained.nil? ? composition_free?(root) : self_contained,
+            has_cta, version_controlled
           )
           child_elements(root).each do |decl|
             case decl.name
@@ -407,6 +410,29 @@ module Moxml
               attribute.name == "minVersion"
           end&.value
           declared.to_s.start_with?("1.1") ? "1.1" : "1.0"
+        end
+
+        # Tree-level facts the dismissal/post-validation paths need:
+        # whether any xs:alternative (CTA) is in play, and whether a
+        # non-root component carries a vc: conditional attribute. Both
+        # make the source-derived index an unreliable witness for the
+        # engine's verdicts: CTA picks a different type per instance
+        # (engine owns the selection), and vc:-pruned components are
+        # absent from the engine's compiled schema.
+        def schema_flags(root)
+          has_cta = false
+          version_controlled = false
+          walk = lambda do |node|
+            child_elements(node).each do |child|
+              has_cta = true if child.name == "alternative"
+              if child.attributes.any? { |a| a.namespace&.uri == VC_NS }
+                version_controlled = true
+              end
+              walk.call(child)
+            end
+          end
+          walk.call(root)
+          [has_cta, version_controlled]
         end
 
         # Index the pattern facets the dismissal may vouch with
@@ -498,7 +524,7 @@ module Moxml
             if (subject = lexical_subject(error.message))
               vouched[subject]
             elsif (sequence = content_model_subject(error.message))
-              sequence_vouched?(doc, index, *sequence)
+              !index.has_cta && sequence_vouched?(doc, index, *sequence)
             end
           end
         end
@@ -728,7 +754,9 @@ module Moxml
         def index_global_element(decl, index)
           name = decl["name"] or return
           qname = "{#{index.target_namespace}}#{name}"
-          index.elements[qname] = { nillable: decl["nillable"] == "true" }
+          index.elements[qname] = {
+            nillable: %w[true 1].include?(decl["nillable"].to_s.strip),
+          }
           if (head = decl["substitutionGroup"])
             register_substitution(head, decl, qname, index)
           end
@@ -817,6 +845,9 @@ module Moxml
                                  "ns" => in_scope_bindings(child) }
             when "any"
               model.any ||= wildcard_from(child)
+              if child["notQName"] || child["notNamespace"]
+                model.pure_sequence = false
+              end
             when "anyAttribute"
               model.any_attribute ||= wildcard_from(child)
             when "choice", "all"
