@@ -1,6 +1,5 @@
 # frozen_string_literal: true
 
-require "json"
 require "precono"
 
 # Precono autoloads its value classes (an autoload fires `require`, which
@@ -32,10 +31,88 @@ module Moxml
   module Diagnostics
     SOURCE = "moxml"
 
+    # Embedded (not read from profile.json) so loading Moxml never
+    # depends on the host process not stubbing File.read
+    # (moxml/moxml-ruby#953). profile.json stays the canonical copy.
     PROFILE = Precono::DeepFreeze.call(
-      ::JSON.parse(
-        File.read(File.expand_path("diagnostics/profile.json", __dir__)),
-      ),
+      {
+        "profile" => "moxml",
+        "profile_version" => "0.1.0",
+        "schema_version" => "0.1.0",
+        "source" => "moxml",
+        "description" => "Moxml — a unified XML manipulation library covering multiple parser engines (leptris, nokogiri, rexml, libxml).",
+        "code_prefixes" => [
+          "MOXML_",
+        ],
+        "codes" => {
+          "MOXML_ADAPTER_DEPRECATED" => {
+            "source" => "moxml",
+            "default_severity" => "warning",
+            "summary" => "A deprecated adapter was selected; guidance points at the governed adapter matrix.",
+            "doc_url" => "https://www.precono.org/docs/",
+          },
+          "MOXML_ADAPTER_FALLBACK" => {
+            "source" => "moxml",
+            "default_severity" => "warning",
+            "summary" => "The preferred leptris adapter is installed but unusable, so another adapter handles the operation.",
+            "doc_url" => "https://www.precono.org/docs/",
+          },
+          "MOXML_ENTITY_LOAD_NOOP" => {
+            "source" => "moxml",
+            "default_severity" => "warning",
+            "summary" => "EntityRegistry#load_html5/load_mathml/load_iso/load_all is a no-op because every entity set loads during initialize.",
+            "doc_url" => "https://www.precono.org/docs/",
+          },
+          "MOXML_PARSE_ERROR" => {
+            "source" => "moxml",
+            "default_severity" => "error",
+            "summary" => "Strict XML parsing failed; Moxml::ParseError carries line/column/source (and offset where the engine reports it).",
+            "doc_url" => "https://www.precono.org/docs/",
+          },
+          "MOXML_PARSE_DIAGNOSTIC" => {
+            "source" => "moxml",
+            "default_severity" => "warning",
+            "summary" => "A recover-mode parse diagnostic (one parse_diagnostics / parse_errors entry).",
+            "doc_url" => "https://www.precono.org/docs/",
+          },
+          "MOXML_VALIDATION_ERROR" => {
+            "source" => "moxml",
+            "default_severity" => "error",
+            "summary" => "Schema validation reported a finding (XSD, RELAX NG or Schematron) with message and line/column/path where the engine reports them.",
+            "doc_url" => "https://www.precono.org/docs/",
+          },
+          "MOXML_DTD_SYNTAX_ERROR" => {
+            "source" => "moxml",
+            "default_severity" => "error",
+            "summary" => "DTD syntax or well-formedness constraint violation in the DTD subset (declaration grammar, parameter-entity nesting, recursive entities).",
+            "doc_url" => "https://www.precono.org/docs/",
+          },
+          "MOXML_DTD_VALIDITY_ERROR" => {
+            "source" => "moxml",
+            "default_severity" => "error",
+            "summary" => "DTD validity constraint violation (element content, attributes, ID/IDREF, defaults, standalone declaration) with line/column/path where known.",
+            "doc_url" => "https://www.precono.org/docs/",
+          },
+        },
+        "extensions" => {
+          "moxml.adapter" => {
+            "type" => "string",
+            "description" => "Adapter name involved in the diagnostic, e.g. \"leptris\".",
+            "applies_to" => [
+              "Diagnostic",
+              "LogEvent",
+            ],
+          },
+        },
+        "channels" => [
+          {
+            "name" => "moxml.parse",
+            "level" => "info",
+            "source" => "moxml",
+            "description" => "XML document parsing telemetry.",
+          },
+        ],
+      },
     )
 
     HANDLER_KEY = :__moxml_diagnostics_handler__
