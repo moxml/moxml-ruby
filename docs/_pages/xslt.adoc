@@ -271,6 +271,106 @@ interim = phase_one.apply_to_string(source_doc)
 final = phase_two.apply_to_string(Moxml.new.parse(interim))
 ----
 
+=== Server-side migration and bounded-memory streaming
+
+Browser XSLT is being removed: Chrome 158 (2026-11-17) disables XSLT
+for Stable users outside Origin Trial/Enterprise Policy and Chrome 176
+(2027-08-17) ends those exceptions; Microsoft's server-side
+`XslCompiledTransform` is XSLT 1.0 only. moxml's pure-Ruby XSLT
+2.0/3.0 lane runs the same stylesheets server-side on every adapter.
+See `examples/xslt-migration/` for migration recipes and security
+guidance.
+
+==== Record-window streaming
+
+`Moxml::XSLT#stream_records` / `Moxml::XSLT.stream_records` (in
+`lib/moxml/xslt/record_streamer.rb`) transforms a large record-oriented
+XML source with memory bounded by the largest record, not the document
+size. It uses the adapter's bounded SAX IO lane to rebuild one matching
+record element at a time as a standalone XML fragment (injecting
+inherited namespace bindings), runs the normal compiled stylesheet on
+that record, and streams serialized output to a sink.
+
+[source,ruby]
+----
+sheet = Moxml::XSLT.compile(<<~XSL)
+  <xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="2.0">
+    <xsl:template match="/"><xsl:apply-templates select="*"/></xsl:template>
+    <xsl:template match="record">
+      <row id="{@id}" amount="{normalize-space(amount)}"/>
+    </xsl:template>
+  </xsl:stylesheet>
+XSL
+
+File.open("large-feed.xml") do |source|
+  File.open("rows.xml", "w") do |sink|
+    result = sheet.stream_records(
+      source,
+      sink: sink,
+      record: "record",          # String (QName/local name), Regexp or Proc
+      prolog: "<rows>",          # optional output framing
+      epilog: "</rows>",
+      separator: "\n",
+      max_record_bytes: 16 * 1024 * 1024, # per-record bound (default 32 MiB)
+    )
+    result.records           # => number of transformed records
+    result.largest_record_bytes
+    result.bytes_written
+  end
+end
+----
+
+`source` may be an XML String, an IO/StringIO (parsed via the adapter's
+chunked SAX IO lane where one exists: `:leptris` and `:nokogiri` read
+in bounded chunks; `:rexml` is bounded by the largest token), or a lazy
+Enumerator of XML chunks. `record` matches an element's qualified name,
+a name's local part (when the selector has no prefix), a Regexp, or a
+callable. Output is the concatenation of per-record results, optionally
+framed by `prolog`/`epilog` and joined by `separator`.
+
+NOTE: This is **record-window streaming**, not the XSLT 3.0 `xsl:stream`
+language feature. The stylesheet must be decomposable per record (rules
+matching the record or descendants; no whole-document lookahead such as
+`//` paths reaching ancestors/siblings or cross-record `key()`). It
+works with the existing XSLT 2.0/3.0 subset for each record.
+
+==== Streaming vs non-streaming construct matrix
+
+[cols="2,1,3"]
+|===
+| Construct / use | Record-window streaming | Notes
+
+| Template rules matching the record or descendants | ✅ streaming | Full XSLT 2.0/3.0 subset per record (sorting, grouping, regex, `xsl:function`, output methods).
+| `xsl:for-each`, `xsl:value-of`, AVTs, literal result elements, `xsl:attribute`, `xsl:choose`, `xsl:number` within one record | ✅ streaming | Scoped to the record fragment.
+| `document()` / `unparsed-text()` with local files or resolver | ✅ streaming | Resolve via stylesheet `base_uri` or `resolver`; restrict for untrusted stylesheets.
+| `xsl:result-document` | ⚠️ per-record | Secondary outputs created during each record transform; use the DOM API for whole-document secondary outputs.
+| Whole-document `/` template | ⚠️ per-record | The original feed root is not in the fragment; use a `/` → `xsl:apply-templates select="*"` entry template.
+| Cross-record `key()`, `//` reaching outside the current record, document-level totals/lookahead | ❌ not streaming | Use DOM `apply_to_string`; memory scales with document size.
+| `xsl:stream`, `xsl:source-document`, streaming `xsl:mode`, accumulators, `xsl:iterate`, `xsl:merge`, higher-order templates/components, maps/arrays as XSLT items | ❌ not implemented | This is the XSLT 3.0 subset gap; the compiler/lane has no streaming declarations today.
+| XSLT 1.0 native engine (`nokogiri`/`leptris`) | ✅ streaming | Per-record stylesheet runs through the bound stylesheet's XSLT 1.0 engine when applicable.
+|===
+
+==== Memory model and benchmark
+
+`RecordHandler` buffers only the current record fragment (and rejects
+it when it exceeds `max_record_bytes`); the output sink is written
+incrementally with no accumulated result document. DOM processing
+retains the full input tree and serialized output.
+
+Run the reproducible benchmark (same tool, two arms in separate
+processes):
+
+[source,sh]
+----
+ruby benchmark/xslt_streaming_bench.rb --records 200 --record-size 4096
+----
+
+It prints a Markdown table with elapsed seconds, output bytes and RSS
+for DOM (`apply_to_string`) vs record streaming (`stream_records`) and
+the raw JSON. Record the run's host/versions with any published claim;
+the script re-runs both arms from a generated lazy feed and writes
+output to the null device/sink.
+
 === Limitations
 
 * **Temporary trees.** A variable or parameter with content and no
