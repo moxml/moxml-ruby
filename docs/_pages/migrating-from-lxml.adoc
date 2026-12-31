@@ -1,0 +1,154 @@
+---
+title: Migrating from lxml
+nav_order: 16.2
+---
+
+== Migrating from lxml to moxml (Python)
+
+moxml-py binds the same processing model as the Ruby, Rust and
+TypeScript runtimes through PyO3 (abi3 wheels, Python >= 3.10). There
+are two migration paths: change the import to the opt-in
+`moxml.compat.lxml` facade for the smallest diff, or move to the
+native `moxml` API for spans, streaming, signatures and the complete
+model-facing surface.
+
+== Install
+
+[source,sh]
+----
+pip install moxml
+----
+
+== Path A — compatibility facade
+
+[source,python]
+----
+# before
+from lxml import etree
+
+# after
+import moxml.compat.lxml as etree
+from moxml.compat.lxml import html
+
+root = etree.fromstring('<record id="1042"><name>Ada</name></record>')
+print(root.xpath("//name")[0].text)   # Ada
+----
+
+The facade covers parsing, elements, `ElementTree`, XPath, XSD,
+RELAX NG, `iterparse`, CDATA/comments/PIs, and `html.fromstring`.
+Writes the public model builder cannot express raise
+`UnsupportedError` instead of emulating lxml. The full coverage table
+and difference list live in
+https://github.com/moxml/moxml-py/blob/main/docs/compat/lxml.md[moxml-py `docs/compat/lxml.md`].
+
+== Path B — native moxml API
+
+[source,python]
+----
+import moxml
+
+# Parses under the safe default policy: DOCTYPE rejected, entity and
+# depth limits applied. Open with allow_doctype=True only for trusted input.
+doc = moxml.parse('<catalog><item id="1"><name>Alpha</name></item></catalog>')
+
+hits = doc.xpath("//item/@id")            # XPathResult(kind="nodeset")
+print(hits.kind, [n.value for n in hits.nodes])   # nodeset ['1']
+print(doc.xpath("count(//item)").number)          # 1.0
+print(doc.css("catalog > item"))                   # [Node, ...]
+
+# Serialization (long-form empty elements by default)
+print(doc.to_xml())
+
+# Validation
+schema = moxml.XsdSchema(xsd_source)
+findings = schema.validate("<note><to>x</to></note>")   # [] = valid
+rng = moxml.RelaxNgSchema(rng_source)
+assert rng.valid(doc)
+# ISO Schematron is native in moxml-py:
+sch = moxml.SchematronSchema(schematron_source)
+assert sch.valid(doc)
+
+# Transform and canonicalize
+print(moxml.xslt_transform(doc, stylesheet_source))
+print(moxml.canonicalize_xml('<r b="2" a="1"/>'))   # <r a="1" b="2"></r>
+print(moxml.canonical_digest_xml('<r b="2" a="1"/>'))
+----
+
+== Task map
+
+[cols="2,3,3"]
+|===
+| Task | lxml.etree | moxml (native / facade)
+
+| Parse
+| `etree.fromstring(xml)` / `etree.XML(xml)`
+| `moxml.parse(xml)` / `etree.fromstring(xml)`
+
+| Parse HTML
+| `lxml.html.fromstring(html)`
+| `moxml.parse_html(html)` / `moxml.compat.lxml.html.fromstring(html)`
+
+| XPath
+| `root.xpath("//name")`
+| `doc.xpath("//name")` / `doc.xpath_elements("//name")`
+
+| CSS
+| CSSSelector
+| `doc.css("record > name")` / `doc.at_css(...)`
+
+| XSD
+| `etree.XMLSchema(xsd)`
+| `moxml.XsdSchema(xsd)` + `.validate(xml_or_doc)` / `etree.XMLSchema(xsd)`
+
+| RELAX NG
+| `etree.RelaxNG(rng)`
+| `moxml.RelaxNgSchema(rng)` / `etree.RelaxNG(rng)`
+
+| Schematron
+| `lxml.isoschematron.Schematron`
+| core: `moxml.SchematronSchema`; not bridged by the compat facade
+
+| XSLT
+| `etree.XSLT(stylesheet)`
+| `moxml.Stylesheet(stylesheet)` / `moxml.xslt_transform(doc, stylesheet)`
+
+| Canonicalization / digest
+| `etree.tostring(..., method="c14n")`
+| `moxml.canonicalize_xml(...)` / `moxml.canonical_digest_xml(...)`; `Streaming.canonicalize` / `Streaming.digest`
+
+| XML Signature
+| external (`signxml`)
+| `moxml.sign_xml` / `moxml.verify_signature`, `moxml.Key`
+
+| Source spans
+| `sourceline` only
+| `doc.node_span(node)`, `doc.attribute_spans(node)`, `element_rows()` spans
+|===
+
+== Deliberate differences
+
+* **Long-form empty elements.** `to_xml()` emits `<a></a>` for an empty
+  element; match the model bytes or compare canonical/parsed forms.
+* **Safe by default.** `moxml.parse` rejects DOCTYPE, caps entity
+  expansion/depth, and never resolves external entities unless explicitly
+  enabled. The same policy applies to every XML-accepting entry point.
+* **Append-only public builder.** Build with `Document.with_root`,
+  `append_element`, `append_text`, `append_cdata`, `set_attribute`,
+  `declare_namespace`; the compat facade raises `UnsupportedError` for
+  unsupported mutation rather than silently diverging.
+* **Explicit capabilities.** Call `moxml.capabilities()` or read
+  link:capabilities.html[the capability matrix]; a `False` face is a
+  documented gap, never a hidden shim.
+
+== Migration checklist
+
+1. Try `import moxml.compat.lxml as etree` and run the test suite to see
+   which behaviours fall outside the facade.
+2. Move hot paths to the native API (`moxml.parse`, `Document.xpath`,
+   `XsdSchema`, `SchematronSchema`, `Streaming`) for spans, streaming and
+   complete validation coverage.
+3. Replace `etree.XMLParser(recover=True)` with explicit strict parsing
+   and the `MoxmlError` subclasses (`line`/`column`/`offset`).
+4. Enable DOCTYPE explicitly only for trusted documents.
+5. Compare raw XML assertions against the model's long-form serialization
+   or canonical forms.

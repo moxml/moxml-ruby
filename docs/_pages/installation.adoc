@@ -7,66 +7,67 @@ nav_order: 2
 
 === Purpose
 
-This guide covers how to install Moxml and set up your chosen XML adapter for
-Ruby applications.
+This guide covers installing Moxml and its runtime packages, including
+setting up an XML adapter for Ruby applications.
 
-=== Requirements
+=== Install matrix (all runtimes)
 
-* Ruby >= 3.0.0
-* At least one supported XML library (Nokogiri, LibXML, REXML, or Leptris)
+moxml is one processing model with four runtimes; install the package for
+the runtime you use. Versions below were checked against the public
+registries on 2026-12-31.
 
-=== Basic installation
+[cols="1,4,2"]
+|===
+| Runtime | Install | Registry version verified
 
-Add Moxml and your chosen XML adapter to your Gemfile:
+| Ruby
+| `gem install moxml` (plus `gem install leptris` or `gem install nokogiri`)
+| moxml 0.6.96
+
+| Rust
+| `cargo add moxml` (or `cargo install moxml --bin moxml` for the CLI)
+| moxml 0.1.23
+
+| Python
+| `pip install moxml` (abi3 wheels, Python >= 3.10)
+| moxml 0.1.9
+
+| TypeScript / WASM
+| `npm install @moxml/moxml`
+| @moxml/moxml 0.1.18
+|===
+
+In a Gemfile:
 
 [source,ruby]
 ----
-# Gemfile
-gem 'moxml'
-
-# Choose one or more XML adapters:
-gem 'nokogiri'      # Recommended: Fast, widely used
-gem 'libxml-ruby'   # Alternative: Native performance
-# REXML is included in Ruby standard library
+gem "moxml"
+gem "leptris"    # default fast adapter (precompiled platform gems)
+# or keep gem "nokogiri" and select Moxml.new(:nokogiri)
 ----
 
-Then install:
-
-[source,shell]
-----
-bundle install
-----
-
-=== Installing without Bundler
-
-Install directly using gem:
-
-[source,shell]
-----
-gem install moxml
-gem install nokogiri  # Or your preferred adapter
-----
+Then `bundle install`. The Ruby gemspec declares `rexml`, `precono` and
+the lazily loaded `yeptris` engine; `teptris` (TOML face) is optional and
+added to your own bundle when used.
 
 === Adapter selection
 
-Moxml automatically detects and uses available XML libraries. The default
-adapter priority order is:
-
-. Nokogiri (if available)
-. LibXML (if available)
-. REXML (always available)
-
-You can override the default adapter in your application:
+When no adapter is named, Moxml prefers the Leptris adapter when the
+installed `leptris` gem supports programmatic document construction
+(current floor: `leptris >= 1.10.11.0`), then falls back to Nokogiri. You
+can always select an adapter explicitly:
 
 [source,ruby]
 ----
 # Set default adapter globally
-Moxml::Config.default_adapter = :libxml
+Moxml::Config.default_adapter = :nokogiri
 
 # Or configure per instance
-moxml = Moxml.new
-moxml.config.adapter = :rexml
+moxml = Moxml.new(:leptris)
 ----
+
+The model contract is the same across adapters; see
+link:adapters/[Adapters] and link:model-coverage.html[Model coverage].
 
 === Verifying installation
 
@@ -76,15 +77,12 @@ Test your installation:
 ----
 require 'moxml'
 
-# Check version
+# Check version and runtime capabilities
 puts Moxml::VERSION
+p Moxml.capabilities # => the 24-key cross-runtime capability report
 
-# Verify adapter loaded
-context = Moxml.new
-puts context.config.adapter.name
-# => "Moxml::Adapter::Nokogiri" (or your adapter)
-
-# Parse simple XML
+# Parse simple XML (use policy: :untrusted for untrusted input)
+context = Moxml.new(:leptris)
 doc = context.parse('<root><child>test</child></root>')
 puts doc.root.name
 # => "root"
@@ -112,17 +110,13 @@ If your chosen adapter isn't loading:
 
 **C extension compilation errors:**
 
-If Nokogiri or LibXML fail to install on your system, use REXML, which
-requires no additional gems:
-
-[source,ruby]
-----
-gem 'moxml'
-# REXML is included in Ruby standard library
-----
+If Nokogiri or LibXML fail to install on your system, use REXML or the
+pure-Ruby engines. The gemspec declares `rexml`, so it is installed with
+moxml even on Ruby versions that no longer bundle it.
 
 === Next steps
 
 * link:../quick-start[Quick start guide] - Get started with basic usage
-* link:adapters/[Learn about adapters] - Understand adapter differences
-* link:../tutorials/[Tutorials] - Step-by-step learning paths
+* link:migration-guides.html[Migration guides] - Moving from Nokogiri,
+  lxml, libxml2/libxslt or browser XSLT
+* link:capabilities.html[Capability matrix] - What each runtime serves

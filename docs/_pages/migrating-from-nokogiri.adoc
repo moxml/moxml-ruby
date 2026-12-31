@@ -1,0 +1,147 @@
+---
+title: Migrating from Nokogiri
+nav_order: 16.1
+---
+
+== Migrating from Nokogiri to moxml
+
+moxml is not a drop-in replacement for every Nokogiri API, but most
+parse / query / validate / transform / canonicalize tasks map to a
+single adapter-neutral surface. You can migrate incrementally: keep
+`Moxml.new(:nokogiri)` while porting code, then switch to the default
+`:leptris` adapter (or any other adapter) when ready — the observable
+model answers are pinned to be the same across adapters.
+
+== Install
+
+[source,ruby]
+----
+# Gemfile
+gem "moxml"      # model + format faces
+gem "leptris"    # default fast adapter (precompiled platform gems)
+# or keep gem "nokogiri" while migrating and use Moxml.new(:nokogiri)
+----
+
+== Task map
+
+[cols="2,3,3"]
+|===
+| Task | Nokogiri | moxml
+
+| Parse XML
+| `Nokogiri::XML(xml)`
+| `Moxml.parse(xml, policy: :untrusted)` (or `Moxml.new(:leptris).parse(xml, policy: :untrusted)`)
+
+| Parse HTML5
+| `Nokogiri::HTML5(html)` / `Nokogiri::HTML(html)`
+| `ctx.parse_html(html)` / `doc.to_html`
+
+| Root / traversal
+| `doc.root`, `node.children`, `node.parent`
+| `doc.root`, `node.children`, `node.parent`
+
+| XPath
+| `doc.xpath("//item/@id")`
+| `doc.xpath("//item/@id")` (same XPath 1.0 idioms; namespace hash second argument)
+
+| CSS
+| `doc.css("item > name")`
+| `root.css("item > name")` / `doc.css(...)`
+
+| Build
+| `Nokogiri::XML::Builder.new { \|xml\| ... }`
+| `Moxml::Builder.new(ctx)` then `builder.build { \|xml\| ... }`; `builder.doc`
+
+| Mutate
+| `book.add_child(node)` / `node["id"] = "1"`
+| `book.add_child(node)` / `node["id"] = "1"` (`doc.create_element`, `create_comment`, …)
+
+| XSD validate
+| `Nokogiri::XML::Schema` + `schema.validate(doc)`
+| `schema = ctx.xsd(source_or_file)`; `schema.valid?(doc)` / `schema.validate(doc)`
+
+| RELAX NG validate
+| `Nokogiri::XML::RelaxNG`
+| `ctx.relaxng(source)` / `ctx.relaxng_file(path)`; `.valid?(doc)` / `.validate(doc)`
+
+| XSLT
+| `Nokogiri::XSLT(stylesheet).transform(doc)`
+| `ctx.xslt(stylesheet).apply_to_string(doc)` or `.apply_to(doc)`
+
+| Canonicalization
+| `doc.canonicalize`
+| `Moxml::C14n.canonicalize(doc)` (inclusive 1.0/1.1, exclusive)
+
+| Streaming digest
+| `Digest::SHA256.hexdigest(doc.canonicalize)`
+| `Moxml::Streaming.digest(xml_or_io)` (bounded-memory SAX lane)
+
+| XML Signature
+| library-dependent
+| `Moxml::Signature.sign` / `.verify`, `Moxml::Signature::XAdES`
+|===
+
+== Runnable example
+
+The complete example lives at
+`examples/migration/nokogiri_to_moxml.rb` in the repository and is
+executed by the spec suite (`spec/moxml/migration_examples_spec.rb`).
+
+[source,ruby]
+----
+require "moxml"
+
+xml = <<~XML
+  <catalog>
+    <item id="1"><name>Alpha</name></item>
+  </catalog>
+XML
+
+ctx = Moxml.new(:leptris)
+doc = ctx.parse(xml, policy: :untrusted)
+
+doc.xpath("//item/@id").map(&:value)       # => ["1"]
+doc.root.css("item > name").map(&:text)    # => ["Alpha"]
+
+# Build with the DSL (equivalent of Nokogiri::XML::Builder)
+builder = Moxml::Builder.new(ctx)
+builder.build do |xml|
+  xml.library { xml.book(id: "1") { xml.title("Ruby Programming") } }
+end
+builder.doc
+----
+
+== Deliberate differences
+
+* **Long-form empty elements.** `doc.to_xml(indent: 0)` serializes
+  `<r a="1"/>` as `<r a="1"></r>`, the model's committed serialization
+  shape across every runtime. Compare parsed trees (or canonical forms)
+  when migrating assertions on raw XML strings.
+* **Safe parser defaults are explicit in Ruby.** Pass
+  `policy: :untrusted` (or `allow_doctype: false, max_depth: 128, …`)
+  for input you do not control: DOCTYPE and external entities are
+  refused, entity expansion and depth are capped, and parse errors have
+  stable subclasses (`Moxml::DoctypeForbiddenError`, etc.). The
+  historical default without a policy keeps DOCTYPE for compatibility.
+* **XPath returns moxml node wrappers.** Use `.text`, `.value`, `.name`,
+  `.to_xml` consistently; results are adapter-neutral rather than
+  Nokogiri node classes.
+* **HTML5 output includes the document scaffold.** `parse_html("<p>Hi")`
+  serializes `<html><head></head><body><p>Hi</p></body></html>`, as
+  WHATWG HTML parsing specifies.
+* **Capabilities differ by runtime, never silently.** Run
+  `Moxml.capabilities` or read link:capabilities.html[the capability
+  matrix] before relying on a face across runtimes.
+
+== Migration checklist
+
+1. Replace parsing/query calls with `Moxml.parse` and `doc.xpath` /
+   `node.css`; add `policy: :untrusted` for untrusted input.
+2. Replace `Nokogiri::XML::Builder` with `Moxml::Builder.new(ctx)` and
+   `#build`; fetch the document with `builder.doc`.
+3. Move schema validation to `ctx.xsd` / `ctx.relaxng` and XSLT to
+   `ctx.xslt`.
+4. Update raw-string assertions for long-form empty elements or run
+   `Moxml::C14n.canonicalize` on both expected and actual trees.
+5. Remove direct Nokogiri node-type dependencies; prefer the model
+   accessors so you can switch adapters without code changes.
