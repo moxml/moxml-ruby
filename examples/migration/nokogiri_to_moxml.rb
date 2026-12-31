@@ -65,6 +65,7 @@ XSD = <<~XSD
 XSD
 schema = ctx.xsd(XSD)
 raise "valid doc rejected" unless schema.valid?(doc)
+
 invalid = ctx.parse("<catalog><item/></catalog>", policy: :untrusted)
 raise "invalid doc accepted" if schema.valid?(invalid)
 
@@ -88,6 +89,7 @@ raise "digest mismatch" unless digest.match?(/\A[0-9a-f]{64}\z/)
 # HTML and serialization differences: moxml emits long-form empty elements.
 html = ctx.parse_html("<p>Hi")
 raise "html mismatch" unless html.to_html.include?("<p>Hi</p>")
+
 empty = ctx.parse('<r a="1"/>', policy: :untrusted).to_xml(indent: 0).strip
 raise "serialization mismatch: #{empty.inspect}" unless empty == '<r a="1"></r>'
 
