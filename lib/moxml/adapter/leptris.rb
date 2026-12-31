@@ -1716,8 +1716,11 @@ module Moxml
             return nil unless NATIVE_C_WALK
 
             root = to_binding(native)
-            return nil unless root.is_a?(::Leptris::XML::Element) ||
-              root.is_a?(::Leptris::XML::Document)
+            # The C subtree walk starts at an Element: the leptris
+            # binding exposes `visit` on Element, not Document. A
+            # Document receiver uses the recursive children fallback
+            # in NodeBehavior#each_node.
+            return nil unless root.is_a?(::Leptris::XML::Element)
 
             # Buffer the walk before yielding: non-local exits
             # (throw/break) and exceptions must not unwind through the
@@ -4505,7 +4508,8 @@ module Moxml
                # cdata, pi) have no children either.
                ::Leptris::XML::Text, ::Leptris::XML::Comment,
                ::Leptris::XML::CDATA, ::Leptris::XML::ProcessingInstruction,
-               ::Leptris::XML::Attr, AddressNode
+               ::Leptris::XML::Attr, ::Leptris::XML::DocType,
+               ::Leptris::XML::Declaration, AddressNode
             []
           else
             node.children.to_a
@@ -6367,7 +6371,7 @@ module Moxml
           return native unless native.nil?
 
           result = engine_xpath(node, expression, namespaces, context)
-          result.is_a?(Array) ? result.first : result
+          result.is_a?(Array) || result.is_a?(NodeSet) ? result.first : result
         end
 
         # Bindings arrive in both spellings (symbol keys are the
@@ -6906,7 +6910,16 @@ module Moxml
             # namespace node's identity is its native plus its owner.
             set = NodeSet.new([], node.context)
             nodes.each { |n| set << n }
-            set.uniq_by_native.native_nodes
+            unique = set.uniq_by_native
+            # Namespace wrappers carry their owner element on the
+            # wrapper-side parent link (natives have no owner); returning
+            # native nodes here made the caller re-wrap them owner-less,
+            # so C14N subset marking and document order lost the owner.
+            if unique.any?(Moxml::Namespace)
+              unique.mark_document_ordered!
+            else
+              unique.native_nodes
+            end
           else
             result
           end
