@@ -1,0 +1,76 @@
+{
+  "schema": "moxml-xslt-streaming-results/1",
+  "measured_at": "2027-01-01",
+  "publishable": false,
+  "note": "Wall-clock timings are informational: the shared macOS host was heavily loaded (1-minute load average roughly 200-350 on 10 CPUs) during capture. RSS is whole-process `ps -o rss` at the end of each arm; re-run `ruby benchmark/xslt_streaming_bench.rb --records N --record-size S --out PATH` on an idle host to obtain publishable timings.",
+  "environment": {
+    "platform": "darwin23",
+    "machine": "arm64",
+    "cpu_count": 10,
+    "cpu_model": "Apple M1 Max",
+    "ruby": "4.0.7",
+    "adapter": "nokogiri"
+  },
+  "runs": [
+    {
+      "records": 200,
+      "record_size": 4096,
+      "input_bytes": 838400,
+      "dom": {
+        "output_bytes": 6819,
+        "seconds": 3.151,
+        "rss_kb": 57136
+      },
+      "stream": {
+        "output_bytes": 6780,
+        "seconds": 8.029,
+        "rss_kb": 62048
+      }
+    },
+    {
+      "records": 2000,
+      "record_size": 4096,
+      "input_bytes": 8384000,
+      "dom": {
+        "output_bytes": 71819,
+        "seconds": 12.601,
+        "rss_kb": 119216
+      },
+      "stream": {
+        "output_bytes": 71780,
+        "seconds": 35.916,
+        "rss_kb": 75920
+      }
+    },
+    {
+      "records": 2000,
+      "record_size": 8192,
+      "input_bytes": 16576000,
+      "dom": {
+        "output_bytes": 71819,
+        "seconds": 12.029,
+        "rss_kb": 151856
+      },
+      "stream": {
+        "output_bytes": 71780,
+        "seconds": 27.673,
+        "rss_kb": 101504
+      }
+    },
+    {
+      "records": 4000,
+      "record_size": 8192,
+      "input_bytes": 33152000,
+      "dom": {
+        "output_bytes": 145819,
+        "seconds": 33.376,
+        "rss_kb": 218272
+      },
+      "stream": {
+        "output_bytes": 145780,
+        "seconds": 67.374,
+        "rss_kb": 105488
+      }
+    }
+  ]
+}

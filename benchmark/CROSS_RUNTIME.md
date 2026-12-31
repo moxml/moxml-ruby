@@ -16,10 +16,12 @@ is human-readable markdown, `--json` emits the machine-readable schema
 `moxml-cross-runtime-budgets/1`.
 
 **Load gate (same policy as `benchmark/scoreboard.rb`):** when the 1-minute
-load average exceeds half the CPU count, measurements are marked
-informational (`load_gate: "overloaded"`) and budget violations are not
-enforced; set `BENCH_FORCE=1` only for smoke runs on loaded machines. Publish
-budget results from a quiet runner (or the scheduled CI lane).
+load average exceeds half the CPU count, `publishable` is `false`,
+`load_gate` records `overloaded`, measurements are informational and budget
+violations are not enforced; set `BENCH_FORCE=1` only for smoke runs on
+loaded machines (it still leaves `publishable: false`). Publish budget
+results from a quiet runner (or the scheduled CI lane). The testsuite-side
+copy lives at `moxml-testsuite/benchmarks/cross_runtime_budgets.rb`.
 
 ## Run
 
@@ -32,6 +34,8 @@ bundle exec ruby benchmark/cross_runtime_budgets.rb --check
 
 # Include Rust/Python/TypeScript when the runners/installations exist
 MOXML_RS_BENCH=/path/to/cross_runtime_bench \
+MOXML_PYTHON=/path/to/venv-with-moxml/bin/python \
+MOXML_NODE_DIR=/path/to/dir-with-@moxml/node_modules \
   bundle exec ruby benchmark/cross_runtime_budgets.rb --runtimes ruby,rust,python,typescript --json
 ```
 

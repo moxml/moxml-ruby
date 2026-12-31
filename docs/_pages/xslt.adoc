@@ -371,27 +371,47 @@ the raw JSON. Record the run's host/versions with any published claim;
 the script re-runs both arms from a generated lazy feed and writes
 output to the null device/sink.
 
-Measured smoke run (120 records x 2 KiB, macOS arm64, Ruby 4.0.7,
-nokogiri adapter, captured 2026-12-31 while the host was heavily
-loaded — the wall times are not performance claims):
+==== Bounded-memory scaling measurement
+
+Measured with `benchmark/xslt_streaming_bench.rb` on macOS arm64 (Apple
+M1 Max, 10 CPUs, Ruby 4.0.7, nokogiri adapter) on 2027-01-01. The shared
+host was heavily loaded (1-minute load average roughly 200–350), so
+**wall-clock times are informational**, not performance claims; RSS is
+whole-process `ps -o rss` measured at the end of each arm in a separate
+process. The raw JSON is committed in
+`benchmark/xslt_streaming_results.json` and `--out PATH` writes the same
+schema (`moxml-xslt-streaming-bench/1`) with a `publishable` flag.
 
 |===
-| Mode | Records | Input bytes | Output bytes | Seconds | RSS (KiB)
+| Records × payload | Input bytes | DOM RSS (KiB) | Streaming RSS (KiB) | DOM seconds | Streaming seconds
 
-| DOM (`apply_to_string`)
-| 120 | 257,280 | 4,019 | 13.002 | 44,352
+| 200 × 4 KiB
+| 838,400 | 57,136 | 62,048 | 3.151 | 8.029
 
-| Record streaming (`stream_records`)
-| 120 | 257,280 | 3,980 | 15.488 | 47,472
+| 2,000 × 4 KiB
+| 8,384,000 | 119,216 | 75,920 | 12.601 | 35.916
+
+| 2,000 × 8 KiB
+| 16,576,000 | 151,856 | 101,504 | 12.029 | 27.673
+
+| 4,000 × 8 KiB
+| 33,152,000 | 218,272 | 105,488 | 33.376 | 67.374
 |===
 
-At 257 KiB the DOM baseline is small, so RSS is dominated by Ruby and
-the two arms are close; the memory advantage appears as input/record
-counts grow. Use larger `--records`/`--record-size` values (or a real
-feed) on an idle host to measure the bounded-RSS curve. Both arms also
-differ slightly in output bytes because the streaming arm strips the
-per-record XML declaration before concatenation (the DOM arm's
-stylesheet emits one declaration for the whole output).
+Across a 39.5× increase in input (0.84 MB → 33.15 MB), DOM RSS rises
+57 MB → 218 MB (3.8×) while record-streaming RSS rises 62 MB → 105 MB
+(1.7×) and only 4 MB from 16.6 MB to 33.2 MB of input: memory is bounded
+by the largest record plus the Ruby/XSLT working set, not the document
+size. The streaming arm is slower because it parses and runs the
+stylesheet per record; use it for large decomposable feeds where memory
+matters, and the DOM path when whole-document lookahead or speed matters.
+Both arms differ slightly in output bytes because the streaming arm
+strips the per-record XML declaration before concatenation (the DOM
+arm's stylesheet emits one declaration for the whole output).
+
+The earlier 120 × 2 KiB smoke run (257 KiB input; DOM 44,352 KiB vs
+streaming 47,472 KiB) showed the expected crossover: at small input,
+Ruby/nokogiri's fixed footprint dominates and DOM is smaller/faster.
 
 === Limitations
 

@@ -2,6 +2,8 @@
 
 See [CROSS_RUNTIME.md](CROSS_RUNTIME.md) for the cross-runtime performance and memory budget contract (`benchmark/cross_runtime_budgets.rb`, moxml-ruby#970).
 
+See [docs/_pages/xslt.adoc](../docs/_pages/xslt.adoc) and `benchmark/xslt_streaming_results.json` for the bounded-memory XSLT record-streaming benchmark (`benchmark/xslt_streaming_bench.rb`, moxml-ruby#964).
+
 `benchmark/scoreboard.rb` is the published performance surface
 (TODO.sota/04). It answers one question for every operation a
 consumer runs: **how does moxml on its fastest engine lane compare
