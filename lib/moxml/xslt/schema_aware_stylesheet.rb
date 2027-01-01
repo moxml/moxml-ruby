@@ -2,23 +2,39 @@
 
 module Moxml
   module XSLT
-    # Typed placeholder for schema-aware XSLT (XSLT 2.0/3.0 with
-    # schema-validated typing).
+    # Schema-aware XSLT (XSLT 2.0/3.0 with schema-validated typing).
     #
-    # Neither the pure-Ruby XSLT lane nor the native adapter engines
-    # expose a schema-aware processor; every constructor raises
-    # Moxml::XsltError naming the unsupported capability instead of
-    # simulating a transform. Tracked by leptris/leptris#2692 and
-    # moxml/moxml-ruby#1006.
-    #
-    # Contract once the engine lands schema-aware XSLT: #compile takes
-    # an XSD schema plus a stylesheet and returns a handle serving the
-    # same operations as Moxml::XSLT::Stylesheet (apply to document /
-    # string, params, extension functions, record-window streaming),
-    # with typed validation errors; Moxml::XSLT.capabilities[:schema_aware]
-    # flips to true only when that API is present and tested.
+    # An adapter whose XSLT engine publishes schema-aware compilation
+    # (currently the :native adapter over moxml-rs) compiles the
+    # stylesheet and returns a {Moxml::XSLT::Stylesheet} over the engine
+    # handle: it serves the same transform operations plus
+    # {Moxml::XSLT::Stylesheet#validate_source}. Adapters without a
+    # schema-aware engine raise Moxml::XsltError naming the unsupported
+    # capability instead of simulating a transform.
     class SchemaAwareStylesheet
-      def self.compile(_schema, _stylesheet)
+      # Compile a schema-aware stylesheet from an XSD schema and a
+      # stylesheet source.
+      #
+      # @param schema [String] XSD schema source
+      # @param stylesheet [String] stylesheet XML source
+      # @param context [Moxml::Context, nil] context selecting the
+      #   adapter engine
+      # @param adapter [Symbol, String, nil] adapter when no context is
+      #   given
+      # @return [Moxml::XSLT::Stylesheet]
+      def self.compile(schema, stylesheet, context: nil, adapter: nil,
+                       base_uri: nil, xsd11: false, resolver: nil)
+        ctx = context
+        ctx ||= Moxml.new(adapter) if adapter
+        adapter_class = ctx&.config&.adapter
+        if adapter_class&.xslt_schema_aware_supported?
+          handle = adapter_class.xslt_compile_schema_aware(
+            schema, stylesheet,
+            base_uri: base_uri, xsd11: xsd11, resolver: resolver
+          )
+          return Moxml::XSLT::Stylesheet.new(handle, ctx)
+        end
+
         raise Moxml::XsltError,
               "schema-aware XSLT is not supported by the current Ruby XSLT " \
               "lanes (Moxml::XSLT.capabilities[:schema_aware] is false)"

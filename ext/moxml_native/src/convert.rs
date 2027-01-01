@@ -168,6 +168,13 @@ pub fn value_to_string(value: Value) -> Result<String, Error> {
     String::try_convert(value).or_else(|_| value.funcall::<_, _, String>("to_s", ()))
 }
 
+pub fn opt_string_value(value: Value) -> Result<Option<String>, Error> {
+    if value.is_nil() {
+        return Ok(None);
+    }
+    Ok(Some(value_to_string(value)?))
+}
+
 pub fn array_to_strings(value: Value) -> Result<Vec<String>, Error> {
     let array = RArray::from_value(value).ok_or_else(|| {
         let ruby = Ruby::get_with(value);

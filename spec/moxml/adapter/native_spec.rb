@@ -85,7 +85,7 @@ RSpec.describe "Moxml::Adapter::Native parity with :leptris" do
     it "reports its engine capability hash and the runtime capability report" do
       caps = Moxml::Adapter::Native.capabilities
       expect(caps).to be_frozen
-      expect(caps[:engine_version]).to eq("0.1.29")
+      expect(caps[:engine_version]).to eq("0.1.30")
       expect(caps[:xsd]).to be(true)
       expect(caps[:xslt]).to be(true)
       expect(caps[:relaxng]).to be(true)

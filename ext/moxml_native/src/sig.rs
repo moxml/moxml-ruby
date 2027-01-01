@@ -29,6 +29,12 @@ pub(crate) struct KeyHandle {
     inner: SendBox<Key>,
 }
 
+impl KeyHandle {
+    pub(crate) fn key(&self) -> &Key {
+        &self.inner.0
+    }
+}
+
 fn curve_of(ruby: &Ruby, value: Value) -> Result<EcdsaCurve, Error> {
     let name = convert::value_to_string(value)?;
     match name.as_str() {

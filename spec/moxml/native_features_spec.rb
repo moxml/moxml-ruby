@@ -4,13 +4,13 @@ require "spec_helper"
 require "moxml/native"
 require "tmpdir"
 
-# Extension-level coverage for the moxml-rs 0.1.29 surface exposed by
+# Extension-level coverage for the moxml-rs 0.1.30 surface exposed by
 # ext/moxml_native: parse policies/diagnostics, spans, CSS, XPath
 # variables and extension functions, C14N options, schemas (XSD/RNG/
 # Schematron/DTD/JSON Schema/introspection), XSLT (params, extension
 # functions, record-window streaming, capabilities), signature, formats,
 # formatter, SAX/Reader, Builder and the capability/engine reports.
-RSpec.describe "Moxml::Native feature surface (moxml-rs 0.1.29)" do
+RSpec.describe "Moxml::Native feature surface (moxml-rs 0.1.30)" do
   before do
     skip "Moxml::Native extension not available (run: bundle exec rake native:build)" unless Moxml::Native.available?
   end
@@ -20,7 +20,7 @@ RSpec.describe "Moxml::Native feature surface (moxml-rs 0.1.29)" do
   describe "metadata and capability reports" do
     it "reports versions, capabilities and the engine report" do
       expect(native.version).to be_a(String)
-      expect(native.moxml_rs_version).to eq("0.1.29")
+      expect(native.moxml_rs_version).to eq("0.1.30")
       caps = native.capabilities
       expect(caps.keys.size).to eq(24)
       expect(caps[:parse]).to be(true)
@@ -356,16 +356,30 @@ RSpec.describe "Moxml::Native feature surface (moxml-rs 0.1.29)" do
       expect(doc.root.name).to eq("out")
     end
 
-    it "reports XSLT capabilities and the schema-aware placeholder" do
+    it "reports XSLT capabilities and compiles schema-aware stylesheets" do
       caps = native.xslt_capabilities
       expect(caps[:transform]).to be(true)
       expect(caps[:extension_functions]).to be(true)
       expect(caps[:record_window_streaming]).to be(true)
-      expect(caps[:schema_aware]).to be(false)
+      expect(caps[:schema_aware]).to be(true)
+      expect(caps[:streaming_mode]).to be(true)
       expect(native.xslt_supported?).to be(true)
-      expect do
-        native::SchemaAwareStylesheet.compile("<xs:schema/>", stylesheet)
-      end.to raise_error(Moxml::Native::XsltError, /schema-aware/i)
+      expect(native.xslt_schema_aware_supported?).to be(true)
+      schema = <<~XSD
+        <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+          <xs:element name="root" type="xs:integer"/>
+        </xs:schema>
+      XSD
+      sheet = native::SchemaAwareStylesheet.compile(
+        schema,
+        <<~XSL,
+          <xsl:stylesheet version="3.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+            <xsl:template match="/"><out><xsl:value-of select="count(/root)"/></out></xsl:template>
+          </xsl:stylesheet>
+        XSL
+      )
+      expect(sheet.is_schema_aware?).to be(true)
+      expect(sheet.apply_to_string(native.parse("<root>1</root>"))).to include(">1</out>")
     end
 
     it "streams record windows with prolog, separator and bounded memory" do

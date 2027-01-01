@@ -43,7 +43,7 @@ module Moxml
     autoload :ExtensionFunction, "moxml/xslt/extension_function"
     autoload :SchemaAwareStylesheet, "moxml/xslt/schema_aware_stylesheet"
 
-    SUPPORTED_ADAPTERS = %i[nokogiri leptris].freeze
+    SUPPORTED_ADAPTERS = %i[nokogiri leptris native].freeze
 
     class << self
       # Capability report for the Ruby XSLT surface, under the same
@@ -60,8 +60,8 @@ module Moxml
       #   by leptris/leptris#2691.
       # * +record_window_streaming+: true ({Moxml::XSLT::RecordStreamer}).
       # * +schema_aware+: false; tracked by leptris/leptris#2692.
-      def capabilities(_context = nil)
-        {
+      def capabilities(context = nil)
+        base = {
           transform: true,
           params: true,
           extension_functions: true,
@@ -69,6 +69,22 @@ module Moxml
           record_window_streaming: true,
           schema_aware: false,
         }
+        return base unless context
+
+        engine = context.config.adapter.xslt_capabilities
+        return base unless engine
+
+        base.merge(
+          transform: engine.fetch(:transform, base[:transform]),
+          params: engine.fetch(:params, base[:params]),
+          extension_functions: engine.fetch(:extension_functions,
+                                            base[:extension_functions]),
+          result_streaming: engine.fetch(:result_streaming,
+                                         base[:result_streaming]),
+          record_window_streaming: engine.fetch(:record_window_streaming,
+                                                base[:record_window_streaming]),
+          schema_aware: engine.fetch(:schema_aware, base[:schema_aware]),
+        ).freeze
       end
 
       # Validates an extension function name: an XML NCName or a
