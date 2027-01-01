@@ -236,7 +236,9 @@ module Moxml
       end
 
       def snake(name)
-        name.gsub(/([A-Z])/) { "_#{Regexp.last_match(1).downcase}" }
+        name.gsub(Moxml::RactorLocal.regexp(/([A-Z])/)) do
+          "_#{Regexp.last_match(1).downcase}"
+        end
       end
     end
   end
