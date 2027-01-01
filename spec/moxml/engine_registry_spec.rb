@@ -317,7 +317,7 @@ RSpec.describe "Moxml::Engines registry and capability manifests (moxml#1005)" d
 
       # teptris is an optional runtime dependency (the TOML face loads
       # it lazily); bundles without the native gem still run this spec.
-      if defined?(::Teptris::TOML)
+      if defined?(Teptris::TOML)
         toml_error = begin
           Teptris::TOML.load("a = \n")
         rescue StandardError => e
