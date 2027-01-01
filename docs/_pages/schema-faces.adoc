@@ -1,0 +1,292 @@
+---
+title: Schema faces and introspection
+nav_order: 46.5
+---
+
+= Schema faces and introspection
+
+Moxml's validation layer carries JSON Schema 2020-12 beside the XML
+schema faces (XSD, DTD, RELAX NG, Schematron) and a versioned
+structured schema description — the Schema IR v1 — consumed by canon's
+schema-aware diff (`moxml/canon#543`–`#550`). Validation engines and
+format logic live in the engine family; the schema faces are the
+model layer.
+
+== JSON Schema 2020-12
+
+[source,ruby]
+----
+schema = Moxml::JSONSchema.compile(<<~JSON)
+  {"type": "object", "required": ["port"],
+   "properties": {"port": {"type": "integer", "minimum": 1}}}
+JSON
+
+schema.valid?('{"port": 8080}')               # => true
+schema.validate('{"port": 0}')                # => [Finding(...)]
+schema.validate("port = 0\n", format: :toml)  # => [Finding(...)]
+----
+
+`Moxml::JSONSchema.compile` accepts a JSON or YAML schema String/IO or
+a Ruby Hash. `Schema#validate(input, format:)` validates an instance
+in `:json`, `:yaml` or `:toml`; the module functions `Moxml::JSONSchema.validate`
+and `.valid?` are the one-shot convenience. `format: :json` holds the
+instance to strict RFC 8259 syntax (a YAML-only document is not
+silently accepted as JSON); `format: :yaml` parses YAML 1.2 (JSON is
+its subset). `Schema#dialect`, `#id`, `#title` and `#description`
+expose the schema's identity.
+
+=== Findings
+
+`validate` returns an Array of `Moxml::JSONSchema::Finding` values (`[]`
+means valid):
+
+[cols="2,4"]
+|===
+| Field | Meaning
+
+| `format`
+| The instance format (`:json`, `:yaml`, `:toml`).
+
+| `path`
+| A JSON Pointer into the instance (`""` is the root; `"/server/port"`,
+  `"/items/0/name"`). TOML's dotted engine paths are normalized to the
+  same JSON Pointer form.
+
+| `keyword`
+| The violated JSON Schema keyword (`"minimum"`, `"type"`, `"$ref"`, …)
+  for JSON/YAML; nil for TOML findings (the TOML validator reports the
+  message and schema path).
+
+| `message`
+| The engine's explanation.
+
+| `schema_path`
+| A JSON Pointer into the schema where the engine reports one (TOML);
+  nil for JSON/YAML.
+
+| `line`, `column`, `offset`
+| The engine's position where it reports one (1-based line/column; byte
+  offset); nil where it does not.
+|===
+
+=== TOML↔JSON Schema mapping
+
+TOML instances validate against the same JSON Schema through the
+teptris TOML↔JSON Schema mapping:
+
+[cols="2,3,4"]
+|===
+| JSON Schema | TOML | Notes
+
+| `object`
+| table / inline table
+| Nested tables and dotted keys map to objects; `required` is the
+  JSON Schema membership rule.
+
+| `array` with `items` object
+| array of tables (`[[name]]`)
+| A plain array maps to `array`.
+
+| `string` + `format: date-time`
+| offset date-time
+| An offset datetime satisfies `date-time` only; a local datetime does
+  not.
+
+| `string` + `format: date-time-local`
+| local date-time
+| `partial-date-time` is the alias.
+
+| `string` + `format: date`
+| local date
+|
+
+| `string` + `format: time-local`
+| local time
+| `partial-time` / `time` are the aliases.
+
+| `integers`, `number`, `boolean`, `string`
+| integer, float, boolean, string
+| The 2020-12 numeric model applies: `number` accepts TOML integers and
+  floats; `integer` accepts integral floats (`1.0`), matching the
+  specification's numeric equality.
+
+| `type: [..., null]`
+| optional key
+| TOML has no null: a bare `null` in a `type` array means "the key may
+  be absent". A quoted `"null"` is not a type name.
+
+| `nan` / `inf`
+| TOML floats
+| Both pass `type: "number"`; `nan` fails every ordered comparison;
+  `inf` sits above every finite lower bound and violates upper bounds.
+|===
+
+=== References and network policy
+
+A `$ref` resolves only inside the schema's own identifier space.
+An external target (the metaschema, an HTTP fixture) reports a
+`$ref` finding — never a network fetch.
+
+=== Errors
+
+Compile refusals raise `Moxml::SchemaError` (`format`, `line`,
+`column`, `offset`, `reason`). An instance that does not parse is a
+`Moxml::FormatParseError` for the instance's format. The engine gems'
+error classes are not exposed from the face.
+
+== Schema introspection (Schema IR v1)
+
+`Moxml::Introspection` produces the versioned, JSON-serializable
+Schema IR v1 document for each schema face:
+
+[source,ruby]
+----
+Moxml::Introspection.json_schema(schema_source)   # JSON Schema 2020-12
+Moxml::Introspection.toml_schema(schema_source)   # TOML mapping view
+Moxml::Introspection.xsd(xsd_source)              # XSD 1.0/1.1
+Moxml::Introspection.dtd(dtd_source)              # DTD source or model
+Moxml::Introspection.relax_ng(rng_source)         # RELAX NG grammar/pattern
+Moxml::Introspection.schematron(source)           # compiled Schematron
+----
+
+Every document has the same envelope:
+
+[source,json]
+----
+{
+  "introspection_version": 1,
+  "schema_format": "json_schema_2020_12",
+  "dialect": "https://json-schema.org/draft/2020-12/schema",
+  "id": "https://example.com/order.json",
+  "title": "Order",
+  "description": "An order.",
+  "schema": { "...": "format-specific structured description" }
+}
+----
+
+The envelope is versioned (`introspection_version: 1`); its JSON Schema
+is
+https://github.com/moxml/moxml-ruby/blob/main/data/schema-introspection-v1.json[`data/schema-introspection-v1.json`]
+(2020-12), and every introspector's output validates against it. Ruby
+is the reference producer; moxml-rs mirrors the shape
+(https://github.com/moxml/moxml-rs/issues/110[moxml-rs#110]) and
+`spec/consistency/schema_faces_spec.rb` pins the answers.
+
+=== JSON Schema document
+
+`json_schema` walks the schema document into nodes:
+
+[cols="2,4"]
+|===
+| Field | Meaning
+
+| `kind`
+| `boolean_schema`, `reference`, the declared type (`object`, `array`,
+  `string`, `number`, `integer`, `boolean`, `null`), `union` (multiple
+  declared types), `combinator`, `enumeration`, `object`/`array`
+  inferred from structural keywords, or `any`.
+
+| `types`
+| The declared `type` values (absent when `type` is not declared).
+
+| `properties`, `pattern_properties`, `property_names`
+| Member schemas as nodes keyed by property name or pattern; a
+  property not in `required` is annotated `"toml": {"optional": true}`
+  in the TOML mapping view.
+
+| `required`, `dependent_required`, `dependent_schemas`,
+  `additional_properties`, `unevaluated_properties`,
+  `unevaluated_items`
+| Object membership and open-content rules.
+
+| `items`, `prefix_items`, `contains`, `unevaluated_items`,
+  `min_items`, `max_items`, `unique_items`, `min_contains`,
+  `max_contains`
+| Array structure and cardinality.
+
+| `all_of`, `any_of`, `one_of`, `not`, `if`, `then`, `else`
+| Applicator subschemas.
+
+| `ref`, `dynamic_ref`, `content_schema`
+| References and content subschemas.
+
+| `minimum`, `maximum`, `exclusive_minimum`, `exclusive_maximum`,
+  `multiple_of`, `min_length`, `max_length`, `pattern`, `format`,
+  `content_encoding`, `content_media_type`
+| Datatype facets and annotations.
+
+| `enum`, `const`, `default`, `examples`, `deprecated`, `read_only`,
+  `write_only`, `comment`
+| Value constraints and annotations (carried verbatim).
+
+| `defs`
+| The root `$defs` / `definitions` map as named nodes.
+|===
+
+=== TOML mapping view
+
+`toml_schema` is the same document with `schema_format: "toml_mapping"`
+and a `"toml"` annotation on every node:
+
+[source,json]
+----
+{
+  "toml": {
+    "types": ["integer"],
+    "optional": true
+  }
+}
+----
+
+`toml.types` names the TOML-native types the node maps to: `table`,
+`array`, `array_of_tables`, `string`, `integer`, `float` (for
+`number`: `["integer", "float"]`), `boolean`, and the four datetime
+kinds `offset_datetime`, `local_datetime`, `local_date`,
+`local_time` (selected by the string `format`). `toml.optional` marks
+a key that may be absent (not in the parent's `required`, or nullable
+in its `type` array).
+
+=== XSD, DTD, RELAX NG and Schematron
+
+[cols="2,4"]
+|===
+| Face | Payload (`schema`)
+
+| `xsd`
+| `target_namespace`, `version`, `element_form_default`,
+  `attribute_form_default`, global `elements` (type/ref, cardinality,
+  `nillable`, default/fixed, abstract, substitution group, inline
+  `type_definition`, identity constraints), `complex_types` (content
+  model particles, derivation/base, attributes, wildcards, assertions,
+  open content), `simple_types` (variety, base/item/member types,
+  facets as value arrays), `attributes`, `groups`, `attribute_groups`,
+  and `includes`/`imports` as composition references (listed, not
+  resolved).
+
+| `dtd`
+| `doctype`, `elements` (content_type, content-model tree with
+  occurrence, mixed names, attribute definitions with type,
+  enumeration, default/fixed, and source locations), `entities`
+  (general and parameter), `notations`, parser `findings`.
+
+| `relax_ng`
+| `start` pattern and named `defines`: element/attribute patterns with
+  name classes, group/choice/interleave, optional/zeroOrMore/oneOrMore,
+  refs, data (with params and except) and value patterns.
+
+| `schematron`
+| `query_binding`, `xpath_version`, `default_phase`, `phases`,
+  `namespaces`, and `patterns` → `rules` → `asserts` (kind, id, role,
+  flag, test, and structured message parts: `text` / `value_of` /
+  `name`).
+|===
+
+== SHACL and ShEx (engine-blocked)
+
+`Moxml::SHACL` (`parse`, `validate`, `introspect`) and `Moxml::ShEx`
+(`parse`, `validate`, `introspect`) are declared named surfaces over
+the RDF engine's shape support
+(https://github.com/leptris/reptirs/issues/3[leptris/reptirs#3]).
+Until the engine ships they raise `Moxml::NotImplementedError` with
+`feature: :shacl` / `:shex` naming the blocker — loud degradation,
+never a partial hand-rolled validator.
