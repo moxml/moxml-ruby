@@ -3120,7 +3120,11 @@ module Moxml
                                           strict: options[:strict] == true)
           end
 
-          doc = parse("<m>#{xml}</m>")
+          # Reuse the caller's context: a fresh Context per fragment
+          # re-resolves the adapter (and preloads its namespace) on
+          # every call; the fragment's wrappers belong to the caller's
+          # context just like document parse (#parse passes self).
+          doc = parse("<m>#{xml}</m>", {}, context)
           # Lifetime seam (#245): the fragment's natives live in the
           # parse document's C tree, and the binding Document is the
           # sole owner with a GC finalizer. The parent_node chain
@@ -3134,9 +3138,10 @@ module Moxml
           # answers a rootless document; there are no fragment nodes.
           return [] if root_wrapper.nil?
 
+          doc_context = doc.context
           root_wrapper.parent_node = doc
           children(root_wrapper.native).map do |child|
-            wrapped = Node.wrap(child, doc.context)
+            wrapped = Node.wrap(child, doc_context)
             wrapped.parent_node = root_wrapper
             wrapped
           end
