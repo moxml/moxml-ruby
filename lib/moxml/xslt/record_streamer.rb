@@ -199,7 +199,6 @@ module Moxml
                   :functions, :prolog, :epilog, :separator, :max_record_bytes
 
       def initialize(stylesheet:, context:, record:, sink:, params: {},
-      def initialize(stylesheet:, context:, record:, sink:, params: {},
                      functions: nil, prolog: nil, epilog: nil, separator: nil,
                      max_record_bytes: nil, omit_xml_declaration: true) # rubocop:disable Metrics/ParameterLists -- the streamer option surface
         @stylesheet = stylesheet
