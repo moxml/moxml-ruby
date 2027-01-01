@@ -42,12 +42,18 @@ module Moxml
   # engine has one: YAML reports line/column, JSON reports the byte
   # offset (line/column are derived from it), TOML reports
   # line/column plus the byte span's start as offset.
+  #
+  # +reason+ is the stable machine-readable class of the failure
+  # (moxml#1002, moxml#1003): :duplicate_key, :depth_limit,
+  # :invalid_utf8 or :syntax. nil when the engine reports a failure
+  # the model does not classify.
   class FormatParseError < ParseError
-    attr_reader :format
+    attr_reader :format, :reason
 
     def initialize(message, format:, line: nil, column: nil,
-                   source: nil, offset: nil)
+                   source: nil, offset: nil, reason: nil)
       @format = format
+      @reason = reason
       super(message, line: line, column: column, source: source,
                      offset: offset)
     end

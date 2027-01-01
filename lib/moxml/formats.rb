@@ -16,8 +16,14 @@ module Moxml
     # so they live in this dedicated report alongside the adapter
     # capability surface (`Moxml::Adapter::Leptris.capabilities`).
     # Frozen and Ractor-shareable.
+    #
+    # `jsonld` and `rdf` are false by design (moxml#1003): the JSON-LD
+    # 1.1/1.2 processor and the RDF dataset parsers are engine
+    # deliverables (leptris/reptirs#1, #2); Moxml::JSONLD and
+    # Moxml::RDF raise the model's named error until they ship.
     CAPABILITIES = Moxml::RactorLocal.shareable(
-      { yaml: true, json: true, toml: true }.freeze,
+      { yaml: true, json: true, toml: true,
+        cbor: true, jsonld: false, rdf: false }.freeze,
     )
 
     module_function
@@ -190,6 +196,21 @@ module Moxml
         line: line,
         column: column,
         offset: offset,
+      )
+    end
+
+    # Translates a CBOR decode failure (moxml#1003). CBOR is binary:
+    # no line or column, and the engine reports a byte offset ("at
+    # byte N") where it has one. +reason+ classifies the failure
+    # (:depth_limit, :invalid_utf8 or :syntax).
+    def cbor_parse_error(message, reason: :syntax)
+      match = RactorLocal.regexp(/at byte (\d+)/).match(message)
+      offset = match ? match[1].to_i : nil
+      FormatParseError.new(
+        message,
+        format: :cbor,
+        offset: offset,
+        reason: reason,
       )
     end
 

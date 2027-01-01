@@ -6,11 +6,16 @@ require "spec_helper"
 
 RSpec.describe "Moxml format faces (moxml#941, moxml#942)" do
   describe "Moxml::Formats.capabilities" do
-    it "reports yaml, json and toml as served booleans" do
+    it "reports served faces true and engine-blocked faces false" do
       caps = Moxml::Formats.capabilities
 
-      expect(caps).to eq(yaml: true, json: true, toml: true)
-      expect(caps.values).to all(be(true))
+      expect(caps).to eq(
+        yaml: true, json: true, toml: true,
+        cbor: true, jsonld: false, rdf: false
+      )
+      expect(caps.slice(:yaml, :json, :toml, :cbor).values)
+        .to all(be(true))
+      expect(caps.slice(:jsonld, :rdf).values).to all(be(false))
     end
 
     it "is frozen and Ractor-shareable" do
