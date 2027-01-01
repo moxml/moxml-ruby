@@ -198,7 +198,7 @@ namespace :benchmark do
 end
 
 namespace :native do
-  desc "Build the magnus 0.9.5 Rust extension and install the shared object"
+  desc "Build the magnus 0.9.5 Rust extension (moxml-rs 0.1.30) and install the shared object"
   task :build do
     require "fileutils"
     require "rbconfig"
@@ -224,7 +224,9 @@ namespace :native do
   desc "Run the native engine specs (builds first unless MOXML_NATIVE_SKIP_BUILD=1)"
   task :spec do
     Rake::Task["native:build"].invoke unless ENV["MOXML_NATIVE_SKIP_BUILD"] == "1"
-    sh "bundle exec rspec spec/moxml/native_spec.rb spec/moxml/native_differential_spec.rb"
+    sh "bundle exec rspec spec/moxml/native_spec.rb spec/moxml/native_features_spec.rb " \
+       "spec/moxml/native_parity_binding_spec.rb spec/moxml/native_differential_spec.rb " \
+       "spec/moxml/adapter/native_spec.rb"
   end
 end
 

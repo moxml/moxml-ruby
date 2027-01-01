@@ -59,6 +59,16 @@ RSpec.describe "runtime capability report" do
 
   it "rejects unsupported adapter names loudly" do
     expect { Moxml.capabilities(adapter: :unknown) }
-      .to raise_error(ArgumentError, /:leptris only/)
+      .to raise_error(ArgumentError, /:leptris and :native only/)
+  end
+
+  it "reports the native runtime from the magnus extension when built" do
+    skip "Moxml::Native extension not available (run: bundle exec rake native:build)" unless Moxml::Native.available?
+
+    native = Moxml.capabilities(adapter: :native)
+    expect(native.keys).to eq(Moxml::Capabilities::KEYS)
+    expect(native).to be_frozen
+    expect(native.values).to all(be(true).or(be(false)))
+    expect(native[:source_spans]).to be(true)
   end
 end

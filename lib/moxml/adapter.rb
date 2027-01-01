@@ -22,11 +22,19 @@ module Moxml
 
     AVAILABLE_ADAPTERS = %i[nokogiri rexml libxml leptris].freeze
 
+    # Opt-in adapters whose platform prerequisite is a separately built
+    # native extension rather than a bundled gem: :native (the magnus
+    # 0.9.5 extension over moxml-rs). They join the registry when the
+    # extension is available (`Moxml::Native.available?`); when it is
+    # absent `Adapter.load(:native)` raises NotBuiltError with build
+    # instructions and the gem stays fully loadable.
+    OPT_IN_ADAPTERS = %i[native].freeze
+
     # Engines whose Ruby binding can run in a non-main Ractor. The
     # C-extension bindings (nokogiri, libxml) raise raw
     # Ractor::UnsafeError/IsolationError on first use; Adapter.load
     # names that boundary instead of leaking the gem error.
-    RACTOR_CAPABLE_ADAPTERS = %i[leptris rexml].freeze
+    RACTOR_CAPABLE_ADAPTERS = %i[leptris rexml native].freeze
 
     # Registry mapping adapter names to their class name suffixes.
     # Special cases live here instead of a case statement, keeping the
@@ -106,7 +114,17 @@ module Moxml
       end
 
       def platform_adapters
-        AVAILABLE_ADAPTERS
+        opt_in = OPT_IN_ADAPTERS.select { |name| opt_in_available?(name) }
+        opt_in.empty? ? AVAILABLE_ADAPTERS : AVAILABLE_ADAPTERS + opt_in
+      end
+
+      # Whether an opt-in adapter's platform prerequisite is present.
+      def opt_in_available?(name)
+        return true unless name == :native
+
+        Moxml::Native.available?
+      rescue StandardError
+        false
       end
 
       private

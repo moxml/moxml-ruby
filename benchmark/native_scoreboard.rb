@@ -394,7 +394,7 @@ module NativeScoreboard
         "ruby" => RUBY_VERSION,
         "nokogiri" => Nokogiri::VERSION,
         "magnus" => "0.9.5",
-        "moxml_rs" => "0.1.19",
+        "moxml_rs" => "0.1.30",
         "leptris" => (defined?(Leptris::VERSION) ? Leptris::VERSION : nil),
         "reps" => REPS,
         "warmup" => WARMUP,
@@ -414,7 +414,7 @@ module NativeScoreboard
       "CPU-time medians of an interleaved three-lane run against raw " \
       "Nokogiri on the same catalog document (ratio > 1.0 means the lane " \
       "is faster). Native = Moxml::Native (magnus 0.9.5 / moxml-rs " \
-      "0.1.19); leptris = Moxml facade on the leptris adapter. " \
+      "0.1.30); leptris = Moxml facade on the leptris adapter. " \
       "Ruby #{RUBY_VERSION}, #{REPS} repetitions, load " \
       "#{load_average.round(2)}.",
       "",

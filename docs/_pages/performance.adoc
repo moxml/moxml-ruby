@@ -163,7 +163,8 @@ per-node adoption, priming, or per-query cache churn.
 === Native engine lane (`Moxml::Native`)
 
 An opt-in native Rust lane sits beside the adapters: a magnus 0.9.5 C
-extension over moxml-rs 0.1.19, exposing `Moxml::Native.parse`,
+extension over moxml-rs (now 0.1.30; the baseline below was measured on
+0.1.19), exposing `Moxml::Native.parse`,
 `parse_html`, and thin `Document`/`Node`/`NodeSet` typed-data handles
 (no per-node contract wrapper). It is not an adapter behind
 `Moxml.new` and adds no gemspec requirement; the gem remains loadable

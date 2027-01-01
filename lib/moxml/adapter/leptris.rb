@@ -4791,7 +4791,9 @@ module Moxml
             return native_twin(doc, parent) if parent
 
             return doc if doc && (doc.root&.c_address == node.address ||
-              bound.is_a?(::Leptris::XML::ProcessingInstruction))
+              bound.is_a?(::Leptris::XML::ProcessingInstruction) ||
+              (bound.is_a?(::Leptris::XML::Comment) &&
+                document_comment?(doc, bound)))
 
             return nil
           end
@@ -4803,7 +4805,8 @@ module Moxml
           return nil unless doc
 
           return doc if doc.root == node ||
-            node.is_a?(::Leptris::XML::ProcessingInstruction)
+            node.is_a?(::Leptris::XML::ProcessingInstruction) ||
+            (node.is_a?(::Leptris::XML::Comment) && document_comment?(doc, node))
 
           nil
         end
@@ -5401,6 +5404,13 @@ module Moxml
             attached = attachments.get(parent_native, :doctype)
             return attached if attached.is_a?(::Leptris::XML::DocType)
           end
+          if child_native.is_a?(::Leptris::XML::Comment) &&
+              parent_native.is_a?(::Leptris::XML::Document)
+            installed = consume_installed_document_comment(
+              parent_native, child_native
+            )
+            return installed if installed
+          end
           child_native
         end
 
@@ -5787,6 +5797,26 @@ module Moxml
             node.document.add_pi(new_node.target, new_node.content.to_s)
             return new_node
           end
+          # A comment inserted before the root is the prolog twin
+          # (libleptris#2387): insert at the end of the PROLOG rather
+          # than appending to the epilog.
+          if new_node.is_a?(::Leptris::XML::Comment) &&
+              node.document&.root == node &&
+              ::Leptris::XML::FFI.respond_to?(:leptris_document_add_comment_before_root)
+            doc = node.document
+            witness = ::Leptris::XML::FFI.leptris_document_add_comment_before_root(
+              doc.c_ptr, new_node.content.to_s
+            )
+            if witness.null?
+              raise ::Leptris::XML::Error,
+                    "leptris_document_add_comment_before_root failed"
+            end
+
+            doc.advance_version if doc.respond_to?(:advance_version)
+            installed = ::Leptris::XML::Node.wrap(witness, doc)
+            mark_document_comment(doc, installed)
+            return installed
+          end
           # 1.9.311: an absorbed element source moves through the raw
           # engine faces — the binding's sibling insert drops it.
           # NATIVE_READ_LAYER: the absorb needs the raw engine add to
@@ -5952,6 +5982,23 @@ module Moxml
             end
           when CustomizedLeptris::EntityReference
             remove_entity_marker(node.parent, node.name)
+          when ::Leptris::XML::Comment
+            doc = node.document
+            if doc && document_comment?(doc, node) &&
+                doc.respond_to?(:remove_child)
+              begin
+                doc.remove_child(node)
+                unmark_document_comment(doc, node)
+              rescue ::Leptris::XML::Error => e
+                raise unless e.message.include?("Not found")
+              end
+            else
+              begin
+                node.unlink
+              rescue ::Leptris::XML::Error => e
+                raise unless e.message.include?("Not found")
+              end
+            end
           else
             begin
               node.unlink

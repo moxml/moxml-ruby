@@ -12,6 +12,7 @@ module Moxml
         DOCUMENT_ATTACHMENT_KEYS = %i[
           entity_markers declaration doctype
           had_source_declaration document_text
+          document_comments installed_document_comments
         ].freeze
 
         # The XML declaration kind is not stable across leptris
@@ -52,11 +53,13 @@ module Moxml
           # children; the Nokogiri-shaped facade contract never lists
           # it (the declaration is a preamble part, not a child node)
           # — filtered at the listing seam.
-          children.concat(
-            doc.children.to_a.reject do |child|
-              DECLARATION_KINDS.any? { |kind| child.is_a?(kind) }
-            end,
-          )
+          raw_children = doc.children.to_a.reject do |child|
+            DECLARATION_KINDS.any? { |kind| child.is_a?(kind) }
+          end
+          raw_children.each do |child|
+            mark_document_comment(doc, child) if child.is_a?(::Leptris::XML::Comment)
+          end
+          children.concat(raw_children)
 
           texts = attachments.get(doc, :document_text)
           children.concat(texts) if texts
@@ -70,6 +73,54 @@ module Moxml
           # both accessors on the same native object.
           children.map! { |child| native_twin(doc, child) } if NATIVE_READ_LAYER
           children
+        end
+
+        def document_comment_address(node)
+          node.respond_to?(:c_address) ? node.c_address : node.address
+        rescue StandardError
+          node.object_id
+        end
+
+        def mark_document_comment(doc, node)
+          set = attachments.get(doc, :document_comments) || {}
+          set[document_comment_address(node)] = true
+          attachments.set(doc, :document_comments, set)
+        end
+
+        def document_comment?(doc, node)
+          set = attachments.get(doc, :document_comments)
+          !!(set && set[document_comment_address(node)])
+        end
+
+        def remember_installed_document_comment(doc, source, installed)
+          map = attachments.get(doc, :installed_document_comments) || {}
+          map[document_comment_address(source)] = installed
+          attachments.set(doc, :installed_document_comments, map)
+        end
+
+        def unmark_document_comment(doc, node)
+          set = attachments.get(doc, :document_comments)
+          return unless set
+
+          set.delete(document_comment_address(node))
+          if set.empty?
+            attachments.delete(doc, :document_comments)
+          else
+            attachments.set(doc, :document_comments, set)
+          end
+        end
+
+        def consume_installed_document_comment(doc, source)
+          map = attachments.get(doc, :installed_document_comments)
+          return nil unless map
+
+          installed = map.delete(document_comment_address(source))
+          if map.empty?
+            attachments.delete(doc, :installed_document_comments)
+          else
+            attachments.set(doc, :installed_document_comments, map)
+          end
+          installed
         end
 
         def add_document_child(doc, child)
@@ -109,11 +160,27 @@ module Moxml
             attachments.set(doc, :document_text, texts)
             child
           when ::Leptris::XML::Comment
-            # The tree model supports document comments (they parse
-            # and serialize, libleptris 1.9.3 #578) but the engine
-            # has no add entry yet (leptris/leptris#1032).
+            # Document-level comments: libleptris#2387 exposes
+            # leptris_document_add_comment (epilog) and the binding's
+            # #add_comment wraps the same engine face. Older bindings
+            # without the add face keep the named degradation.
+            if ::Leptris::XML::FFI.respond_to?(:leptris_document_add_comment)
+              witness = ::Leptris::XML::FFI.leptris_document_add_comment(
+                doc.c_ptr, child.content.to_s
+              )
+              if witness.null?
+                raise ::Leptris::XML::Error,
+                      "leptris_document_add_comment failed"
+              end
+
+              doc.advance_version if doc.respond_to?(:advance_version)
+              installed = ::Leptris::XML::Node.wrap(witness, doc)
+              mark_document_comment(doc, installed)
+              remember_installed_document_comment(doc, child, installed)
+              return installed
+            end
             raise Moxml::NotImplementedError.new(
-              "Adding document-level comments requires an engine entry (leptris/leptris#1032)",
+              "Adding document-level comments requires an engine entry (leptris/leptris#2387)",
               feature: "add_document_child", adapter: "Leptris",
             )
           else

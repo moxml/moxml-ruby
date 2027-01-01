@@ -32,7 +32,7 @@ module Moxml
   # validate laxly, except for the re-checked shapes above (which
   # can only under-report, never false-report).
   module XSD
-    SUPPORTED_ADAPTERS = %i[leptris nokogiri].freeze
+    SUPPORTED_ADAPTERS = %i[leptris nokogiri native].freeze
 
     autoload :SchemaRules, "moxml/xsd/schema_rules"
     autoload :BuiltinLexical, "moxml/xsd/builtin_lexical"
