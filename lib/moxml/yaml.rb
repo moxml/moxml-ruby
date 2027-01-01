@@ -1,9 +1,10 @@
 # frozen_string_literal: true
 
 module Moxml
-  # The YAML 1.2 format face (moxml#941) over the yeptris engine.
-  # Mirrors moxml-rs `moxml::yaml` (parse, parse_stream, serialize,
-  # document) and moxml-ts (parseYaml, parseYamlAll, serializeYaml).
+  # The YAML 1.2 format face (moxml#941, moxml#1002) over the yeptris
+  # engine. Mirrors moxml-rs `moxml::yaml` (parse, parse_stream,
+  # serialize, document) and moxml-ts (parseYaml, parseYamlAll,
+  # serializeYaml).
   #
   # Values materialize from the engine's YAML 1.2 core-schema node
   # model — the same calls the conformance runners drive: mappings are
@@ -12,16 +13,30 @@ module Moxml
   # timestamps and binary are not coerced into Ruby classes), and
   # aliases resolve through alias_target to the aliased value (the same
   # object in the returned tree).
+  #
+  # The document model itself stays observable through
+  # {Moxml::YAML::Document#root} and {Moxml::YAML::Node}: node kind,
+  # resolved and explicit tags, anchor names, scalar style, alias
+  # targets and the mapping/sequence children. That is where a YAML
+  # 1.1 merge key is preserved: in the YAML 1.2 core model `<<` is a
+  # plain string key whose value is the alias node.
+  #
+  # +max_depth+ bounds nesting (the engine's depth limit; 0 = the
+  # engine default) and raises FormatParseError with reason
+  # :depth_limit.
   module YAML
+    autoload :Node, "moxml/yaml/node"
+
     module_function
 
     # Parses the first document of a YAML stream to plain Ruby values.
     # Raises Moxml::FormatParseError on invalid YAML (including
     # ill-formed UTF-8, which the engine's document parser rejects with
-    # the byte offset).
-    def parse(input)
+    # the byte offset). +max_depth+ bounds nesting (0 = engine
+    # default).
+    def parse(input, max_depth: 0)
       source = Formats.read_source(input)
-      native = parse_document(source)
+      native = parse_document(source, max_depth: max_depth)
       return nil if native.nil?
 
       begin
@@ -35,9 +50,9 @@ module Moxml
     # Every document of a multi-document stream, in order: [] for an
     # empty stream, nil for an explicit empty document. Mirrors
     # moxml-rs `yaml::parse_stream` and moxml-ts `parseYamlAll`.
-    def parse_stream(input)
+    def parse_stream(input, max_depth: 0)
       source = Formats.read_source(input)
-      native = parse_document(source)
+      native = parse_document(source, max_depth: max_depth)
       return [] if native.nil?
 
       begin
@@ -63,20 +78,21 @@ module Moxml
     # Parses a YAML stream into a retained Document handle; nil for an
     # empty stream (no documents). Mirrors moxml-rs
     # `yaml::document`.
-    def document(input)
+    def document(input, max_depth: 0)
       source = Formats.read_source(input)
-      native = parse_document(source)
+      native = parse_document(source, max_depth: max_depth)
       native.nil? ? nil : Document.new(native)
     end
 
     # Parses the stream through the engine's document parser (the
     # conformance runners' entry point: it validates UTF-8 and stream
     # structure and reports positions). Raises FormatParseError.
-    def parse_document(source)
+    def parse_document(source, max_depth: 0)
       engine = Formats.yeptris
       begin
         # rubocop:disable Naming/VariableNumber -- the engine's schema name
-        engine::Document.parse(source, schema: :core_12)
+        engine::Document.parse(source, schema: :core_12,
+                                       max_depth: max_depth)
         # rubocop:enable Naming/VariableNumber
       rescue ::Yeptris::ParseError => e
         raise Formats.yaml_parse_error(e, source)
@@ -140,10 +156,11 @@ module Moxml
     end
 
     # A parsed YAML stream (moxml-rs `yaml::Document`): the retained
-    # engine document whose document values materialize on demand.
+    # engine document whose document values and document-model nodes
+    # materialize on demand.
     class Document
-      def self.parse(input)
-        Moxml::YAML.document(input)
+      def self.parse(input, max_depth: 0)
+        Moxml::YAML.document(input, max_depth: max_depth)
       end
 
       def initialize(native)
@@ -153,6 +170,16 @@ module Moxml
       # Number of documents in the stream.
       def document_count
         @native.document_count
+      end
+
+      # The document-model root node of stream document +index+
+      # (0-based; nil when the index is out of range): a
+      # {Moxml::YAML::Node} preserving kind, tags, anchor and alias
+      # targets. The node borrows this document — release the
+      # document only when the nodes are no longer read.
+      def root(index = 0)
+        root = @native.root(index)
+        root && Node.new(root, self)
       end
 
       # The Ruby value of stream document +index+ (0-based; nil when
