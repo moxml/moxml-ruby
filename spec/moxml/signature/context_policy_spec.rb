@@ -41,23 +41,23 @@ RSpec.describe Moxml::Signature::ContextPolicy do
       'xmlns:more="http://www.w3.org/2026/08/xmldsig-more#" ' \
       'Algorithm="http://www.w3.org/2026/08/xmldsig-more#ml-dsa-65">' \
       "<more:SignatureContext>AA\u00a0==</more:SignatureContext>" \
-      "</ds:SignatureMethod>"
+      "</ds:SignatureMethod>",
     )
     bytes, error = described_class.resolve_element(document.root)
     expect(bytes).to be_nil
-    expect(error).to match(/non-XML whitespace/)
+    expect(error).to include("non-XML whitespace")
   end
 
   it "distinguishes absent, explicit empty and non-empty contexts on the wire" do
     alg = "http://www.w3.org/2026/08/xmldsig-more#ml-dsa-65"
     method = Moxml::Signature::Model::AlgorithmMethod.new(
-      algorithm: alg, parameters: { signature_context: "".b }
+      algorithm: alg, parameters: { signature_context: "".b },
     )
     signature = Moxml::Signature::Model::Signature.new(
       id: nil,
       signed_info: Moxml::Signature::Model::SignedInfo.new(
         canonicalization_method: Moxml::Signature::Model::AlgorithmMethod.new(
-          algorithm: "http://www.w3.org/2001/10/xml-exc-c14n#"
+          algorithm: "http://www.w3.org/2001/10/xml-exc-c14n#",
         ),
         signature_method: method,
         references: [],

@@ -63,7 +63,7 @@ module Moxml
         # a newer digest algorithm without invalidating the signature.
         def renew_digests(context:, document:, **options)
           Renewal.add_renewed_digests_v2(
-            context: context, document: document, **options
+            context: context, document: document, **options,
           )
         end
 

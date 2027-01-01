@@ -31,7 +31,7 @@ RSpec.describe "OR13 RFC 9231bis ML-DSA / SLH-DSA XML signature vectors" do
     app_context = application_context.equal?(:default) ? application_context(fixture) : application_context
     Moxml::Signature.verify(
       context: ctx, document: document, key: public_key,
-      application_context: app_context,
+      application_context: app_context
     )
   end
 
@@ -70,7 +70,7 @@ RSpec.describe "OR13 RFC 9231bis ML-DSA / SLH-DSA XML signature vectors" do
     expect(boundaries["vectors"].size).to eq(10)
     boundaries["vectors"].each do |fixture|
       result = verify_fixture(fixture)
-      expect(result.valid?).to be(true), "#{fixture["file"]}: #{result.results.first&.error&.message}"
+      expect(result.valid?).to be(true), "#{fixture['file']}: #{result.results.first&.error&.message}"
     end
   end
 
@@ -90,19 +90,19 @@ RSpec.describe "OR13 RFC 9231bis ML-DSA / SLH-DSA XML signature vectors" do
 
     wrong_key = Moxml::Signature.verify(
       context: ctx, document: document, key: public_key,
-      application_context: "xmlsec",
+      application_context: "xmlsec"
     )
     expect(wrong_key.valid?).to be(false)
 
     wrong_context = Moxml::Signature.verify(
       context: ctx, document: document,
       key: OpenSSL::PKey.read(primitives.fetch(fixture["primitive_id"])["public_key_pem"]),
-      application_context: "wrong",
+      application_context: "wrong"
     )
     expect(wrong_context.valid?).to be(false)
 
     signed_info = document.at_xpath(
-      "//ds:SignatureValue", "ds" => Moxml::Signature::DSIG_NS,
+      "//ds:SignatureValue", "ds" => Moxml::Signature::DSIG_NS
     )
     original = signed_info.text.gsub(/\s+/, "")
     raw = Base64.strict_decode64(original)
@@ -112,7 +112,7 @@ RSpec.describe "OR13 RFC 9231bis ML-DSA / SLH-DSA XML signature vectors" do
     extended_result = Moxml::Signature.verify(
       context: ctx, document: document,
       key: OpenSSL::PKey.read(primitives.fetch(fixture["primitive_id"])["public_key_pem"]),
-      application_context: "xmlsec",
+      application_context: "xmlsec"
     )
     expect(extended_result.valid?).to be(false)
 
@@ -123,7 +123,7 @@ RSpec.describe "OR13 RFC 9231bis ML-DSA / SLH-DSA XML signature vectors" do
     tampered_payload = Moxml::Signature.verify(
       context: ctx, document: tamper_doc,
       key: OpenSSL::PKey.read(primitives.fetch("ml-dsa-44-empty")["public_key_pem"]),
-      application_context: "",
+      application_context: ""
     )
     expect(tampered_payload.results.first.signature_valid?).to be(true)
     expect(tampered_payload.valid?).to be(false)
@@ -144,7 +144,7 @@ RSpec.describe "OR13 RFC 9231bis ML-DSA / SLH-DSA XML signature vectors" do
         canonicalization_method: "http://www.w3.org/2001/10/xml-exc-c14n#",
         digest_method: "http://www.w3.org/2001/04/xmlenc#sha256",
         reference_uri: "",
-        transforms: ["http://www.w3.org/2000/09/xmldsig#enveloped-signature"],
+        transforms: ["http://www.w3.org/2000/09/xmldsig#enveloped-signature"]
       )
       serialized = Moxml::Signature::Serializer.new(context: ctx).serialize(signature)
       doc.root.add_child(serialized.root)
@@ -153,12 +153,12 @@ RSpec.describe "OR13 RFC 9231bis ML-DSA / SLH-DSA XML signature vectors" do
       expect(doc.to_xml).to include("eG1sc2Vj")
       valid = Moxml::Signature.verify(
         context: ctx, document: doc, key: public_key,
-        application_context: "xmlsec",
+        application_context: "xmlsec"
       )
       expect(valid.valid?).to be(true), slug
       wrong_context = Moxml::Signature.verify(
         context: ctx, document: doc, key: public_key,
-        application_context: "other",
+        application_context: "other"
       )
       expect(wrong_context.valid?).to be(false), slug
     end
@@ -175,7 +175,7 @@ RSpec.describe "OR13 RFC 9231bis ML-DSA / SLH-DSA XML signature vectors" do
         canonicalization_method: "http://www.w3.org/2001/10/xml-exc-c14n#",
         digest_method: "http://www.w3.org/2001/04/xmlenc#sha256",
         reference_uri: "",
-        transforms: ["http://www.w3.org/2000/09/xmldsig#enveloped-signature"],
+        transforms: ["http://www.w3.org/2000/09/xmldsig#enveloped-signature"]
       )
     end.to raise_error(Moxml::Signature::SignatureKeyError, /ML-DSA-44/)
   end
@@ -191,7 +191,7 @@ RSpec.describe "OR13 RFC 9231bis ML-DSA / SLH-DSA XML signature vectors" do
         canonicalization_method: "http://www.w3.org/2001/10/xml-exc-c14n#",
         digest_method: "http://www.w3.org/2001/04/xmlenc#sha256",
         reference_uri: "",
-        transforms: ["http://www.w3.org/2000/09/xmldsig#enveloped-signature"],
+        transforms: ["http://www.w3.org/2000/09/xmldsig#enveloped-signature"]
       )
     end.to raise_error(Moxml::Signature::SigningError, /forbidden/)
   end

@@ -121,7 +121,7 @@ RSpec.describe "Context#parse_html_fragment" do
       expect(row.children.map(&:name)).to eq(["td"])
     end
 
-    it "handles WPT 2027 fragment-context edge cases" do
+    it "handles WPT 2027 fragment-context edge cases" do # rubocop:disable RSpec/MultipleExpectations
       svg_path = ctx.parse_html_fragment("<g></path>X", context_tag: "svg path")
       expect(svg_path.children.map(&:name)).to eq(["g"])
       expect(svg_path.children.first.children.map(&:text).join).to eq("X")

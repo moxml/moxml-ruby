@@ -8,7 +8,7 @@ require "json"
 # NISO STS 1.2, JATS 1.4, TEI P5 and the OOXML/ODF/EPUB
 # canonicalization examples.
 RSpec.describe "vertical recipes" do
-  before(:all) do
+  before(:all) do # rubocop:disable RSpec/BeforeAfterAll -- the recipes script defines constants once
     load File.expand_path("../../examples/verticals/run.rb", __dir__)
   end
 
