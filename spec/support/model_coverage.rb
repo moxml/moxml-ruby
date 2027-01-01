@@ -185,6 +185,18 @@ module ModelCoverage
       section: "Data format faces (JSON, YAML, TOML)",
       pin: "spec/moxml/toml_face_spec.rb",
     },
+    "data format faces (CBOR, JSON-LD, RDF)" => {
+      section: "Data format faces — CBOR, JSON-LD and RDF",
+      pin: "spec/consistency/cbor_face_spec.rb",
+    },
+    "CBOR format face" => {
+      section: "Data format faces — CBOR, JSON-LD and RDF",
+      pin: "spec/moxml/cbor_face_spec.rb",
+    },
+    "JSON-LD and RDF engine blockers" => {
+      section: "Data format faces — CBOR, JSON-LD and RDF",
+      pin: "spec/moxml/jsonld_rdf_faces_spec.rb",
+    },
   }.freeze
 
   # Normative sections that are not face families (meta/apparatus).

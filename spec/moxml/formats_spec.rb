@@ -6,17 +6,17 @@ require "spec_helper"
 
 RSpec.describe "Moxml format faces (moxml#941, moxml#942)" do
   describe "Moxml::Formats.capabilities" do
-    it "reports yaml, json and toml served and json_lines blocked" do
+    it "reports served faces true and blocked faces false" do
       caps = Moxml::Formats.capabilities
 
       expect(caps).to eq(
         yaml: true, json: true, toml: true, json_lines: false,
+        cbor: true, jsonld: false, rdf: false
       )
-    end
-
-    it "answers true for every served format face" do
-      caps = Moxml::Formats.capabilities
-      expect(caps.slice(:yaml, :json, :toml).values).to all(be(true))
+      expect(caps.slice(:yaml, :json, :toml, :cbor).values)
+        .to all(be(true))
+      expect(caps.slice(:json_lines, :jsonld, :rdf).values)
+        .to all(be(false))
     end
 
     it "is frozen and Ractor-shareable" do

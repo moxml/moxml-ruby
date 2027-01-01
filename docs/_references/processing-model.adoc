@@ -778,6 +778,63 @@ UTF-8 text or an IO; ill-formed UTF-8 is refused with
 (`yaml`, `json`, `toml` true; `json_lines` false while blocked) as a
 frozen Ractor-shareable hash.
 
+=== Data format faces — CBOR, JSON-LD and RDF
+
+Pins:: `spec/consistency/cbor_face_spec.rb`, `spec/moxml/cbor_face_spec.rb`, `spec/moxml/jsonld_rdf_faces_spec.rb`
+
+*CBOR (RFC 8949).* `Moxml::CBOR.parse` decodes one data item to the
+JSON data model the engine materializes — integers, floats, booleans,
+`nil`, strings, arrays and string-keyed maps; trailing bytes after
+the item are refused. The engine's ledger governs the edge mapping:
+integers beyond int64 materialize as their shortest-double Float;
+byte and text strings both materialize as Ruby String; semantic tags
+fold into their JSON data model value (tag 0 date-time text stays a
+String, tag 1 epoch stays an Integer, bignum tags 2/3 stay their
+bytes as text); undefined and unassigned simple values answer
+diagnostic text (`"undefined"`, `"simple(32)"`). `strict: true`
+refuses non-minimal argument encodings and non-text map keys (the
+deterministic profile's input side).
+`Moxml::CBOR.serialize` emits the RFC 8949 §4.2.1 core deterministic
+encoding by default: minimal lengths, definite lengths, preferred
+float widths (binary16 when exact) and map keys sorted bytewise on
+their encoded forms; `canonical: false` keeps insertion order and
+the engine's shortest forms. Non-finite floats and unsupported
+values are refused with `FormatSerializationError`.
+`Moxml::CBOR.parse_sequence` / `.serialize_sequence` commit CBOR
+Sequences (RFC 8742): concatenated top-level items with no framing;
+an empty sequence is zero bytes; a malformed or truncated item
+anywhere in the sequence raises — never a silent prefix.
+`Moxml::CBOR.document` retains the decoded item and exposes the node
+model (`kind`, `tag_id`, the semantic tag chain `tag`/`tags`
+outermost first, `text`, `value`, `pairs`/`items`, `to_ruby`).
+The decoder's depth guard refuses nesting past 1000 levels with
+`FormatParseError` reason `:depth_limit` and the engine's byte
+offset. Known engine gaps are documented, not shimmed: byte-string
+vs text-string distinction and deterministic NaN/Infinity encoding
+(leptris/yeptris#2018).
+
+*JSON-LD and RDF (engine-blocked).* `Moxml::JSONLD` (`expand`,
+`to_rdf`) and `Moxml::RDF` (`parse` over :nquads, :ntriples, :turtle,
+:trig, :rdfxml; `parse_nquads`) are declared surfaces over the RDF
+engine family (leptris/reptirs#1 bootstrap, leptris/reptirs#2
+dataset model, syntax parsers and JSON-LD 1.1/1.2 processor). Until
+the engine ships they raise `Moxml::NotImplementedError` with
+`feature: :jsonld` / `:rdf` naming the blockers, and
+`Moxml::Formats.capabilities[:jsonld]` / `[:rdf]` are false — loud
+degradation, never a silent partial parser. The committed contract
+once shipped: JSON-LD 1.1/1.2 expansion and toRdf, RDF 1.2 dataset
+parsing (named graphs, IRIs, blank nodes, literals with
+language/datatype, quoted triples), no network fetch by default.
+
+*Errors and limits.* CBOR failures are `Moxml::FormatParseError`
+with `format: :cbor`; CBOR is binary, so `offset` is the engine's
+byte offset and `line`/`column` stay nil. `reason` is
+`:depth_limit`, `:invalid_utf8` or `:syntax`. Serialization refusals
+are `Moxml::FormatSerializationError` with `format: :cbor`.
+`Moxml::Formats.capabilities` reports the faces:
+`{yaml: true, json: true, toml: true, json_lines: false, cbor: true,
+jsonld: false, rdf: false}` as a frozen Ractor-shareable hash.
+
 === Errors and loud degradation
 
 Pins:: `spec/consistency/loud_degradation_spec.rb`, `spec/moxml/adapter_capabilities_spec.rb`
