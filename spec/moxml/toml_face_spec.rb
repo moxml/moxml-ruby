@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+# Processing model §Data format faces (JSON, YAML, TOML) (normative): pinned here.
+
 require "date"
 require "spec_helper"
 
@@ -105,6 +107,78 @@ RSpec.describe "Moxml::TOML format face (moxml#942)" do
       expect(doc.dump).to eq("a = 1\n[t]\nx = true\n")
       expect(doc.dump_json).to eq('{"a":1,"t":{"x":true}}')
       expect(Moxml::TOML::Document.parse("a = 1\n").value).to eq("a" => 1)
+    end
+  end
+
+  describe "retained document model (moxml#1002)" do
+    let(:doc_source) do
+      "# c\nmsg = \"hi\"\n[server]\nport = 8080\n[[items]]\nname = 'a'\n"
+    end
+
+    it "reads values by path through get" do
+      doc = Moxml::TOML.document(doc_source)
+
+      expect(doc.get("msg")).to eq("hi")
+      expect(doc.get("server.port")).to eq(8080)
+      expect(doc.get("items.0.name")).to eq("a")
+      expect(doc.get("missing")).to be_nil
+    end
+
+    it "exposes every statement span in document order" do
+      doc = Moxml::TOML.document(doc_source)
+      spans = doc.sourcemap
+
+      expect(spans).to all(be_a(Moxml::TOML::Span))
+      expect(spans.map(&:kind))
+        .to eq(%i[comment keyvalue table keyvalue table_array keyvalue])
+      expect(spans.map(&:key))
+        .to eq([nil, "msg", "server", "port", "items", "name"])
+    end
+
+    it "locates a statement's bytes, key, value and position" do
+      doc = Moxml::TOML.document(doc_source)
+      spans = doc.sourcemap
+      msg = spans[1]
+
+      expect(doc_source.byteslice(msg.offset, msg.length))
+        .to eq("msg = \"hi\"")
+      expect(msg.line).to eq(2)
+      expect(msg.column).to eq(1)
+      expect(msg.keyvalue?).to be(true)
+      expect(doc_source.byteslice(msg.key_offset, msg.key_length)).to eq("msg")
+      expect(doc_source.byteslice(msg.value_offset, msg.value_length))
+        .to eq('"hi"')
+      expect(msg.end_offset).to eq(msg.offset + msg.length)
+      expect(spans[0].keyvalue?).to be(false)
+    end
+
+    it "locates the value span of a path" do
+      doc = Moxml::TOML.document(doc_source)
+      span = doc.span("server.port")
+
+      expect(doc_source.byteslice(span[:offset], span[:length])).to eq("8080")
+      expect(doc.span("missing")).to be_nil
+    end
+
+    it "emits canonical and format-preserving bytes" do
+      doc = Moxml::TOML.document(doc_source)
+
+      expect(doc.dump_preserving).to eq(doc_source)
+      expect(doc.dump)
+        .to eq("msg = 'hi'\n[server]\nport = 8080\n[[items]]\nname = 'a'\n")
+    end
+
+    it "gives Span value semantics" do
+      span = Moxml::TOML.document("a = 1\n").sourcemap.first
+      other = Moxml::TOML.document("a = 1\n").sourcemap.first
+
+      expect(span).to eq(other)
+      expect(span.hash).to eq(other.hash)
+      expect(span.to_h).to include(
+        kind: :keyvalue, offset: 0, length: 5, line: 1, column: 1,
+        key: "a", key_offset: 0, key_length: 1,
+        value_offset: 4, value_length: 1
+      )
     end
   end
 
