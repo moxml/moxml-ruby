@@ -304,6 +304,7 @@ RSpec.describe "Moxml::Engines registry and capability manifests (moxml#1005)" d
     end
 
     it "translates real engine parse errors with the format and position" do
+      require "yeptris"
       error = begin
         Yeptris::JSON.load("{bad")
       rescue StandardError => e
@@ -315,6 +316,11 @@ RSpec.describe "Moxml::Engines registry and capability manifests (moxml#1005)" d
       expect(translated.format).to eq(:json)
       expect(translated.to_s).to include("not strict JSON at byte 1")
 
+      begin
+        require "teptris"
+      rescue LoadError
+        skip "the optional teptris engine is unavailable on this platform"
+      end
       toml_error = begin
         Teptris::TOML.load("a = \n")
       rescue StandardError => e
@@ -330,6 +336,9 @@ RSpec.describe "Moxml::Engines registry and capability manifests (moxml#1005)" d
     end
 
     it "translates a real CBOR encode refusal" do
+      require "yeptris"
+      skip "the engine build has no CBOR codec" unless Yeptris::CBOR.available?
+
       error = begin
         Yeptris::CBOR.dump(Object.new)
       rescue StandardError => e
