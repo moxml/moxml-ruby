@@ -5799,8 +5799,10 @@ module Moxml
             witness = ::Leptris::XML::FFI.leptris_document_add_comment_before_root(
               doc.c_ptr, new_node.content.to_s
             )
-            raise ::Leptris::XML::Error,
-                  "leptris_document_add_comment_before_root failed" if witness.null?
+            if witness.null?
+              raise ::Leptris::XML::Error,
+                    "leptris_document_add_comment_before_root failed"
+            end
 
             doc.advance_version if doc.respond_to?(:advance_version)
             installed = ::Leptris::XML::Node.wrap(witness, doc)
