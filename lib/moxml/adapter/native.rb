@@ -956,6 +956,66 @@ module Moxml
           raise Moxml::XsltError, "transform failed: #{e.message}"
         end
 
+        # ---- schema-aware and streaming XSLT ---------------------------
+
+        def xslt_capabilities
+          ensure_built!
+          ::Moxml::Native.xslt_capabilities
+        end
+
+        def xslt_schema_aware_supported?
+          true
+        end
+
+        def xslt_schema_aware?(sheet)
+          sheet.is_schema_aware?
+        end
+
+        def xslt_streaming_supported?
+          true
+        end
+
+        def xslt_compile_schema_aware(schema_source, stylesheet_source,
+                                      base_uri: nil, xsd11: false, resolver: nil)
+          ensure_built!
+          if base_uri || xsd11 || resolver
+            options = {}
+            options[:base_uri] = base_uri if base_uri
+            options[:xsd11] = true if xsd11
+            options[:resolver] = resolver if resolver
+            ::Moxml::Native::SchemaAwareStylesheet.compile_with_options(
+              stylesheet_source.to_s, **options
+            )
+          else
+            ::Moxml::Native::SchemaAwareStylesheet.compile(
+              schema_source.to_s, stylesheet_source.to_s
+            )
+          end
+        rescue ::Moxml::Native::XsltError => e
+          raise Moxml::XsltError, "schema-aware compile failed: #{e.message}"
+        end
+
+        def xslt_validate_source(sheet, document_native, mode)
+          sheet.validate_source(document_native, mode: mode)
+        rescue ::Moxml::Native::XsltError => e
+          raise Moxml::XsltError, e.message
+        end
+
+        def xslt_apply_stream(sheet, source, require_streamable: false,
+                              output_chunk: nil, capture_limit: nil)
+          options = {}
+          options[:require_streamable] = true if require_streamable
+          options[:output_chunk] = output_chunk if output_chunk
+          options[:capture_limit] = capture_limit if capture_limit
+          if source.is_a?(String)
+            sheet.apply_stream(source, **options)
+          else
+            sheet.apply_to_writer(source, **options)
+          end
+        rescue ::Moxml::Native::XsltError => e
+          raise Moxml::XsltError, "streaming transform failed: #{e.message}"
+        end
+
         # The facade hands XSLT params as the flat quoted list
         # (XSLT.quote_params); the native Stylesheet takes name => value
         # pairs with raw values.

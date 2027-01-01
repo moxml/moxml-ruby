@@ -1,6 +1,6 @@
 //! magnus 0.9.5 native Rust engine behind the Moxml Ruby API.
 //!
-//! The processing model is `moxml` (moxml-rs 0.1.29): parse, serialize,
+//! The processing model is `moxml` (moxml-rs 0.1.30): parse, serialize,
 //! canonicalize, canonical digest, XPath 1.0, CSS, HTML, source spans,
 //! schemas, XSLT, signatures, formats and introspection. Ruby never sees
 //! a contract wrapper: `Document`, `Node` and `NodeSet` are thin
@@ -8,11 +8,14 @@
 //! copyable node reference (arena `NodeId`, or an XPath-synthesized
 //! attribute/namespace node, or a document-level declaration/doctype).
 
+mod catalog;
 mod convert;
+mod encryption;
 mod features;
 mod formats;
 mod schema;
 mod sig;
+mod xpath2;
 mod xslt;
 
 use std::collections::HashMap;
@@ -915,7 +918,7 @@ fn native_moxml_rs_version() -> &'static str {
     MOXML_RS_VERSION
 }
 
-const MOXML_RS_VERSION: &str = "0.1.29";
+const MOXML_RS_VERSION: &str = "0.1.30";
 
 // ---- fragments --------------------------------------------------------
 
@@ -3585,6 +3588,9 @@ fn init(ruby: &Ruby) -> Result<(), Error> {
     native.define_error("SelectorError", error)?;
     native.define_error("ExtensionError", error)?;
     native.define_error("EngineError", error)?;
+    native.define_error("CatalogError", error)?;
+    native.define_error("XIncludeError", error)?;
+    native.define_error("EncryptionError", error)?;
 
     let document = native.define_class("Document", ruby.class_object())?;
     let node = native.define_class("Node", ruby.class_object())?;
@@ -3840,9 +3846,12 @@ fn init(ruby: &Ruby) -> Result<(), Error> {
     html_fragment.define_method("nodes", method!(html_fragment_children, 0))?;
 
     features::init(ruby, &native)?;
+    catalog::init(ruby, &native)?;
     schema::init(ruby, &native)?;
     formats::init(ruby, &native)?;
     sig::init(ruby, &native)?;
+    xpath2::init(ruby, &native)?;
+    encryption::init(ruby, &native)?;
     xslt::init(ruby, &native)?;
 
     Ok(())

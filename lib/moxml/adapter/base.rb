@@ -532,10 +532,59 @@ module Moxml
           raise Moxml::NotImplementedError, XSLT_UNSUPPORTED_MESSAGE
         end
 
+        # Engine XSLT capability report (symbol-keyed Hash) or nil when
+        # the adapter does not publish one. Adapters with a schema-aware
+        # or streaming XSLT engine override this and the hooks below.
+        def xslt_capabilities
+          nil
+        end
+
+        # Whether the engine compiles schema-aware stylesheets
+        # (xsl:import-schema, source validation).
+        def xslt_schema_aware_supported?
+          false
+        end
+
+        # Whether a compiled stylesheet handle is schema-aware.
+        def xslt_schema_aware?(_sheet)
+          false
+        end
+
+        # Whether the engine runs XSLT 3.0 streaming mode
+        # (xsl:mode streamable="yes").
+        def xslt_streaming_supported?
+          false
+        end
+
+        # Compile a schema-aware stylesheet from an XSD schema and a
+        # stylesheet source.
+        def xslt_compile_schema_aware(_schema_source, _stylesheet_source,
+                                      **_options)
+          raise Moxml::NotImplementedError,
+                "schema-aware XSLT requires an adapter with a schema-aware " \
+                "XSLT engine"
+        end
+
+        # Validate a document against the schema(s) imported by a
+        # schema-aware stylesheet.
+        def xslt_validate_source(_sheet, _document_native, _mode)
+          raise Moxml::NotImplementedError,
+                "source validation requires an adapter with a schema-aware " \
+                "XSLT engine"
+        end
+
+        # XSLT 3.0 streaming transform over a document native or an XML
+        # source string.
+        def xslt_apply_stream(_sheet, _source, **_options)
+          raise Moxml::NotImplementedError,
+                "XSLT 3.0 streaming mode requires an adapter with a " \
+                "streaming XSLT engine"
+        end
+
         # Plain string: no Moxml::XSLT reference at load time;
         # keep in sync with Moxml::XSLT::SUPPORTED_ADAPTERS.
         XSLT_UNSUPPORTED_MESSAGE =
-          "XSLT requires an engine; supported adapters: nokogiri, leptris"
+          "XSLT requires an engine; supported adapters: nokogiri, leptris, native"
 
         # Owner element native for an attribute native, where the
         # engine exposes it (nil elsewhere).

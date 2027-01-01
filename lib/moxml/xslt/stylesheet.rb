@@ -115,6 +115,65 @@ module Moxml
         @adapter.xslt_apply_string(@native, document.native, quoted)
       end
 
+      # Whether this stylesheet was compiled schema-aware.
+      def schema_aware?
+        return false unless @compiled.nil?
+
+        @adapter ? @adapter.xslt_schema_aware?(@native) : false
+      end
+
+      # Validate +document+ against the schema(s) imported by a
+      # schema-aware stylesheet. Returns true; raises Moxml::XsltError on
+      # invalid input (or when the stylesheet is not schema-aware).
+      #
+      # @param mode [Symbol] :strict (default) or :lax
+      def validate_source(document, mode: :strict)
+        unless @compiled.nil? || !@adapter ||
+            !@adapter.xslt_schema_aware_supported?
+          raise XsltError,
+                "source validation requires a schema-aware stylesheet"
+        end
+
+        target = if same_adapter?(document)
+                   document.native
+                 else
+                   @context.parse(document.to_xml).native
+                 end
+        @adapter.xslt_validate_source(@native, target, mode)
+      end
+
+      # XSLT 3.0 streaming-mode transform (xsl:mode streamable="yes")
+      # returning the serialized output. Accepts a parsed document of
+      # this stylesheet's adapter or an XML source string.
+      #
+      # @param require_streamable [Boolean] fail unless the stylesheet
+      #   declares a streamable mode (XTSE3430)
+      # @param output_chunk [Integer, nil] sink flush threshold in bytes
+      # @param capture_limit [Integer, nil] grounded-expression capture
+      #   limit in bytes
+      def apply_stream(source, require_streamable: false, output_chunk: nil,
+                       capture_limit: nil)
+        unless @compiled.nil? || !@adapter ||
+            !@adapter.xslt_streaming_supported?
+          raise XsltError,
+                "XSLT 3.0 streaming mode is not supported by this adapter"
+        end
+
+        input = if source.is_a?(String)
+                  source
+                elsif same_adapter?(source)
+                  source.native
+                else
+                  source.to_xml
+                end
+        @adapter.xslt_apply_stream(
+          @native, input,
+          require_streamable: require_streamable,
+          output_chunk: output_chunk,
+          capture_limit: capture_limit
+        )
+      end
+
       private
 
       def apply_ruby_to(document, params, functions)
