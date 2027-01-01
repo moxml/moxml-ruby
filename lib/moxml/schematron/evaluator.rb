@@ -14,6 +14,9 @@ module Moxml
         "fn" => XPATH_FUNCTIONS_NS,
         "xs" => XML_SCHEMA_NS,
       }.freeze
+      QUOTE_CHARS = ["'", '"'].freeze
+      OPEN_BRACKETS = ["(", "["].freeze
+      CLOSE_BRACKETS = [")", "]"].freeze
 
       attr_reader :compiled, :context, :base_uri, :resolver
 
@@ -78,11 +81,7 @@ module Moxml
 
       def active_phase(requested)
         phase = requested
-        if phase.nil?
-          phase = compiled.default_phase
-        elsif phase == "#DEFAULT"
-          phase = compiled.default_phase
-        end
+        phase = compiled.default_phase if phase.nil? || phase == "#DEFAULT"
 
         return [compiled.patterns, []] if phase.nil? || phase == "#ALL"
 
@@ -203,13 +202,13 @@ module Moxml
               end
               quote = nil
             end
-          elsif char == "'" || char == '"'
+          elsif QUOTE_CHARS.include?(char)
             quote = char
             current << char
-          elsif char == "(" || char == "["
+          elsif OPEN_BRACKETS.include?(char)
             depth += 1
             current << char
-          elsif char == ")" || char == "]"
+          elsif CLOSE_BRACKETS.include?(char)
             depth -= 1 if depth.positive?
             current << char
           elsif char == "|" && depth.zero?
@@ -301,7 +300,7 @@ module Moxml
 
       def load_document_function(args, _ctx)
         arity = args.length
-        unless arity == 1 || arity == 2
+        unless [1, 2].include?(arity)
           raise XPath2.function_error("document", "document() expects one or two arguments")
         end
 
@@ -335,6 +334,7 @@ module Moxml
         unless path && File.file?(path)
           raise XPath2.evaluation_error("FOUT1170", "unparsed-text cannot resolve #{uri.inspect}")
         end
+
         [XPath2::Atomic.new(:string, File.read(path))]
       end
 
@@ -361,7 +361,8 @@ module Moxml
           return content.to_s
         end
 
-        if uri.match?(/\A[a-z][a-z0-9+.-]*:\/\//i) && !uri.start_with?("file://")
+        if uri.match?(Moxml::RactorLocal.regexp(/\A[a-z][a-z0-9+.-]*:\/\//i)) &&
+            !uri.start_with?("file://")
           raise XPath2.evaluation_error(
             "FOUT1170",
             "network document() is disabled (refusing #{uri.inspect}); provide a resolver",
@@ -438,7 +439,15 @@ module Moxml
         end
         [path, line, column]
       rescue StandardError
-        [node.is_a?(Moxml::Document) ? "/" : (node.path rescue "/"), nil, nil]
+        [if node.is_a?(Moxml::Document)
+           "/"
+         else
+           begin
+             node.path
+           rescue StandardError
+             "/"
+           end
+         end, nil, nil]
       end
     end
   end

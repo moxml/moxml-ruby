@@ -27,12 +27,11 @@ module VerticalRecipes
 
   def run(filter: nil)
     manifest = load_manifest
-    results = manifest.fetch("recipes").filter_map do |recipe|
+    manifest.fetch("recipes").filter_map do |recipe|
       next if filter && !recipe["id"].include?(filter)
 
       evaluate(recipe)
     end
-    results
   end
 
   def evaluate(recipe)
@@ -70,10 +69,9 @@ module VerticalRecipes
     expect = recipe.fetch("expect")
     expected_valid = expect.fetch("valid")
     expected_ids = Array(expect["finding_ids"]).map(&:to_s)
-    failed_ids = result.findings
-      .select { |finding| finding.kind == "failed-assert" }
-      .map(&:id)
-      .compact
+    failed_ids = result.findings.filter_map do |finding|
+      finding.id if finding.kind == "failed-assert"
+    end
     problems = []
     if result.valid != expected_valid
       problems << "expected valid=#{expected_valid}, got valid=#{result.valid}"
@@ -152,7 +150,9 @@ if $PROGRAM_NAME == __FILE__
   else
     results.each do |result|
       marker = result["ok"] ? "ok" : "FAIL"
-      puts format("%-4s %-40s %s", marker, result["id"], result["detail"])
+      puts format("%<marker>-4s %<id>-40s %<detail>s",
+                  marker: marker, id: result["id"],
+                  detail: result["detail"])
     end
     puts "#{results.size} recipes, #{failures.size} failed"
   end

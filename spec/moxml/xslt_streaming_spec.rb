@@ -44,14 +44,14 @@ RSpec.describe "XSLT bounded-memory record streaming" do
     expect(result.input_source).to eq(:io)
     expect(result.largest_record_bytes).to be > 0
     expect(sink.string).to eq(
-      '<records><out id="1">alpha</out>|<out id="2">beta two</out></records>'
+      '<records><out id="1">alpha</out>|<out id="2">beta two</out></records>',
     )
     expect(result.bytes_written).to eq(sink.string.bytesize)
   end
 
   it "injects inherited namespace bindings and preserves prefixed names and attributes" do
     xml = '<feed xmlns="urn:feed" xmlns:pre="urn:pre"><pre:record pre:id="7">' \
-          '<pre:child>x &amp; y</pre:child></pre:record></feed>'
+          "<pre:child>x &amp; y</pre:child></pre:record></feed>"
     sheet = Moxml::XSLT.compile(<<~XSL, context: context)
       <xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
                       xmlns:pre="urn:pre" version="2.0">
@@ -97,7 +97,7 @@ RSpec.describe "XSLT bounded-memory record streaming" do
       record: /\Arecord\z/,
     )
     expect(sink2.string).to eq(
-      '<out id="1">alpha</out><out id="2">beta two</out>'
+      '<out id="1">alpha</out><out id="2">beta two</out>',
     )
   end
 

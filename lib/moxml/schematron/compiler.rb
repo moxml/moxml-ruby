@@ -14,6 +14,8 @@ module Moxml
     # sch:report and message content (sch:value-of, sch:name, inline
     # markup).
     class Compiler
+      XML_PREFIXES = %w[xml xmlns].freeze
+
       XPathVersion = Struct.new(:version, :binding, keyword_init: true)
 
       Compiled = Struct.new(
@@ -40,7 +42,7 @@ module Moxml
 
       FunctionDef = Struct.new(:name, :as_type, :params, :instructions, keyword_init: true)
       FunctionParam = Struct.new(:name, :as_type, keyword_init: true)
-      FunctionInstruction = Struct.new(:kind, :name, :select, :as_type, keyword_init: true)
+      FunctionInstruction = Struct.new(:kind, :name, :select, :as_type, keyword_init: true) # rubocop:disable Lint/StructNewOverride -- the XSLT instruction's select attribute
 
       XSLT_NS = "http://www.w3.org/1999/XSL/Transform"
 
@@ -119,13 +121,7 @@ module Moxml
           end
         end
 
-        root_children.each do |child|
-          next unless child.is_a?(Moxml::Element)
-          next unless child.namespace_uri == XSLT_NS && child.name == "function"
-
-          function = parse_function(child, namespaces)
-          functions[function.name] = function
-        end
+        collect_functions(root_children, namespaces, functions)
 
         patterns = parse_patterns(raw_patterns, schema_base)
         unless patterns.all? { |p| p.rules.any? || p.id }
@@ -148,6 +144,17 @@ module Moxml
       end
 
       private
+
+      # XSLT extension functions declared by the schema (<xsl:function>).
+      def collect_functions(root_children, namespaces, functions)
+        root_children.each do |child|
+          next unless child.is_a?(Moxml::Element)
+          next unless child.namespace_uri == XSLT_NS && child.name == "function"
+
+          function = parse_function(child, namespaces)
+          functions[function.name] = function
+        end
+      end
 
       def schema_root(document)
         root = document.respond_to?(:root) ? document.root : nil
@@ -173,7 +180,7 @@ module Moxml
         root.namespaces.each do |ns|
           prefix = ns.prefix
           next if prefix.nil? || prefix.empty?
-          next if prefix == "xml" || prefix == "xmlns"
+          next if XML_PREFIXES.include?(prefix)
 
           namespaces[prefix] = ns.uri.to_s
         end
@@ -190,6 +197,7 @@ module Moxml
           if prefix.nil? || prefix.empty? || uri.nil?
             raise CompileError, "Schematron <ns> requires prefix and uri"
           end
+
           namespaces[prefix] = uri
         end
         [namespaces, lets]
@@ -298,13 +306,13 @@ module Moxml
 
               target = abstract_rules[rule_id]
               result.concat(
-                expanded_rule_children(target, abstract_rules, node_base(target, base), stack + [rule_id])
+                expanded_rule_children(target, abstract_rules, node_base(target, base), stack + [rule_id]),
               )
             elsif href
               target = load_rule_by_href(href, base)
               target_base = node_base(target, base)
               result.concat(
-                expanded_rule_children(target, abstract_rules, target_base, stack + [href])
+                expanded_rule_children(target, abstract_rules, target_base, stack + [href]),
               )
             else
               raise CompileError, "Schematron <extends> requires rule or href"
@@ -437,7 +445,8 @@ module Moxml
           return [content.to_s, resolve_path(href, base)]
         end
 
-        if href.match?(/\A[a-z][a-z0-9+.-]*:\/\//i) && !href.start_with?("file://")
+        if href.match?(Moxml::RactorLocal.regexp(/\A[a-z][a-z0-9+.-]*:\/\//i)) &&
+            !href.start_with?("file://")
           raise CompileError,
                 "refusing network Schematron include #{href.inspect}: " \
                 "pass a resolver to load remote resources explicitly"
@@ -473,6 +482,7 @@ module Moxml
         if lexical_name.empty?
           raise CompileError, "xsl:function is missing @name"
         end
+
         prefix, local = lexical_name.include?(":") ? lexical_name.split(":", 2) : [nil, lexical_name]
         uri = prefix ? namespaces[prefix] : nil
         if prefix && (uri.nil? || uri.empty?)
