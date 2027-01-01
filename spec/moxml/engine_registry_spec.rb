@@ -341,7 +341,7 @@ RSpec.describe "Moxml::Engines registry and capability manifests (moxml#1005)" d
 
     it "translates a real CBOR encode refusal" do
       require "yeptris"
-      skip "the engine build has no CBOR codec" unless Yeptris::CBOR.available?
+      skip "the CBOR codec is unavailable in this engine build" unless Yeptris::CBOR.available?
 
       error = begin
         Yeptris::CBOR.dump(Object.new)
