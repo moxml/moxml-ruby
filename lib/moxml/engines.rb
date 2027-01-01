@@ -40,7 +40,7 @@ module Moxml
     # The engine family, in priority order per format. Engines without
     # a shipped binding (reptirs) are listed so discovery answers them
     # as unavailable rather than unknown.
-    PRIORITY = {
+    PRIORITY = Moxml::RactorLocal.shareable({
       xml: %w[leptris],
       html: %w[leptris],
       json: %w[yeptris],
@@ -51,7 +51,7 @@ module Moxml
       jsonld: %w[reptirs],
       shacl: %w[reptirs],
       shex: %w[reptirs],
-    }.freeze
+    }.freeze)
 
     ENGINES = %w[leptris yeptris teptris reptirs].freeze
 
