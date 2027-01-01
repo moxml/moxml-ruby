@@ -1,0 +1,209 @@
+---
+title: Engine registry, manifests and lanes
+nav_order: 5.8
+---
+
+= Engine registry, capability manifests and lane parity
+
+Moxml's engine family — leptris (XML/HTML), yeptris (JSON/YAML/CBOR),
+teptris (TOML) and the future reptirs (RDF/JSON-LD/SHACL) — is
+selected per format by capability and priority over versioned
+capability manifests (`leptris/leptris#2687`). The registry is the
+model's single place for engine discovery and selection; the format
+faces and the XML adapter layer keep their behaviour identical across
+engines and lanes.
+
+== Capability manifests
+
+A capability manifest is a JSON document describing one engine:
+
+[source,json]
+----
+{
+  "manifest_version": 1,
+  "engine": "leptris",
+  "implementation": "c",
+  "spi_version": 1,
+  "engine_version": "1.10.32",
+  "binding": "leptris",
+  "binding_version": "1.10.32.0",
+  "formats": {
+    "xml": { "spec": "1.0/1.1" },
+    "html": { "spec": "WHATWG HTML5" }
+  },
+  "features": ["xml", "html", "xpath", "xsd", "relaxng", "xslt", "c14n"],
+  "limits": {},
+  "corpus": { "tag": "..." }
+}
+----
+
+`manifest_version` is the manifest schema version (1). `spi_version`
+is the engine SPI contract version this moxml speaks
+(`Moxml::Engines::SPI_VERSION`, currently 1). `formats` maps each
+format the engine serves to its spec metadata; `features` lists the
+capability names consumers can require.
+
+=== Manifest discovery
+
+`Moxml::Engines.manifest(name)` resolves an engine's manifest in this
+order:
+
+1. **Manifest directory override** — `MOXML_ENGINE_MANIFEST_DIR` set to
+   a directory holding `<engine>.json`, `<engine>/capability-manifest.json`
+   or `<engine>/manifest.json`.
+2. **Shipped gem manifest** — `capability-manifest.json` at the gem
+   root, under `data/`, or under `lib/<engine>/` of the installed gem.
+3. **Runtime probe** — for a gem that does not ship a manifest file
+   yet, the registry synthesizes the same manifest shape from the
+   binding's capability probe and marks `"source": "probe"`.
+4. **Absent** — an uninstalled engine answers `"available": false`,
+   `"source": "absent"`.
+
+A malformed manifest is a loud `Moxml::EngineError` with a reason code:
+`:invalid_manifest`, `:manifest_version`, `:manifest_unreadable`.
+`Moxml::Engines.read_manifest(path)` reads and validates a manifest
+file directly.
+
+== Selection
+
+[source,ruby]
+----
+Moxml::Engines.select(:xml)     # => :leptris
+Moxml::Engines.select(:json)    # => :yeptris
+Moxml::Engines.select(:toml)    # => :teptris
+Moxml::Engines.select(:rdf)     # => nil   (reptirs not installed)
+Moxml::Engines.select!(:rdf)    # raises Moxml::EngineSelectionError
+
+Moxml::Engines.select(:json, require_features: ["json_schema"])
+# => :yeptris
+----
+
+`select(format, require_features:)` walks the format's priority list
+(`Moxml::Engines::PRIORITY` — leptris for `:xml`/`:html`; yeptris for
+`:json`/`:yaml`/`:cbor`; teptris for `:toml`; reptirs for `:rdf`,
+`:jsonld`, `:shacl`, `:shex`), skips unavailable engines, checks each
+candidate's `spi_version` and `features`, and returns the first
+eligible engine name as a Symbol. It returns nil when no candidate
+engine is installed; an installed-but-ineligible engine raises
+`Moxml::EngineSelectionError` (`reason: :missing_feature`) or
+`Moxml::EngineCompatibilityError` (`reason: :spi_version`).
+`select!` raises `Moxml::EngineSelectionError` (`reason: :no_engine`)
+when nothing is installed.
+
+=== Environment override
+
+`MOXML_ENGINE_<FORMAT>` pins the backend for one format, e.g.:
+
+[source,sh]
+----
+MOXML_ENGINE_TOML=teptris
+MOXML_ENGINE_XML=leptris
+----
+
+The override is validated: an engine that is not a candidate for the
+format raises `Moxml::EngineSelectionError` (`:override_not_a_candidate`),
+an unavailable engine raises `:unavailable`, and an incompatible SPI
+raises `Moxml::EngineCompatibilityError` (`:spi_version`). An invalid
+override never falls back silently.
+
+== Capability discovery
+
+`Moxml::Engines.report` answers the discovery document (frozen and
+Ractor-shareable):
+
+[source,ruby]
+----
+report = Moxml::Engines.report
+report["spi_version"]  # => 1
+report["manifests"]    # { "leptris" => {...}, "yeptris" => {...}, ... }
+report["formats"]      # { xml: :leptris, json: :yeptris, toml: :teptris,
+                       #   rdf: nil, ... }
+----
+
+`Moxml::Engines.manifests` returns the manifest map alone;
+`Moxml::Engines.lane(name)` reports the lane (`:native`, `:ffi` or
+`:absent`). The cross-runtime capability matrix (`Moxml.capabilities`,
+docs/_pages/capabilities.adoc) remains the 24-key report the testsuite
+queries; the engine registry is the runtime-side discovery API.
+
+== Typed error mapping
+
+The engine exceptions map to the model's typed error taxonomy through
+one table (`Moxml::Engines::ERROR_MAP`):
+
+[cols="2,2"]
+|===
+| Engine error | Model error
+
+| `Yeptris::ParseError`, `Yeptris::JSON::ParseError`
+| `Moxml::FormatParseError`
+
+| `Yeptris::JSON::DumpError`, `Yeptris::JSON::EncodingError`,
+  `Yeptris::CBOR::UnencodableError`, `Yeptris::EncodingError`
+| `Moxml::FormatSerializationError`
+
+| `Teptris::ParseError` | `Moxml::FormatParseError` (line/column/offset lifted)
+| `Teptris::Error` | `Moxml::FormatSerializationError`
+| `Yeptris::Validation::Error` | `Moxml::ValidationError`
+|===
+
+`Moxml::Engines.translate_error(error, format:)` applies the table
+(walking superclasses) and builds the model error; an unmapped error
+is returned unchanged. `mapped_error_class(error)` answers the class.
+
+== Lanes and parity
+
+An engine runs on a lane — the deployment channel, never a semantic
+one:
+
+* **leptris** — native read layer when the per-minor bundle loads;
+  `LEPTRIS_NO_NATIVE=1` forces the pure-FFI lane (the binding's
+  override, honoured by the binding and by the adapter).
+* **yeptris** — the native extension when built; `YEPTRIS_NODE_ROUTE=ffi`
+  selects the FFI node route.
+* **teptris / reptirs** — the native extension is the binding.
+
+The model invariant is **lane parity**: the same program against the
+facade produces the same observable outcome on the native and FFI-only
+lanes. The CI `ffi-lane` job runs the processing-model consistency
+suite and the shared identity corpus under `LEPTRIS_NO_NATIVE=1`
+exactly as the native legs run them; `spec/consistency/lane_parity_spec.rb`
+runs a shared operation corpus (parse, serialize, XPath, C14N, digest,
+mutation, cross-document attach, XSD) in both lanes and compares the
+answers row for row. Lane-specific behaviour in moxml is forbidden:
+the only permitted difference between lanes is the lane report itself
+(`Moxml::Engines.lane`, the capability report's native bits).
+
+== Engine swap procedure (C ↔ Rust)
+
+The SPI (`leptris/leptris#2687`) makes the engine implementation a
+deployment choice. Swapping an engine — a new C build, or a Rust
+engine such as reptirs — requires no moxml API change:
+
+1. **Same corpus.** The new engine implements the observable semantics
+   pinned by the conformance corpus and the processing-model
+   consistency suite (`moxml/conformance`); it passes the same rows as
+   the engine it replaces.
+2. **Same SPI surface.** The implementation exposes the versioned C
+   ABI (opaque handles, ABI/SPI version query, error codes mapped to
+   the taxonomy, spans, limits, streaming callbacks) or the Rust crate
+   / wasm conventions of the SPI; the binding stays thin with no
+   algorithm fork.
+3. **Manifest.** The package ships `capability-manifest.json`
+   (`implementation: "c" | "rust"`, `spi_version: 1`, its formats,
+   features, limits and corpus tag). `Moxml::Engines.manifest` reads it
+   (or the probe synthesizes the same shape) and `select` sees it by
+   capability and priority.
+4. **Bindings for Ruby.** A future Rust engine is consumed through its
+   C ABI (`cdylib`) via FFI or a native extension, wrapped exactly like
+   leptris: a gem named after the engine with a thin binding, a
+   `Leptris`-style adapter/native-layer split, and the same lane
+   contract (native and FFI-only lanes both green). The moxml format
+   face or adapter selects it through the registry; callers do not
+   change.
+5. **Selection.** Pin it per format with `MOXML_ENGINE_<FORMAT>` (or
+   set the priority list when it becomes the default), verify
+   `Moxml::Engines.report`, and run the consistency suite plus the
+   identity corpus on both lanes.
+6. **Swap back.** Removing the override restores the priority
+   candidate; no application code changes.

@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+# Processing model §Engine selection, capability manifests and lane parity (normative): pinned here.
+
 require "spec_helper"
 require "fileutils"
 require "tmpdir"
