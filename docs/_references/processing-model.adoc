@@ -694,9 +694,7 @@ the facade.
 
 === Data format faces (JSON, YAML, TOML)
 
-Pins:: `spec/consistency/format_faces_spec.rb`,
-`spec/moxml/json_face_spec.rb`, `spec/moxml/yaml_face_spec.rb`,
-`spec/moxml/toml_face_spec.rb`
+Pins:: `spec/consistency/format_faces_spec.rb`, `spec/moxml/json_face_spec.rb`, `spec/moxml/toml_face_spec.rb`, `spec/moxml/yaml_face_spec.rb`
 
 The model carries three data-format faces beside XML/HTML, each over
 its engine (`yeptris` for JSON and YAML, `teptris` for TOML). They
