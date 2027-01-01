@@ -276,9 +276,15 @@ RSpec.describe "Moxml::Engines registry and capability manifests (moxml#1005)" d
 
   describe ".lane" do
     it "reports the lane per engine" do
+      begin
+        require "teptris"
+      rescue LoadError
+        nil
+      end
       expect(Moxml::Engines.lane("leptris"))
         .to eq(Moxml::Adapter::Leptris::NATIVE_READ_LAYER ? :native : :ffi)
-      expect(Moxml::Engines.lane("teptris")).to eq(:native)
+      expect(Moxml::Engines.lane("teptris"))
+        .to eq(defined?(TeptrisExt) ? :native : :absent)
       expect(Moxml::Engines.lane("reptirs")).to eq(:absent)
     end
 
@@ -304,6 +310,7 @@ RSpec.describe "Moxml::Engines registry and capability manifests (moxml#1005)" d
     end
 
     it "translates real engine parse errors with the format and position" do
+      require "yeptris"
       error = begin
         Yeptris::JSON.load("{bad")
       rescue StandardError => e
@@ -317,6 +324,11 @@ RSpec.describe "Moxml::Engines registry and capability manifests (moxml#1005)" d
 
       # teptris is an optional runtime dependency (the TOML face loads
       # it lazily); bundles without the native gem still run this spec.
+      begin
+        require "teptris"
+      rescue LoadError
+        nil
+      end
       if defined?(Teptris::TOML)
         toml_error = begin
           Teptris::TOML.load("a = \n")
@@ -334,6 +346,9 @@ RSpec.describe "Moxml::Engines registry and capability manifests (moxml#1005)" d
     end
 
     it "translates a real CBOR encode refusal" do
+      require "yeptris"
+      skip "the engine build has no CBOR codec" unless Yeptris::CBOR.available?
+
       error = begin
         Yeptris::CBOR.dump(Object.new)
       rescue StandardError => e
