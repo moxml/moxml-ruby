@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+# Processing model §Data format faces — CBOR, JSON-LD and RDF (normative): pinned here.
+
 require "spec_helper"
 
 # The JSON-LD and RDF faces are engine-blocked (moxml#1003): the

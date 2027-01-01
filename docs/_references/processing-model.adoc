@@ -694,8 +694,7 @@ the facade.
 
 === Data format faces — CBOR, JSON-LD and RDF
 
-Pins:: `spec/consistency/cbor_face_spec.rb`,
-`spec/moxml/cbor_face_spec.rb`, `spec/moxml/jsonld_rdf_faces_spec.rb`
+Pins:: `spec/consistency/cbor_face_spec.rb`, `spec/moxml/cbor_face_spec.rb`, `spec/moxml/jsonld_rdf_faces_spec.rb`
 
 *CBOR (RFC 8949).* `Moxml::CBOR.parse` decodes one data item to the
 JSON data model the engine materializes — integers, floats, booleans,

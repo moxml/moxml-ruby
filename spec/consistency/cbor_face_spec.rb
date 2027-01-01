@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
-# Processing model § Data format faces — CBOR, JSON-LD and RDF
-# (normative, moxml#1003): pinned here.
+# Processing model §Data format faces — CBOR, JSON-LD and RDF (normative): pinned here.
 
 require "spec_helper"
 
