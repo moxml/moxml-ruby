@@ -169,6 +169,22 @@ module ModelCoverage
       section: "Errors and loud degradation",
       pin: "spec/moxml/adapter_capabilities_spec.rb",
     },
+    "schema faces and introspection" => {
+      section: "Schema faces — JSON Schema 2020-12 and introspection",
+      pin: "spec/consistency/schema_faces_spec.rb",
+    },
+    "JSON Schema 2020-12 face" => {
+      section: "Schema faces — JSON Schema 2020-12 and introspection",
+      pin: "spec/moxml/json_schema_spec.rb",
+    },
+    "schema introspection" => {
+      section: "Schema faces — JSON Schema 2020-12 and introspection",
+      pin: "spec/moxml/introspection_spec.rb",
+    },
+    "SHACL and ShEx blockers" => {
+      section: "Schema faces — JSON Schema 2020-12 and introspection",
+      pin: "spec/moxml/shacl_shex_spec.rb",
+    },
   }.freeze
 
   # Normative sections that are not face families (meta/apparatus).

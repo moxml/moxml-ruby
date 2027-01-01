@@ -694,9 +694,7 @@ the facade.
 
 === Schema faces — JSON Schema 2020-12 and introspection
 
-Pins:: `spec/consistency/schema_faces_spec.rb`,
-`spec/moxml/json_schema_spec.rb`, `spec/moxml/introspection_spec.rb`,
-`spec/moxml/shacl_shex_spec.rb`
+Pins:: `spec/consistency/schema_faces_spec.rb`, `spec/moxml/introspection_spec.rb`, `spec/moxml/json_schema_spec.rb`, `spec/moxml/shacl_shex_spec.rb`
 
 *JSON Schema 2020-12.* `Moxml::JSONSchema.compile` compiles a JSON or
 YAML schema String/IO or a Ruby Hash to a retained schema;

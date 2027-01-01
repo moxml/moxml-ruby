@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+# Processing model §Schema faces — JSON Schema 2020-12 and introspection (normative): pinned here.
+
 require "json"
 require "spec_helper"
 

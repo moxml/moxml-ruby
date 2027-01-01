@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
-# Processing model § Schema faces — JSON Schema 2020-12,
-# introspection and TOML mapping (normative, moxml#1004): pinned here.
+# Processing model §Schema faces — JSON Schema 2020-12 and introspection (normative): pinned here.
 
 require "json"
 require "spec_helper"
