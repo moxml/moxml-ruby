@@ -53,21 +53,36 @@ RSpec.describe "Document-level attach and detach" do
         expect(doc.to_xml).to include("<?x-thing a=1?>")
       end
 
-      it "attaches a comment at the document level, or names the missing face" do
+      it "attaches a comment at the document level as a listed, parented, serialized child" do
         doc = ctx.parse("<r/>")
         comment = doc.create_comment("note")
-        begin
-          doc.add_child(comment)
-        rescue Moxml::NotImplementedError
-          # leptris: document-level comments await the engine face
-          # (leptris#1032) — loud degradation, never a silent drop.
-          next
-        end
+        doc.add_child(comment)
 
         expect(comment.parent).to be_a(Moxml::Document)
         expect(doc.to_xml).to include("<!--note-->")
         comment_types = doc.children.grep(Moxml::Comment)
         expect(comment_types.map(&:name)).to include("comment")
+      end
+
+      it "inserts a prolog comment before the root element" do
+        doc = ctx.parse("<r/>")
+        comment = doc.create_comment("lead")
+        doc.root.add_previous_sibling(comment)
+
+        expect(comment.parent).to be_a(Moxml::Document)
+        xml = doc.to_xml
+        expect(xml).to include("<!--lead-->")
+        expect(xml.index("<!--lead-->")).to be < xml.index("<r")
+      end
+
+      it "round-trips prolog and epilog comments through serialization" do
+        doc = ctx.parse("<r/>")
+        doc.root.add_previous_sibling(doc.create_comment("lead"))
+        doc.add_child(doc.create_comment("tail"))
+
+        reparsed = ctx.parse(doc.to_xml)
+        expect(reparsed.to_xml).to include("<!--lead-->")
+        expect(reparsed.to_xml).to include("<!--tail-->")
       end
     end
   end
