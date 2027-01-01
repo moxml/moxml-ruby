@@ -337,4 +337,34 @@ module Moxml
       msg
     end
   end
+
+  # Raised by the engine registry (moxml#1005) for a manifest or
+  # selection failure. +engine+ names the engine involved and +reason+
+  # is the stable code (:invalid_manifest, :manifest_version,
+  # :manifest_unreadable, :unknown_engine, :spi_version,
+  # :unavailable, :override_not_a_candidate, :missing_feature,
+  # :no_engine).
+  class EngineError < Error
+    attr_reader :engine, :reason
+
+    def initialize(message = nil, engine: nil, reason: nil)
+      @engine = engine
+      @reason = reason
+      super(message || "engine error")
+    end
+
+    def to_s
+      msg = super
+      msg += "\n  Engine: #{@engine}" if @engine
+      msg += "\n  Reason: #{@reason}" if @reason
+      msg
+    end
+  end
+
+  # Raised when no eligible backend serves a format (or a feature).
+  class EngineSelectionError < EngineError; end
+
+  # Raised when an engine's capability manifest speaks an SPI version
+  # this moxml does not support.
+  class EngineCompatibilityError < EngineError; end
 end

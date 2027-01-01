@@ -169,6 +169,18 @@ module ModelCoverage
       section: "Errors and loud degradation",
       pin: "spec/moxml/adapter_capabilities_spec.rb",
     },
+    "engine selection and capability manifests" => {
+      section: "Engine selection, capability manifests and lane parity",
+      pin: "spec/moxml/engine_registry_spec.rb",
+    },
+    "leptris lane parity" => {
+      section: "Engine selection, capability manifests and lane parity",
+      pin: "spec/consistency/lane_parity_spec.rb",
+    },
+    "FFI-only lane degradation" => {
+      section: "Engine selection, capability manifests and lane parity",
+      pin: "spec/moxml/adapter/leptris_ffi_lane_spec.rb",
+    },
   }.freeze
 
   # Normative sections that are not face families (meta/apparatus).

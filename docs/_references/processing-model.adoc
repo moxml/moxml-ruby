@@ -692,6 +692,60 @@ wildcard rules (`notQName` / `notNamespace`, `xs:all` extensions).
 Assertion findings the engine already reports are not duplicated by
 the facade.
 
+=== Engine selection, capability manifests and lane parity
+
+Pins:: `spec/consistency/lane_parity_spec.rb`, `spec/moxml/adapter/leptris_ffi_lane_spec.rb`, `spec/moxml/engine_registry_spec.rb`
+
+The engine family (leptris XML/HTML, yeptris JSON/YAML/CBOR, teptris
+TOML, reptirs RDF/JSON-LD/SHACL) is selected per format by capability
+and priority over versioned capability manifests
+(`Moxml::Engines`, docs/_pages/engine-registry.adoc). A manifest
+(manifest_version 1) declares `engine`, `implementation` ("c" |
+"rust"), `spi_version`, the versions, `formats`, `features` and
+`limits`. Manifests are read from a manifest directory override
+(`MOXML_ENGINE_MANIFEST_DIR`), then the engine gem's shipped
+`capability-manifest.json`, else synthesized from the binding's
+runtime probe (`source: "probe"`); an uninstalled engine answers
+`available: false`. A malformed manifest raises `Moxml::EngineError`
+with a reason (`:invalid_manifest`, `:manifest_version`,
+`:manifest_unreadable`).
+
+`Moxml::Engines.select(format, require_features:)` walks the
+format's priority list (`:xml`/`:html` → leptris; `:json`/`:yaml`/
+`:cbor` → yeptris; `:toml` → teptris; `:rdf`/`:jsonld`/`:shacl`/
+`:shex` → reptirs), checks availability, `spi_version` (SPI version 1;
+a mismatch raises `Moxml::EngineCompatibilityError`, reason
+`:spi_version`) and the required features, and returns the engine
+name or nil when no candidate is installed. `select!` raises
+`Moxml::EngineSelectionError` (`:no_engine`) when nothing is
+installed. `MOXML_ENGINE_<FORMAT>` pins the backend and is validated
+(`:override_not_a_candidate`, `:unavailable`, `:spi_version`) — never
+a silent fallback. `Moxml::Engines.report` is the frozen,
+Ractor-shareable discovery document (`spi_version`, `manifests`,
+`formats`); `Moxml::Engines.lane(name)` reports `:native`, `:ffi` or
+`:absent`.
+
+Engine errors map to the model taxonomy through one table
+(`Moxml::Engines::ERROR_MAP`): parse errors to
+`Moxml::FormatParseError` (with format and position where the engine
+reports one), serialization/encoding refusals to
+`Moxml::FormatSerializationError`, validation refusals to
+`Moxml::ValidationError`; `translate_error` applies the table and
+returns unmapped errors unchanged.
+
+Lane parity: the native and FFI-only lanes are deployment channels,
+never semantic ones. `LEPTRIS_NO_NATIVE=1` forces the leptris FFI lane
+and is honoured by the binding and the adapter (the adapter does not
+re-enter the native layer the binding skipped); `YEPTRIS_NODE_ROUTE=ffi`
+selects the yeptris FFI node route. The CI `ffi-lane` job runs the
+consistency suite and the identity corpus under `LEPTRIS_NO_NATIVE=1`;
+`spec/consistency/lane_parity_spec.rb` runs a shared operation corpus
+in both lanes and compares the observations row for row. The lane
+report is the only permitted lane difference; lane-specific model
+behaviour is forbidden. The C↔Rust engine swap procedure (a future
+Rust engine consumed through its C ABI/native extension with no moxml
+API change) is documented on `docs/_pages/engine-registry.adoc`.
+
 === Errors and loud degradation
 
 Pins:: `spec/consistency/loud_degradation_spec.rb`, `spec/moxml/adapter_capabilities_spec.rb`
