@@ -270,6 +270,10 @@ RSpec.describe Moxml::StrictWF do
   end
 
   describe "Namespaces in XML constraints" do
+    it "resolves a Japanese namespace prefix on an attribute" do
+      expect_valid('<r xmlns:接="urn:x" 接:a="1"/>')
+    end
+
     it "accepts declarations, default undeclaration and the implicit xml prefix" do
       expect_valid("<r xmlns='urn:d' xml:lang='en'><c/></r>")
       expect_valid('<r xmlns=""><c/></r>')
@@ -558,6 +562,18 @@ RSpec.describe Moxml::StrictWF do
   end
 
   describe "engine fast admit for common namespaced documents" do
+    it "scans successive elements after Japanese text" do
+      xml = '<r xmlns:p="urn:x">日本<p:a/>東京<p:b/></r>'
+      expect(described_class).not_to receive(:check!)
+      expect(described_class.engine_text!(xml)).to equal(xml)
+    end
+
+    it "rejects an undeclared prefix after Japanese text" do
+      xml = "<r>日本<p:a/></r>"
+      expect { described_class.engine_text!(xml) }
+        .to raise_error(Moxml::ParseError, /\(rule: namespace_prefix\)/)
+    end
+
     it "passes default and prefixed namespaces, builtin refs and declarations" do
       docs = [
         %(<r xmlns="urn:x"><a>text</a></r>),
