@@ -10,7 +10,7 @@ RSpec.describe Moxml::Schematron do
     finding.message.to_s.gsub(/\s+/, " ").strip
   end
 
-  it "evaluates assert and report rules with structured findings" do
+  it "evaluates assert and report rules with structured findings" do # rubocop:disable RSpec/MultipleExpectations
     schema = context.schematron(<<~SCH)
       <schema xmlns="http://purl.oclc.org/dsdl/schematron">
         <pattern id="ids">
@@ -22,10 +22,10 @@ RSpec.describe Moxml::Schematron do
       </schema>
     SCH
 
-    invalid = context.parse('<root><item/></root>')
+    invalid = context.parse("<root><item/></root>")
     expect(schema.valid?(invalid)).to be(false)
     findings = schema.validate(invalid)
-    expect(findings.map(&:kind)).to eq([:failed_assert, :successful_report])
+    expect(findings.map(&:kind)).to eq(%i[failed_assert successful_report])
     expect(findings.first.id).to eq("id-present")
     expect(findings.first.flag).to eq("fatal")
     expect(findings.first.path).to eq("/root/item")
@@ -97,7 +97,7 @@ RSpec.describe Moxml::Schematron do
       schema_path = File.join(dir, "main.sch")
       File.write(
         schema_path,
-        <<~SCH
+        <<~SCH,
           <schema xmlns="http://purl.oclc.org/dsdl/schematron"
                   xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
                   xmlns:t="urn:test"

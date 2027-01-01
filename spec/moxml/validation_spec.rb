@@ -19,7 +19,7 @@ RSpec.describe Moxml::Validation do
     SCH
   end
 
-  it "returns deterministic ordered findings and ignores informational reports for validity" do
+  it "returns deterministic ordered findings and ignores informational reports for validity" do # rubocop:disable RSpec/MultipleExpectations
     Dir.mktmpdir("moxml-validation") do |dir|
       schema = File.join(dir, "check.sch")
       doc = File.join(dir, "doc.xml")

@@ -14,7 +14,7 @@ module Moxml
           "sha2-256s" => 24, "sha2-256f" => 25,
           "shake-128s" => 26, "shake-128f" => 27,
           "shake-192s" => 28, "shake-192f" => 29,
-          "shake-256s" => 30, "shake-256f" => 31,
+          "shake-256s" => 30, "shake-256f" => 31
         }.each do |slug, oid_suffix|
           openssl = slug.split("-").map do |part|
             part.end_with?("s", "f") && part.length > 1 ? part : part.upcase

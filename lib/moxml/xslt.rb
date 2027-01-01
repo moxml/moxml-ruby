@@ -98,7 +98,7 @@ module Moxml
       def stream_records(stylesheet, source, sink:, record:, context: nil,
                          adapter: nil, params: {}, prolog: nil, epilog: nil,
                          separator: nil, max_record_bytes: nil,
-                         omit_xml_declaration: true)
+                         omit_xml_declaration: true) # rubocop:disable Metrics/ParameterLists -- the record-streaming option surface
         ctx = context
         sheet = if stylesheet.is_a?(Stylesheet)
                   stylesheet
