@@ -76,7 +76,7 @@ module Moxml
       # function. Returns the name as a String.
       def validate_function_name(name)
         text = name.to_s
-        ncname = /\A[_\p{L}][_\p{L}\p{N}.-]*\z/u
+        ncname = Moxml::RactorLocal.regexp(/\A[_\p{L}][_\p{L}\p{N}.-]*\z/u)
         valid =
           if text.include?(":")
             parts = text.split(":", -1)

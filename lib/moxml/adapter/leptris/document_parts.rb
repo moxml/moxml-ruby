@@ -168,8 +168,10 @@ module Moxml
               witness = ::Leptris::XML::FFI.leptris_document_add_comment(
                 doc.c_ptr, child.content.to_s
               )
-              raise ::Leptris::XML::Error,
-                    "leptris_document_add_comment failed" if witness.null?
+              if witness.null?
+                raise ::Leptris::XML::Error,
+                      "leptris_document_add_comment failed"
+              end
 
               doc.advance_version if doc.respond_to?(:advance_version)
               installed = ::Leptris::XML::Node.wrap(witness, doc)
