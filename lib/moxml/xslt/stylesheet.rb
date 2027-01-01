@@ -14,10 +14,11 @@ module Moxml
       #   compiled Ruby-lane stylesheet)
       attr_reader :native
 
-      def initialize(native_sheet, context = nil)
+      def initialize(native_sheet, context = nil, functions: nil)
         @native = native_sheet
         @context = context
         @adapter = context&.config&.adapter
+        @functions = Moxml::XSLT.normalize_functions(functions)
         @compiled = if native_sheet.is_a?(Moxml::XSLT2::CompiledStylesheet)
                       native_sheet
                     end
@@ -36,9 +37,9 @@ module Moxml
 
       # Bounded-memory record-window streaming transform. See
       # {Moxml::XSLT::RecordStreamer} and {Moxml::XSLT.stream_records}.
-      def stream_records(source, sink:, record:, params: {}, prolog: nil,
-                         epilog: nil, separator: nil, max_record_bytes: nil,
-                         omit_xml_declaration: true) # rubocop:disable Metrics/ParameterLists -- the record-streaming option surface
+      def stream_records(source, sink:, record:, params: {}, functions: nil,
+                         prolog: nil, epilog: nil, separator: nil,
+                         max_record_bytes: nil, omit_xml_declaration: true) # rubocop:disable Metrics/ParameterLists -- the record-streaming option surface
         context = @context || Moxml.new
         RecordStreamer.new(
           stylesheet: self,
@@ -46,6 +47,7 @@ module Moxml
           record: record,
           sink: sink,
           params: params,
+          functions: functions,
           prolog: prolog,
           epilog: epilog,
           separator: separator,
@@ -64,9 +66,14 @@ module Moxml
       # @param params [Hash] top-level stylesheet parameters
       #   (name => string value); engines without a params face
       #   raise Moxml::XsltError when non-empty
-      def apply_to(document, params: {})
-        return apply_ruby_to(document, params) if @compiled
+      # @param functions [Hash, Array, nil] extension functions for this
+      #   transform (pure-Ruby XSLT 2.0/3.0 lane); the native XSLT 1.0
+      #   lane raises Moxml::XsltError when non-empty
+      def apply_to(document, params: {}, functions: nil)
+        extra = @functions.merge(Moxml::XSLT.normalize_functions(functions))
+        return apply_ruby_to(document, params, extra) if @compiled
 
+        ensure_native_functions_supported!(extra)
         quoted = quote_params(params)
         return apply_cross_adapter(document, quoted) unless same_adapter?(document)
 
@@ -84,8 +91,8 @@ module Moxml
 
       # Alias of #apply_to — the public apply face of a compiled
       # stylesheet (`Moxml::XSLT.compile(sheet).apply(doc)`).
-      def apply(document, params: {})
-        apply_to(document, params: params)
+      def apply(document, params: {}, functions: nil)
+        apply_to(document, params: params, functions: functions)
       end
 
       # Transform +document+ and return the engine-serialized output.
@@ -95,9 +102,13 @@ module Moxml
       # @param documents [Hash, nil] on the Ruby lane, a hash receiving
       #   secondary results produced by xsl:result-document
       #   (href => serialized string)
-      def apply_to_string(document, params: {}, documents: nil)
-        return apply_ruby_string(document, params, documents) if @compiled
+      # @param functions [Hash, Array, nil] extension functions for this
+      #   transform (pure-Ruby XSLT 2.0/3.0 lane)
+      def apply_to_string(document, params: {}, documents: nil, functions: nil)
+        extra = @functions.merge(Moxml::XSLT.normalize_functions(functions))
+        return apply_ruby_string(document, params, documents, extra) if @compiled
 
+        ensure_native_functions_supported!(extra)
         quoted = quote_params(params)
         return apply_cross_adapter_string(document, quoted) unless same_adapter?(document)
 
@@ -106,9 +117,11 @@ module Moxml
 
       private
 
-      def apply_ruby_to(document, params)
+      def apply_ruby_to(document, params, functions)
         context = @context || document.context
-        result = @compiled.transform(document, params: params, context: context)
+        result = @compiled.transform(
+          document, params: params, context: context, functions: functions
+        )
         raise XsltError, non_xml_message if %w[text json].include?(result.output_method)
 
         context.parse(result.output)
@@ -117,11 +130,23 @@ module Moxml
               "transform output is not an XML document; use apply_to_string"
       end
 
-      def apply_ruby_string(document, params, documents)
+      def apply_ruby_string(document, params, documents, functions)
         context = @context || document.context
         @compiled.transform(
-          document, params: params, context: context, documents: documents
+          document, params: params, context: context, documents: documents,
+                    functions: functions
         ).output
+      end
+
+      def ensure_native_functions_supported!(functions)
+        return if functions.nil? || functions.empty?
+
+        names = functions.keys.join(", ")
+        raise XsltError,
+              "extension functions are not supported on the native XSLT 1.0 " \
+              "lane (#{names}); use Moxml::XSLT.compile (the pure-Ruby XSLT " \
+              "2.0/3.0 lane) or wait for transform-scoped native registration " \
+              "(leptris/leptris#2693)"
       end
 
       def same_adapter?(document)
