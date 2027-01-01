@@ -169,6 +169,22 @@ module ModelCoverage
       section: "Errors and loud degradation",
       pin: "spec/moxml/adapter_capabilities_spec.rb",
     },
+    "data format faces (JSON, YAML, TOML)" => {
+      section: "Data format faces (JSON, YAML, TOML)",
+      pin: "spec/consistency/format_faces_spec.rb",
+    },
+    "JSON format face" => {
+      section: "Data format faces (JSON, YAML, TOML)",
+      pin: "spec/moxml/json_face_spec.rb",
+    },
+    "YAML format face" => {
+      section: "Data format faces (JSON, YAML, TOML)",
+      pin: "spec/moxml/yaml_face_spec.rb",
+    },
+    "TOML format face" => {
+      section: "Data format faces (JSON, YAML, TOML)",
+      pin: "spec/moxml/toml_face_spec.rb",
+    },
     "engine selection and capability manifests" => {
       section: "Engine selection, capability manifests and lane parity",
       pin: "spec/moxml/engine_registry_spec.rb",

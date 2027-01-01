@@ -6,11 +6,17 @@ require "spec_helper"
 
 RSpec.describe "Moxml format faces (moxml#941, moxml#942)" do
   describe "Moxml::Formats.capabilities" do
-    it "reports yaml, json and toml as served booleans" do
+    it "reports yaml, json and toml served and json_lines blocked" do
       caps = Moxml::Formats.capabilities
 
-      expect(caps).to eq(yaml: true, json: true, toml: true)
-      expect(caps.values).to all(be(true))
+      expect(caps).to eq(
+        yaml: true, json: true, toml: true, json_lines: false,
+      )
+    end
+
+    it "answers true for every served format face" do
+      caps = Moxml::Formats.capabilities
+      expect(caps.slice(:yaml, :json, :toml).values).to all(be(true))
     end
 
     it "is frozen and Ractor-shareable" do
@@ -45,17 +51,30 @@ RSpec.describe "Moxml format faces (moxml#941, moxml#942)" do
       expect(error.format).to eq(:yaml)
       expect(error.line).to eq(2)
       expect(error.column).to eq(3)
+      expect(error.reason).to be_nil
       expect(error.to_s).to include("Hint: Check YAML syntax")
       expect(Moxml::ParseError.new("bad").to_s)
         .to include("Hint: Check XML syntax")
     end
 
+    it "carries the machine-readable failure reason when classified" do
+      error = Moxml::FormatParseError.new(
+        "bad key", format: :json, reason: :duplicate_key
+      )
+
+      expect(error.reason).to eq(:duplicate_key)
+    end
+
     it "keeps FormatSerializationError under Moxml::Error" do
-      error = Moxml::FormatSerializationError.new("bad value", format: :toml)
+      error = Moxml::FormatSerializationError.new(
+        "bad value", format: :toml, path: "$.port"
+      )
 
       expect(error).to be_a(Moxml::Error)
       expect(error.format).to eq(:toml)
+      expect(error.path).to eq("$.port")
       expect(error.to_s).to include("Format: TOML")
+      expect(error.to_s).to include("Path: $.port")
     end
   end
 
