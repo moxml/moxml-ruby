@@ -13,6 +13,14 @@ module Moxml
       class << self
         include XmlUtils
 
+        # Single-crossing construction contract (Moxml::Element#add_element):
+        # create + attach + all attributes in one call, returning the new
+        # native element; nil (the default) keeps the portable
+        # create_element + add_child path.
+        def add_element_full(_parent, _name, _attrs)
+          nil
+        end
+
         # Binding-level markup-accumulating builder face
         # (leptris 1.9.313, #374 lever 2): nil = the adapter has no
         # face and the Builder takes the per-node tree path.

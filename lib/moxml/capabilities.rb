@@ -41,15 +41,16 @@ module Moxml
     # @param adapter [Symbol] `:leptris` (the only runtime whose
     #   capability report maps onto the model keys today)
     def report(adapter: :leptris)
-      unless adapter.to_sym == :leptris
+      unless %i[leptris native].include?(adapter.to_sym)
         raise ArgumentError,
-              "capability report is defined for :leptris only " \
+              "capability report is defined for :leptris and :native only " \
               "(got #{adapter.inspect})"
       end
 
       adapter_class = Moxml::Adapter.load(adapter.to_sym)
       engine = adapter_class.capabilities
       formats = Moxml::Formats.capabilities
+      native = adapter.to_sym == :native
       report = {
         parse: true,
         dom: true,
@@ -66,7 +67,7 @@ module Moxml
         digest: !!engine[:digest],
         html: true,
         signature: true,
-        source_spans: false,
+        source_spans: native,
         parse_error_positions: true,
         recover_diagnostics: true,
         untrusted_profile: true,

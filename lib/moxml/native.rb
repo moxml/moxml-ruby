@@ -55,11 +55,31 @@ module Moxml
           false
         end
 
-        def parse(_xml)
+        def parse(_xml, *_args, **_kwargs)
           raise NotBuiltError, BUILD_HINT
         end
 
-        def parse_html(_html)
+        def parse_html(_html, *_args, **_kwargs)
+          raise NotBuiltError, BUILD_HINT
+        end
+
+        def parse_fragment(_xml, *_args, **_kwargs)
+          raise NotBuiltError, BUILD_HINT
+        end
+
+        def parse_html_fragment(_html, *_args, **_kwargs)
+          raise NotBuiltError, BUILD_HINT
+        end
+
+        def capabilities
+          raise NotBuiltError, BUILD_HINT
+        end
+
+        def engine_report
+          raise NotBuiltError, BUILD_HINT
+        end
+
+        def xslt_capabilities
           raise NotBuiltError, BUILD_HINT
         end
       end
