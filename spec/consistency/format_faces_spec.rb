@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Processing model § Data format faces (normative): pinned here.
+# Processing model §Data format faces (JSON, YAML, TOML) (normative): pinned here.
 
 require "spec_helper"
 

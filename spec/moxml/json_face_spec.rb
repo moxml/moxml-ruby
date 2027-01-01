@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+# Processing model §Data format faces (JSON, YAML, TOML) (normative): pinned here.
+
 require "spec_helper"
 
 RSpec.describe "Moxml::JSON format face (moxml#941)" do
