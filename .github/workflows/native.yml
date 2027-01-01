@@ -1,7 +1,10 @@
 name: native
 
-# Optional leg for the Moxml::Native magnus 0.9.5 Rust engine (#881).
-# Compiles the extension and runs its specs; not a required check.
+# Optional leg for the Moxml::Native magnus 0.9.5 Rust engine
+# (moxml-rs 0.1.29) and the :native adapter (#881, #1016).
+# Compiles the extension and runs the extension + adapter parity specs;
+# not a required check. The default test suite runs without the
+# extension and must stay green on its own.
 on:
   push:
     branches: [ main ]
@@ -37,7 +40,14 @@ jobs:
       - name: Build native extension
         run: bundle exec rake native:build
 
-      - name: Run native specs
+      - name: Run native extension and adapter parity specs
         env:
           MOXML_NATIVE_SKIP_BUILD: "1"
-        run: bundle exec rspec spec/moxml/native_spec.rb spec/moxml/native_differential_spec.rb
+        run: |
+          bundle exec rspec \
+            spec/moxml/native_spec.rb \
+            spec/moxml/native_features_spec.rb \
+            spec/moxml/native_differential_spec.rb \
+            spec/moxml/adapter/native_spec.rb \
+            spec/moxml/adapter_registry_spec.rb \
+            spec/moxml/capabilities_spec.rb

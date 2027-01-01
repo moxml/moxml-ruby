@@ -2,7 +2,7 @@
 name = "moxml-native"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.85"
+rust-version = "1.87"
 publish = false
 license = "BSD-2-Clause"
 description = "magnus 0.9.5 native Rust engine behind Moxml's Ruby API"
@@ -14,7 +14,10 @@ crate-type = ["cdylib"]
 [dependencies]
 magnus = { version = "=0.9.5", features = ["rb-sys"] }
 parking_lot = "0.12"
-moxml = { version = "=0.1.19", default-features = false }
+moxml = { version = "=0.1.29", default-features = false }
+serde_json = { version = "1", features = ["preserve_order"] }
+teptris = { version = "0.4.4", features = ["vendored"] }
+yeptris = { version = "0.6.113", features = ["vendored"] }
 
 [profile.release]
 opt-level = 3
