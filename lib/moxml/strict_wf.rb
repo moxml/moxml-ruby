@@ -307,13 +307,15 @@ module Moxml
         seen_root = false
         frames = []
         loop do
-          lt = raw.index("<", scanner.pos)
-          if lt.nil?
+          distance = scanner.exist?(regexps[:lt])
+          if distance.nil?
             return false unless depth.zero? && seen_root
 
             tail = raw.byteslice(scanner.pos, raw.bytesize - scanner.pos)
             return tail.count("^ \t\n").zero?
           end
+          # exist? counts bytes through the matching "<".
+          lt = scanner.pos + distance - 1
           if lt > scanner.pos && depth.zero?
             text = raw.byteslice(scanner.pos, lt - scanner.pos)
             return false unless text.count("^ \t\n").zero?
@@ -1760,9 +1762,9 @@ module Moxml
 
         uri = nil
         colon = name.index(":")
-        local = colon ? name.byteslice(colon + 1, name.bytesize - colon - 1) : name
+        local = colon ? name[(colon + 1)..] : name
         if colon
-          prefix = name.byteslice(0, colon)
+          prefix = name[0, colon]
           if prefix == "xml"
             uri = XML_NS
           else
