@@ -4299,6 +4299,16 @@ module Moxml
           element = node.is_a?(NN) ? to_binding(node) : node
           return unless element.is_a?(::Leptris::XML::Element)
 
+          # Fast path: an inserted subtree without any namespace
+          # declarations has nothing to reconcile against the ancestor
+          # scope; ask the engine once instead of walking every node
+          # (metanorma presentation hot path: node.next= on large
+          # namespace-free subtrees).
+          if element.respond_to?(:namespace_declarations_snapshot) &&
+              element.namespace_declarations_snapshot.empty?
+            return
+          end
+
           reconcile_namespace_declarations(element)
         end
 
