@@ -256,6 +256,10 @@ module Moxml
   autoload :XSD, "moxml/xsd"
   autoload :RelaxNG, "moxml/relaxng"
   autoload :Schematron, "moxml/schematron"
+  autoload :JSONSchema, "moxml/json_schema"
+  autoload :Introspection, "moxml/introspection"
+  autoload :SHACL, "moxml/shacl"
+  autoload :ShEx, "moxml/shex"
   autoload :Validation, "moxml/validation"
   autoload :DTD, "moxml/dtd"
   autoload :Catalog, "moxml/catalog"
@@ -286,6 +290,7 @@ module Moxml
   autoload :XIncludeError, "moxml/error"
   autoload :FormatParseError, "moxml/error"
   autoload :FormatSerializationError, "moxml/error"
+  autoload :SchemaError, "moxml/error"
 
   # Ruby < 3.4 cannot trigger autoload in a non-main Ractor (it raises
   # Ractor::UnsafeError), so those versions preload here to preserve the

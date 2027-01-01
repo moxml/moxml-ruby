@@ -337,4 +337,33 @@ module Moxml
       msg
     end
   end
+
+  # Raised when a schema cannot be compiled (moxml#1004): the JSON
+  # Schema face's schema source, the TOML-mapped schema, or a schema
+  # face's engine refusal. +format+ names the schema dialect or face
+  # (:json, :toml); +line+ / +column+ / +offset+ carry the engine's
+  # position where it reports one and stay nil where it does not.
+  class SchemaError < Error
+    attr_reader :format, :line, :column, :offset, :reason
+
+    def initialize(message, format: nil, line: nil, column: nil,
+                   offset: nil, reason: nil)
+      @format = format
+      @line = line
+      @column = column
+      @offset = offset
+      @reason = reason
+      super(message)
+    end
+
+    def to_s
+      msg = super
+      msg += "\n  Format: #{@format.to_s.upcase}" if @format
+      msg += "\n  Line: #{@line}" if @line
+      msg += "\n  Column: #{@column}" if @column
+      msg += "\n  Offset: #{@offset}" if @offset
+      msg += "\n  Reason: #{@reason}" if @reason
+      msg
+    end
+  end
 end

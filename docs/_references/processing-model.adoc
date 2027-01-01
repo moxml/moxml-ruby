@@ -692,6 +692,66 @@ wildcard rules (`notQName` / `notNamespace`, `xs:all` extensions).
 Assertion findings the engine already reports are not duplicated by
 the facade.
 
+=== Schema faces — JSON Schema 2020-12 and introspection
+
+Pins:: `spec/consistency/schema_faces_spec.rb`,
+`spec/moxml/json_schema_spec.rb`, `spec/moxml/introspection_spec.rb`,
+`spec/moxml/shacl_shex_spec.rb`
+
+*JSON Schema 2020-12.* `Moxml::JSONSchema.compile` compiles a JSON or
+YAML schema String/IO or a Ruby Hash to a retained schema;
+`Schema#validate(input, format:)` validates an instance in `:json`,
+`:yaml` or `:toml` and returns an Array of
+`Moxml::JSONSchema::Finding` (`[]` means valid): `format`, `path` (a
+JSON Pointer; TOML's dotted engine paths are normalized to the same
+form), `keyword` (nil for TOML findings), `message`, `schema_path`
+(normalized JSON Pointer where the engine reports one), and `line` /
+`column` / `offset` where reported (nil otherwise). `format: :json`
+holds the instance to strict RFC 8259 syntax; `format: :yaml` parses
+YAML 1.2. References resolve only inside the schema's own identifier
+space — an external `$ref` reports a finding, never a network fetch.
+Compile refusals are `Moxml::SchemaError` (`format`, `line`, `column`,
+`offset`, `reason`); instance syntax errors are `Moxml::FormatParseError`
+for the instance format.
+
+*TOML↔JSON Schema mapping.* TOML instances validate against the same
+JSON Schema through the engine mapping: `object` ↔ table/inline table,
+`array` of object items ↔ array of tables, TOML's four datetime kinds
+↔ string formats (`date-time` requires an offset; `date-time-local`
+/`partial-date-time`, `date`, `time-local`/`partial-time`/`time`),
+`number` accepts TOML integers and floats under the 2020-12 numeric
+model, `nan`/`inf` are floats, and a bare `null` in a `type` array
+means "the key may be absent" (TOML has no null). The mapping is
+documented on `docs/_pages/schema-faces.adoc`.
+
+*Schema introspection (Schema IR v1).* `Moxml::Introspection` returns
+plain JSON-serializable Hashes (String keys) in the versioned
+envelope `{"introspection_version" => 1, "schema_format" => ...,
+"dialect" => ..., "id" => ..., "title" => ..., "description" => ...,
+"schema" => {...}}`; the envelope's JSON Schema is
+`data/schema-introspection-v1.json` and every introspector's output
+validates against it. The formats are `json_schema_2020_12` (root
+node + `defs`; nodes carry `kind`, declared `types`, structural
+children, facets, enumerations, combinators, references),
+`toml_mapping` (the same document with `schema_format: "toml_mapping"`
+and a per-node `toml` annotation: `types` — `table`, `array`,
+`array_of_tables`, `string`, `integer`, `float`, `boolean`, and the
+four datetime kinds — plus `optional`), `xsd` (global declarations,
+complex/simple types, content models with cardinality, wildcards,
+assertions, identity constraints, composition references listed not
+resolved), `dtd` (doctype, elements with content models and
+source-located attributes, entities, notations, findings),
+`relax_ng` (start + defines pattern trees) and `schematron` (query
+binding, phases, namespaces, patterns/rules/asserts with structured
+message parts). moxml-ruby is the reference producer; moxml-rs
+mirrors the shape (moxml/moxml-rs#110).
+
+*SHACL and ShEx.* Engine-blocked on leptris/reptirs#3:
+`Moxml::SHACL` (`parse`, `validate`, `introspect`) and `Moxml::ShEx`
+(`parse`, `validate`, `introspect`) raise
+`Moxml::NotImplementedError` with `feature: :shacl` / `:shex` naming
+the blocker — loud degradation, never a partial parser.
+
 === Errors and loud degradation
 
 Pins:: `spec/consistency/loud_degradation_spec.rb`, `spec/moxml/adapter_capabilities_spec.rb`
