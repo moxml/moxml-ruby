@@ -101,15 +101,16 @@ module Moxml
     # ---- Format faces (moxml#941, moxml#942) ---------------------------
 
     # Parses the first document of a YAML 1.2 stream to plain Ruby
-    # values (Moxml::YAML.parse).
-    def parse_yaml(input)
-      YAML.parse(input)
+    # values (Moxml::YAML.parse). +max_depth+ bounds nesting (0 =
+    # engine default).
+    def parse_yaml(input, max_depth: 0)
+      YAML.parse(input, max_depth: max_depth)
     end
 
     # Every document of a YAML 1.2 multi-document stream (moxml-ts
     # parseYamlAll; Moxml::YAML.parse_stream).
-    def parse_yaml_all(input)
-      YAML.parse_stream(input)
+    def parse_yaml_all(input, max_depth: 0)
+      YAML.parse_stream(input, max_depth: max_depth)
     end
 
     # Serializes a Ruby value to YAML text.
@@ -117,12 +118,18 @@ module Moxml
       YAML.serialize(value)
     end
 
-    # Parses strict JSON to plain Ruby values.
-    def parse_json(input)
-      JSON.parse(input)
+    # Parses strict JSON to plain Ruby values. +strict+ rejects
+    # duplicate object keys deterministically; +allow_duplicate_key+
+    # selects last-value-wins (it wins when both are given). See
+    # Moxml::JSON.parse.
+    def parse_json(input, strict: false, allow_duplicate_key: false)
+      JSON.parse(input, strict: strict,
+                        allow_duplicate_key: allow_duplicate_key)
     end
 
-    # Serializes a Ruby value to compact JSON.
+    # Serializes a Ruby value to compact JSON (the model's default
+    # non-finite policy: refuse NaN/Infinity). Moxml::JSON.serialize
+    # takes the non_finite: policy.
     def serialize_json(value)
       JSON.serialize(value)
     end

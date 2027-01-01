@@ -17,12 +17,18 @@ module Moxml
     # capability surface (`Moxml::Adapter::Leptris.capabilities`).
     # Frozen and Ractor-shareable.
     #
+    # `json_lines` is false by design (moxml#1002): the JSON Lines
+    # multi-document reader requires the engine's line-delimited
+    # parser with line numbers, spans and hazard limits
+    # (leptris/yeptris#2032); Moxml::JSON.parse_lines raises the named
+    # error until that engine face ships.
+    #
     # `jsonld` and `rdf` are false by design (moxml#1003): the JSON-LD
     # 1.1/1.2 processor and the RDF dataset parsers are engine
     # deliverables (leptris/reptirs#1, #2); Moxml::JSONLD and
     # Moxml::RDF raise the model's named error until they ship.
     CAPABILITIES = Moxml::RactorLocal.shareable(
-      { yaml: true, json: true, toml: true,
+      { yaml: true, json: true, toml: true, json_lines: false,
         cbor: true, jsonld: false, rdf: false }.freeze,
     )
 
@@ -95,14 +101,23 @@ module Moxml
     # Translates a yeptris YAML parse error. The engine reports most
     # failures as "at line N, column M"; the encoding gate reports
     # "at byte N", whose line/column are derived from the offset.
+    # +reason+ classifies depth-limit and UTF-8 refusals (moxml#1002).
     def yaml_parse_error(error, source)
       message = error.message
+      reason = if message.include?("depth")
+                 :depth_limit
+               elsif message.include?("UTF-8")
+                 :invalid_utf8
+               else
+                 :syntax
+               end
       if (match = RactorLocal.regexp(/at line (\d+), column (\d+)/).match(message))
         FormatParseError.new(
           message,
           format: :yaml,
           line: match[1].to_i,
           column: match[2].to_i,
+          reason: reason,
         )
       elsif (match = RactorLocal.regexp(/at byte (\d+)/).match(message))
         offset = match[1].to_i
@@ -113,9 +128,10 @@ module Moxml
           line: line,
           column: column,
           offset: offset,
+          reason: reason,
         )
       else
-        FormatParseError.new(message, format: :yaml)
+        FormatParseError.new(message, format: :yaml, reason: reason)
       end
     end
 
@@ -152,6 +168,7 @@ module Moxml
         line: line,
         column: column,
         offset: offset,
+        reason: :invalid_utf8,
       )
     end
 
@@ -164,19 +181,27 @@ module Moxml
     # Translates a yeptris JSON parse error. The engine reports the
     # byte offset of strict-grammar failures ("at byte N"); the
     # line/column are derived from it. Non-positional failures (a
-    # duplicate key) keep nil positions.
+    # duplicate key) keep nil positions and answer reason
+    # :duplicate_key; the duplicate's key spans remain an engine
+    # deliverable (leptris/yeptris#2032, moxml#1002).
     def json_parse_error(error, source)
-      match = RactorLocal.regexp(/at byte (\d+)/).match(error.message)
-      return FormatParseError.new(error.message, format: :json) unless match
+      message = error.message
+      reason = message.include?("duplicate key") ? :duplicate_key : :syntax
+      match = RactorLocal.regexp(/at byte (\d+)/).match(message)
+      unless match
+        return FormatParseError.new(message, format: :json,
+                                             reason: reason)
+      end
 
       offset = match[1].to_i
       line, column = line_column(source, offset)
       FormatParseError.new(
-        error.message,
+        message,
         format: :json,
         line: line,
         column: column,
         offset: offset,
+        reason: reason,
       )
     end
 
@@ -196,6 +221,7 @@ module Moxml
         line: line,
         column: column,
         offset: offset,
+        reason: :syntax,
       )
     end
 

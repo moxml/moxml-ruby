@@ -154,7 +154,7 @@ RSpec.describe "CBOR, JSON-LD and RDF format faces (moxml#1003)" do
     it "commits the format-face capability names" do
       caps = Moxml::Formats.capabilities
 
-      expect(caps.keys).to eq(%i[yaml json toml cbor jsonld rdf])
+      expect(caps.keys).to eq(%i[yaml json toml json_lines cbor jsonld rdf])
       expect(caps).to be_frozen
     end
   end

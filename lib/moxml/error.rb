@@ -44,9 +44,10 @@ module Moxml
   # line/column plus the byte span's start as offset.
   #
   # +reason+ is the stable machine-readable class of the failure
-  # (moxml#1002, moxml#1003): :duplicate_key, :depth_limit,
-  # :invalid_utf8 or :syntax. nil when the engine reports a failure
-  # the model does not classify.
+  # (moxml#1002): :duplicate_key (strict JSON duplicate object key),
+  # :depth_limit (nesting depth bound), :invalid_utf8 (input is not
+  # valid UTF-8) or :syntax (any other grammar failure). nil when the
+  # engine reports a failure the model does not classify.
   class FormatParseError < ParseError
     attr_reader :format, :reason
 
@@ -66,18 +67,22 @@ module Moxml
 
   # Error raised when serializing a value to YAML, JSON or TOML fails:
   # an unsupported value, a cycle, a non-table TOML root, or an
-  # encoding the engine refuses. +format+ names the face.
+  # encoding the engine refuses. +format+ names the face; +path+ is
+  # the JSONPath-style location the model refused, when known
+  # (moxml#1002: a non-finite number refused by the JSON face).
   class FormatSerializationError < Error
-    attr_reader :format
+    attr_reader :format, :path
 
-    def initialize(message, format: nil)
+    def initialize(message, format: nil, path: nil)
       @format = format
+      @path = path
       super(message)
     end
 
     def to_s
       msg = super
       msg += "\n  Format: #{@format.to_s.upcase}" if @format
+      msg += "\n  Path: #{@path}" if @path
       msg
     end
   end

@@ -1,10 +1,17 @@
 # frozen_string_literal: true
 
 module Moxml
-  # The TOML 1.1 format face (moxml#942) over the teptris engine.
-  # Mirrors moxml-rs `moxml::toml` (parse, serialize, serialize_json,
-  # document) and moxml-ts (parseToml, serializeToml).
+  # The TOML 1.1 format face (moxml#942, moxml#1002) over the teptris
+  # engine. Mirrors moxml-rs `moxml::toml` (parse, serialize,
+  # serialize_json, document) and moxml-ts (parseToml, serializeToml).
+  #
+  # The retained {Document} also carries the engine's source map
+  # (#sourcemap, #span, #get) and the format-preserving emit
+  # (#dump_preserving) — the TOML document model with statement
+  # spans, path lookup and serializer primitives.
   module TOML
+    autoload :Span, "moxml/toml/span"
+
     module_function
 
     # Parses a TOML document to a Hash with String keys. Datetimes
@@ -101,6 +108,19 @@ module Moxml
         end
       end
 
+      # Format-preserving TOML emit (the engine's CST emitter): the
+      # document source with only CST mutations applied — comments,
+      # blank lines, indentation, spacing and CRLF endings survive.
+      # An unmodified document emits its original bytes.
+      def dump_preserving
+        engine = Formats.teptris
+        begin
+          engine::TOML.dump_preserving(@native)
+        rescue ::Teptris::Error => e
+          raise Formats.serialization_error(:toml, e)
+        end
+      end
+
       # Natural JSON of the materialized value.
       def dump_json
         engine = Formats.teptris
@@ -109,6 +129,33 @@ module Moxml
         rescue ::Teptris::Error => e
           raise Formats.serialization_error(:toml, e)
         end
+      end
+
+      # Every statement span of the source in document order, as
+      # {Moxml::TOML::Span} values (see the span's contract for the
+      # offset/length/key/value fields).
+      def sourcemap
+        @native.sourcemap.map { |span| Span.from_engine(span) }
+      end
+
+      # The value byte span of the statement at +path+ (the engine's
+      # TOML path grammar: dotted key components and 0-based array
+      # indices) as `{ offset:, length: }`, or nil when no statement
+      # matches.
+      def span(path)
+        range = @native.span(path)
+        return nil unless range.is_a?(Array) && range.length == 2
+
+        first, last = range
+        return nil if first.nil? || last.nil?
+
+        { offset: first, length: last - first }
+      end
+
+      # The value at +path+ (the engine's TOML path grammar), or nil
+      # when the path names nothing.
+      def get(path)
+        @native.get(path)
       end
     end
   end

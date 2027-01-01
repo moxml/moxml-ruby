@@ -36,7 +36,7 @@ from the TOML face instead of a `LoadError`.
 | `Moxml.parse_yaml`, `.parse_yaml_all`, `.serialize_yaml`
 
 | JSON
-| `Moxml::JSON.parse`, `.serialize`, `.serialize_with`
+| `Moxml::JSON.parse`, `.tokenize`, `.serialize`, `.serialize_with`, `.parse_lines`
 | `Moxml.parse_json`, `.serialize_json`
 
 | TOML 1.1
@@ -89,6 +89,17 @@ retained document — nil for an empty stream — exposing
 `#document_count`, `#value(index = 0)`, `#documents`, `#dump` (the
 engine's canonical YAML text), `#free` and `#freed?`.
 
+`Document#root(index = 0)` returns the document-model node tree as a
+`Moxml::YAML::Node`: `kind` (`:mapping`, `:sequence`, `:scalar`,
+`:alias`), resolved core `tag_id`, explicit `tag`, `anchor`, scalar
+`style`, `text` (scalar source text), `value` (core-converted
+scalar), `pairs`/`items` children, `alias_target` and `to_ruby`.
+Tags, anchors, aliases and the 1.1 merge key (`<<` is a plain string
+key whose value is the alias node in the 1.2 core model) are
+preserved to the model. `max_depth:` bounds nesting on `parse`,
+`parse_stream` and `document` (0 = engine default) and raises
+`FormatParseError` with reason `:depth_limit`.
+
 === JSON
 
 [source,ruby]
@@ -108,9 +119,47 @@ Moxml::JSON.serialize_with(value, pretty: true, indent: "  ")
 `FormatParseError` (byte offset plus derived line/column) before the
 engine sees it, matching the conformance runner's UTF-8 gate. Duplicate
 keys follow the resolved `json` gem's strictness (json 3.x rejects them
-by default). `Moxml::JSON.serialize` emits compact JSON;
-`serialize_with` takes the engine's `pretty:` and `indent:` options
-(the analogue of moxml-rs `json::serialize_with`).
+by default); `strict: true` commits to rejection regardless of the
+gem (`reason: :duplicate_key`), and `allow_duplicate_key: true`
+selects last-value-wins (it wins when both are given). The duplicate
+key's key spans are blocked on the engine
+(https://github.com/leptris/yeptris/issues/2032[leptris/yeptris#2032]).
+`Moxml::JSON.serialize` emits compact JSON; `serialize_with` takes the
+engine's `pretty:` and `indent:` options (the analogue of moxml-rs
+`json::serialize_with`).
+
+Serialization commits a non-finite policy: `non_finite: :error` (the
+default) refuses NaN and ±Infinity with `FormatSerializationError`
+naming the value's JSONPath (`error.path`); `non_finite: :null` emits
+JSON `null` for each non-finite number (the `JSON.stringify` /
+serde_json answer).
+
+[source,ruby]
+----
+Moxml::JSON.tokenize('{"n": 1.50e2, "s": "a\nb"}')
+# => [#<struct kind=:document>, ...,
+#     #<struct kind=:float, offset=6, length=6, raw="1.50e2", value=150.0>,
+#     ...,
+#     #<struct kind=:string, offset=19, length=4, raw="a\nb", value="a\nb">, ...]
+
+Moxml::JSON.serialize({ "x" => Float::NAN }, non_finite: :null)
+# => "{\"x\":null}"
+----
+
+`Moxml::JSON.tokenize` returns the lossless token stream: one
+`Moxml::JSON::Token` per record with the model kind (`:document`,
+`:object_start`, `:object_end`, `:array_start`, `:array_end`,
+`:string`, `:integer`, `:float`, `:true`, `:false`, `:null`), the
+token's half-open byte span (`offset`, `length`; nil for structure
+tokens), the raw lexeme (`raw`: string tokens carry the source bytes
+inside the quotes with escapes untouched, number tokens the exact
+lexeme including integers beyond int64) and the decoded Ruby `value`.
+
+`Moxml::JSON.parse_lines` (JSON Lines multi-document streams) is a
+named blocked capability: it raises `Moxml::NotImplementedError`
+(`feature: :json_lines`) until the engine's line-delimited reader
+ships (https://github.com/leptris/yeptris/issues/2032[leptris/yeptris#2032]),
+and `Moxml::Formats.capabilities[:json_lines]` is false.
 
 === TOML 1.1
 
@@ -147,8 +196,15 @@ datetime strings; non-finite floats become `null`), mirroring moxml-rs
 
 `Moxml::TOML.document(input)` (`Moxml::TOML::Document.parse`) retains
 the engine document and exposes `#value` (the Hash), `#dump`
-(canonical TOML emitted by the engine document) and `#dump_json`
-(natural JSON).
+(canonical TOML emitted by the engine document), `#dump_json`
+(natural JSON), `#dump_preserving` (CST-preserving emit: comments,
+blank lines and spacing survive), `#get(path)` (the engine's TOML
+path grammar: dotted components and 0-based decimal indices),
+`#sourcemap` (Array of `Moxml::TOML::Span`: kind `:keyvalue`,
+`:table`, `:table_array` or `:comment`; half-open byte `offset`/
+`length`; 1-based `line`/`column`; `key`, `key_offset`,
+`key_length`, `value_offset`, `value_length`) and `#span(path)` (the
+value byte span as `{offset:, length:}`).
 
 === CBOR (RFC 8949)
 
@@ -320,11 +376,12 @@ TOML carries line/column plus the byte span's start as `offset`; CBOR
 is binary and carries the engine's byte `offset` only. A failure the
 engine reports without a position (a duplicate JSON key) leaves the
 position fields nil. `error.reason` classifies the failure with a
-stable code: `:depth_limit` (YAML or CBOR nesting guard),
-`:invalid_utf8` or `:syntax`. Serialization refusals raise
+stable code: `:duplicate_key`, `:depth_limit`, `:invalid_utf8` or
+`:syntax`. Serialization refusals raise
 `Moxml::FormatSerializationError` (a `Moxml::Error`) with the same
-`#format`. The engine gems' error classes are not exposed from these
-faces.
+`#format` and the refusing `#path` where known (a non-finite JSON
+number's JSONPath). The engine gems' error classes are not exposed
+from these faces.
 
 == Capability report
 
@@ -334,21 +391,24 @@ serves, one boolean per face:
 [source,ruby]
 ----
 Moxml::Formats.capabilities
-# => { yaml: true, json: true, toml: true, cbor: true,
-#      jsonld: false, rdf: false }
+# => { yaml: true, json: true, toml: true, json_lines: false,
+#      cbor: true, jsonld: false, rdf: false }
 ----
 
 The format faces are adapter-independent — no XML adapter owns them —
 so they live in their own report alongside the adapter capability
-surface (`Moxml::Adapter::Leptris.capabilities`). `jsonld` and `rdf`
-are false by design: the JSON-LD 1.1/1.2 processor and the RDF
-dataset parsers are engine deliverables (leptris/reptirs#1, #2) and
-`Moxml::JSONLD` / `Moxml::RDF` raise the named error until they ship.
-The model-level capability report (`Moxml.capabilities`, the 24
-cross-runtime face keys) takes its `yaml`, `json` and `toml` booleans
-from this report; the CBOR/JSON-LD/RDF entries are reported here first
-and join the cross-runtime matrix when the sibling runtimes and
-moxml-testsuite add them. The hash is frozen and Ractor-shareable.
+surface (`Moxml::Adapter::Leptris.capabilities`). `json_lines` is
+false by design: the JSON Lines multi-document reader is an engine
+deliverable (leptris/yeptris#2032) and `Moxml::JSON.parse_lines`
+raises the named error until it ships. `jsonld` and `rdf` are false by
+design: the JSON-LD 1.1/1.2 processor and the RDF dataset parsers are
+engine deliverables (leptris/reptirs#1, #2) and `Moxml::JSONLD` /
+`Moxml::RDF` raise the named error until they ship. The model-level
+capability report (`Moxml.capabilities`, the 24 cross-runtime face
+keys) takes its `yaml`, `json` and `toml` booleans from this report;
+the CBOR/JSON-LD/RDF entries are reported here first and join the
+cross-runtime matrix when the sibling runtimes and moxml-testsuite add
+them. The hash is frozen and Ractor-shareable.
 
 == Cross-runtime parity
 
@@ -376,10 +436,30 @@ moxml-testsuite add them. The hash is frozen and Ractor-shareable.
 | —
 | `Moxml::YAML.document`
 
+| YAML document model
+| —
+| —
+| `Moxml::YAML::Document#root` / `Moxml::YAML::Node` (reference slice; siblings tracked in moxml-rs#107)
+
 | JSON parse
 | `json::parse`
 | `parseJson`
 | `Moxml::JSON.parse` / `Moxml.parse_json`
+
+| JSON strict duplicate keys
+| —
+| —
+| `Moxml::JSON.parse(input, strict: true)` / `allow_duplicate_key: true`
+
+| JSON token stream
+| —
+| —
+| `Moxml::JSON.tokenize` (reference slice; siblings tracked in moxml-rs#107)
+
+| JSON Lines
+| —
+| —
+| blocked: `leptris/yeptris#2032` (`Moxml::JSON.parse_lines` raises)
 
 | JSON serialize
 | `json::serialize`
@@ -390,6 +470,11 @@ moxml-testsuite add them. The hash is frozen and Ractor-shareable.
 | `json::serialize_with`
 | —
 | `Moxml::JSON.serialize_with`
+
+| JSON non-finite policy
+| —
+| —
+| `Moxml::JSON.serialize(value, non_finite:)` (`:error` / `:null`)
 
 | TOML parse
 | `toml::parse`
@@ -411,6 +496,10 @@ moxml-testsuite add them. The hash is frozen and Ractor-shareable.
 | —
 | `Moxml::TOML.document`
 
+| TOML statement spans and path lookup
+| — (engine `Document`)
+| —
+| `Moxml::TOML::Document#sourcemap` / `#span` / `#get` / `#dump_preserving`
 | CBOR parse / serialize
 | —
 | —
