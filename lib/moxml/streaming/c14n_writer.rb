@@ -162,6 +162,11 @@ module Moxml
           uri = scope[prefix]
           next if prefix == "xml" && uri == XML_URI
           next if parent.key?(prefix) && parent[prefix] == uri
+          # C14N 1.0 omits an empty default namespace declaration when
+          # no non-empty default namespace is in scope: xmlns="" is
+          # only the undeclaration of an inherited non-empty default.
+          next if prefix.empty? && uri.empty? &&
+            (parent[""].nil? || parent[""].empty?)
 
           write(" xmlns")
           write(":#{prefix}") unless prefix.empty?

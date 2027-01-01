@@ -59,6 +59,8 @@ module Moxml
           style xmp iframe noembed noframes script plaintext
         ].freeze
         RCDATA_TAGS = %w[title textarea].freeze
+        TABLE_CONTEXT_TAGS = %w[caption col colgroup tbody thead tfoot].freeze
+        TABLE_SECTION_TAGS = %w[tbody thead tfoot].freeze
 
         # Contexts wrapped in the context element itself.
         ELEMENT_WRAPPERS = (
@@ -74,7 +76,7 @@ module Moxml
         # example </path>) do not close the wrapper.
         FOREIGN_INTEGRATION_POINTS = {
           "svg" => %w[desc title foreignobject].freeze,
-          "math" => %w[annotation-xml mi mo mn ms mtext].freeze
+          "math" => %w[annotation-xml mi mo mn ms mtext].freeze,
         }.freeze
         SYNTHETIC_FOREIGN_CONTEXT = "x-moxml-context"
 
@@ -115,7 +117,7 @@ module Moxml
 
           def row_group?
             @context.html? && @context.tag == "tbody" &&
-              @data.match?(/<(?:tr|td|th)(?=[\s>\/])/i)
+              @data.match?(RactorLocal.regexp(/<(?:tr|td|th)(?=[\s>\/])/i))
           end
 
           def wrapper(data, token)
@@ -139,7 +141,7 @@ module Moxml
               chain = if @context.tag.casecmp(root).zero?
                         [root]
                       elsif FOREIGN_INTEGRATION_POINTS.fetch(root, [])
-                                                     .include?(@context.tag.downcase)
+                          .include?(@context.tag.downcase)
                         [root, @context.tag]
                       else
                         [root, SYNTHETIC_FOREIGN_CONTEXT]
@@ -159,6 +161,7 @@ module Moxml
             if tag == "script"
               return [:context, ["plaintext"].freeze]
             end
+
             if tag == "html"
               [:html, ["html"].freeze]
             elsif ELEMENT_WRAPPERS.include?(tag)
@@ -223,11 +226,11 @@ module Moxml
         end
 
         def tokens(data)
-          data.scan(TOKEN_RE)
+          data.scan(RactorLocal.regexp(TOKEN_RE))
         end
 
         def tag_parts(token)
-          m = token.match(/\A<(\/?)([A-Za-z][A-Za-z0-9:-]*)/)
+          m = token.match(RactorLocal.regexp(/\A<(\/?)([A-Za-z][A-Za-z0-9:-]*)/))
           return nil unless m && token.end_with?(">")
 
           [m[1] == "/", m[2].downcase]
@@ -247,7 +250,7 @@ module Moxml
                 depth += 1
               end
             elsif !closing &&
-                  %w[caption col colgroup tbody thead tfoot].include?(name)
+                TABLE_CONTEXT_TAGS.include?(name)
               next
             end
             out << tok
@@ -258,10 +261,11 @@ module Moxml
         def filter_colgroup(data)
           tokens(data).select do |tok|
             next true if tok.start_with?("<!--", "<![CDATA[", "<!")
+
             if (parts = tag_parts(tok))
               !parts[0] && parts[1] == "col"
             else
-              tok.match?(/\A[\t\n\f\r ]*\z/)
+              tok.match?(RactorLocal.regexp(/\A[\t\n\f\r ]*\z/))
             end
           end.join
         end
@@ -278,12 +282,10 @@ module Moxml
                 else
                   depth -= 1
                 end
+              elsif depth.zero?
+                next
               else
-                if depth.zero?
-                  next
-                else
-                  depth += 1
-                end
+                depth += 1
               end
             end
             out << tok
@@ -358,14 +360,14 @@ module Moxml
           end
         end
 
-        def extract_row_group(plan, document, token)
+        def extract_row_group(_plan, document, token)
           outer = find_marker(document, "#{token}-0")
           context_element = find_marker(document, "#{token}-1")
           return [] unless outer && context_element
 
           sections = outer.children.select do |child|
             element_node?(child) && html_element?(child) &&
-              %w[tbody thead tfoot].include?(child.name.to_s.downcase)
+              TABLE_SECTION_TAGS.include?(child.name.to_s.downcase)
           end
           rows = sections.flat_map(&:children)
           foster_siblings(outer) + rows

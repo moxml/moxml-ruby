@@ -205,7 +205,7 @@ module Moxml
       FACET_ATTRIBUTES = %w[value fixed].freeze
       # XSD 1.1-only attributes, accepted when the effective schema
       # version is 1.1 (schemaVersion override or @version/vc:minVersion).
-      XSD11_ATTRIBUTES = {
+      XSD11_ATTRIBUTES = Moxml::RactorLocal.shareable({
         "schema" => %w[defaultAttributes xpathDefaultNamespace],
         "complexType" => %w[defaultAttributesApply],
         "selector" => %w[xpathDefaultNamespace],
@@ -215,7 +215,7 @@ module Moxml
         "key" => %w[ref],
         "unique" => %w[ref],
         "keyref" => %w[ref],
-      }.freeze
+      }.freeze)
 
       ASSERT_NS = "http://www.w3.org/2001/XMLSchema-versioning"
 
@@ -751,8 +751,9 @@ module Moxml
         end
 
         def version_compare(left, right)
-          a = left.to_s.strip.split(/[ \t]+/).first.to_s.split(".").map(&:to_i)
-          b = right.to_s.strip.split(/[ \t]+/).first.to_s.split(".").map(&:to_i)
+          ws = Moxml::RactorLocal.regexp(/[ \t]+/)
+          a = left.to_s.strip.split(ws).first.to_s.split(".").map(&:to_i)
+          b = right.to_s.strip.split(ws).first.to_s.split(".").map(&:to_i)
           len = [a.length, b.length].max
           a.fill(0, a.length...len)
           b.fill(0, b.length...len)
