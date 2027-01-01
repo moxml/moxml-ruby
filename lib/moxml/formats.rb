@@ -22,8 +22,14 @@ module Moxml
     # parser with line numbers, spans and hazard limits
     # (leptris/yeptris#2032); Moxml::JSON.parse_lines raises the named
     # error until that engine face ships.
+    #
+    # `jsonld` and `rdf` are false by design (moxml#1003): the JSON-LD
+    # 1.1/1.2 processor and the RDF dataset parsers are engine
+    # deliverables (leptris/reptirs#1, #2); Moxml::JSONLD and
+    # Moxml::RDF raise the model's named error until they ship.
     CAPABILITIES = Moxml::RactorLocal.shareable(
-      { yaml: true, json: true, toml: true, json_lines: false }.freeze,
+      { yaml: true, json: true, toml: true, json_lines: false,
+        cbor: true, jsonld: false, rdf: false }.freeze,
     )
 
     module_function
@@ -216,6 +222,21 @@ module Moxml
         column: column,
         offset: offset,
         reason: :syntax,
+      )
+    end
+
+    # Translates a CBOR decode failure (moxml#1003). CBOR is binary:
+    # no line or column, and the engine reports a byte offset ("at
+    # byte N") where it has one. +reason+ classifies the failure
+    # (:depth_limit, :invalid_utf8 or :syntax).
+    def cbor_parse_error(message, reason: :syntax)
+      match = RactorLocal.regexp(/at byte (\d+)/).match(message)
+      offset = match ? match[1].to_i : nil
+      FormatParseError.new(
+        message,
+        format: :cbor,
+        offset: offset,
+        reason: reason,
       )
     end
 

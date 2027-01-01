@@ -144,6 +144,17 @@ module Moxml
       TOML.serialize(value)
     end
 
+    # Parses a CBOR data item to plain Ruby values (moxml#1003).
+    def parse_cbor(input, strict: false)
+      CBOR.parse(input, strict: strict)
+    end
+
+    # Serializes a Ruby value to deterministic CBOR bytes
+    # (RFC 8949 §4.2.1, the Moxml::CBOR.serialize default).
+    def serialize_cbor(value)
+      CBOR.serialize(value)
+    end
+
     # Lazy loading is the default: `require "moxml"` leaves every
     # autoload unresolved. Non-main Ractors cannot trigger autoload
     # (workers on Ruby < 3.4 call require, and Ruby 4.x raises
@@ -248,6 +259,9 @@ module Moxml
   autoload :YAML, "moxml/yaml"
   autoload :JSON, "moxml/json"
   autoload :TOML, "moxml/toml"
+  autoload :CBOR, "moxml/cbor"
+  autoload :JSONLD, "moxml/jsonld"
+  autoload :RDF, "moxml/rdf"
   autoload :Adapter, "moxml/adapter"
   autoload :XPath, "moxml/xpath"
   autoload :XPath2, "moxml/xpath2"

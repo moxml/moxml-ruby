@@ -179,7 +179,7 @@ RSpec.describe "data format faces (moxml#1002)" do
     it "commits the format-face capability names" do
       caps = Moxml::Formats.capabilities
 
-      expect(caps.keys).to eq(%i[yaml json toml json_lines])
+      expect(caps.keys).to eq(%i[yaml json toml json_lines cbor jsonld rdf])
       expect(caps).to be_frozen
     end
   end
