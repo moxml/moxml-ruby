@@ -195,16 +195,17 @@ module Moxml
       end
 
       attr_reader :stylesheet, :context, :record, :sink, :params,
-                  :prolog, :epilog, :separator, :max_record_bytes
+                  :functions, :prolog, :epilog, :separator, :max_record_bytes
 
       def initialize(stylesheet:, context:, record:, sink:, params: {},
-                     prolog: nil, epilog: nil, separator: nil,
+                     functions: nil, prolog: nil, epilog: nil, separator: nil,
                      max_record_bytes: nil, omit_xml_declaration: true)
         @stylesheet = stylesheet
         @context = context
         @record = record
         @sink = sink
         @params = params || {}
+        @functions = Moxml::XSLT.normalize_functions(functions)
         @prolog = prolog
         @epilog = epilog
         @separator = separator
@@ -243,7 +244,9 @@ module Moxml
 
       def emit_record(fragment)
         document = @context.parse(fragment)
-        output = @stylesheet.apply_to_string(document, params: @params)
+        output = @stylesheet.apply_to_string(
+          document, params: @params, functions: @functions
+        )
         if @omit_xml_declaration
           output = output.sub(XML_DECLARATION, "")
         end

@@ -577,13 +577,19 @@ module Moxml
     # catalog (or against +base_uri+) and the included stylesheet
     # modules are inlined before compilation (moxml#918). XSLT 2.0/3.0
     # stylesheets run on the pure-Ruby lane on every adapter.
-    def xslt(stylesheet, base_uri: nil, catalog: nil)
+    #
+    # @param functions [Hash, Array, nil] extension functions
+    #   (name => callable/ExtensionFunction, or ExtensionFunction list)
+    #   for the pure-Ruby lane; the native XSLT 1.0 lane raises
+    #   Moxml::XsltError at apply when functions are non-empty
+    def xslt(stylesheet, base_uri: nil, catalog: nil, functions: nil)
       document = Moxml::XSLT.stylesheet_document(stylesheet, self)
       if document && Moxml::XSLT.ruby_lane?(document)
         return Moxml::XSLT.compile(
           document,
           context: self,
           base_uri: base_uri || document.base_uri,
+          functions: functions,
         )
       end
 
@@ -601,14 +607,15 @@ module Moxml
           .prepare_xslt(source, base_uri: base_uri)
       end
       sheet = config.adapter.xslt_compile(source)
-      Moxml::XSLT::Stylesheet.new(sheet, self)
+      Moxml::XSLT::Stylesheet.new(sheet, self, functions: functions)
     end
 
     # Compile an XSLT stylesheet from a file path, resolving
     # xsl:include / xsl:import relative to the file (and through
     # +catalog:+ when given).
-    def xslt_file(path, catalog: nil)
-      xslt(File.read(path.to_s), base_uri: path.to_s, catalog: catalog)
+    def xslt_file(path, catalog: nil, functions: nil)
+      xslt(File.read(path.to_s), base_uri: path.to_s, catalog: catalog,
+                                 functions: functions)
     end
 
     # Processes XInclude in +target+ (a Moxml::Document, a node, or an

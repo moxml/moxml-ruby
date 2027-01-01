@@ -20,12 +20,14 @@ module Moxml
 
       XPATH_FUNCTIONS_NAMESPACE = "http://www.w3.org/2005/xpath-functions"
 
-      def initialize(stylesheet, context:, current_datetime: nil)
+      def initialize(stylesheet, context:, current_datetime: nil,
+                     host_functions: nil)
         @stylesheet = stylesheet
         @context = context
         @current_datetime = current_datetime || ::DateTime.now
         @namespaces = stylesheet.namespaces.merge("xml" => XML_NAMESPACE)
         @functions = stylesheet.functions
+        @host_functions = host_functions || {}
         @templates = stylesheet.templates
         @named_templates = stylesheet.named_templates
         @attribute_sets = stylesheet.attribute_sets
@@ -215,7 +217,12 @@ module Moxml
         if prefix && !%w[fn xsl].include?(prefix)
           uri = ctx.interpreter.namespaces[prefix]
           function = uri && @functions["{#{uri}}#{local}"]
-          return function ? call_user_function(function, args, ctx, frame) : nil
+          return call_user_function(function, args, ctx, frame) if function
+
+          host = @host_functions[name]
+          return call_host_function(host, args) if host
+
+          return nil
         end
 
         if prefix.nil? || %w[fn xsl].include?(prefix)
@@ -224,8 +231,28 @@ module Moxml
 
           result = call_xslt_extension(local, args, ctx, frame)
           return result unless result.nil?
+
+          host = @host_functions[name] || @host_functions[local]
+          return call_host_function(host, args) if host
         end
         nil
+      end
+
+      # Invokes a host-registered extension function (pure-Ruby lane).
+      # Arguments are stringified (first item string value, matching the
+      # moxml-rs string-valued callback contract); the String result is
+      # returned as a single xs:string item.
+      def call_host_function(function, args)
+        values = args.map { |sequence| host_function_argument(sequence) }
+        [XPath2::Atomic.new(:string, function.invoke(values))]
+      end
+
+      def host_function_argument(sequence)
+        items = sequence.is_a?(Array) ? sequence : [sequence]
+        item = items.first
+        return "" if item.nil?
+
+        XPath2::Values.string_value(item)
       end
 
       def call_xslt_extension(name, args, ctx, frame)
@@ -324,7 +351,10 @@ module Moxml
         prefix, local = name.include?(":") ? name.split(":", 2) : [nil, name]
         if prefix && !%w[fn xs xsd map array xsl].include?(prefix)
           uri = ctx.interpreter.namespaces[prefix]
-          return !!(uri && @functions["{#{uri}}#{local}"])
+          return true if uri && @functions["{#{uri}}#{local}"]
+          return true if @host_functions[name]
+
+          return false
         end
 
         known_extensions = %w[current current-group current-grouping-key key
@@ -334,6 +364,7 @@ module Moxml
                               unparsed-text-available unparsed-text-lines]
         return true if known_extensions.include?(local)
         return true if @functions["{#{XPATH_FUNCTIONS_NAMESPACE}}#{local}"]
+        return true if @host_functions[name] || @host_functions[local]
 
         XPath2::Functions.known_builtin?(local)
       end

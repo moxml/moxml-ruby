@@ -55,10 +55,12 @@ module Moxml
 
       attr_reader :context, :base_uri, :resolver
 
-      def initialize(context: nil, base_uri: nil, resolver: nil)
+      def initialize(context: nil, base_uri: nil, resolver: nil,
+                     functions: nil)
         @context = context || ::Moxml.new
         @base_uri = base_uri
         @resolver = resolver
+        @host_functions = functions || {}
       end
 
       def compile(source)
@@ -109,6 +111,7 @@ module Moxml
             resolver: @resolver,
             context: @context,
             source_document: document,
+            host_functions: @host_functions,
           },
         )
       rescue Moxml::XPath::Error => e
@@ -1509,7 +1512,7 @@ module Moxml
                   :named_templates, :functions, :attribute_sets, :keys,
                   :globals, :outputs, :character_maps, :decimal_formats,
                   :strip_rules, :base_uri, :resolver, :context,
-                  :source_document
+                  :source_document, :host_functions
 
       def initialize(attributes)
         @version = attributes.fetch(:version)
@@ -1529,6 +1532,7 @@ module Moxml
         @resolver = attributes.fetch(:resolver)
         @context = attributes.fetch(:context)
         @source_document = attributes.fetch(:source_document)
+        @host_functions = attributes.fetch(:host_functions, {})
       end
 
       # Effective output properties for the unnamed format (""), or a
@@ -1543,9 +1547,11 @@ module Moxml
       end
 
       def transform(document, params: {}, documents: nil, context: nil,
-                    current_datetime: nil)
+                    current_datetime: nil, functions: nil)
+        merged = (@host_functions || {}).merge(functions || {})
         Runtime.new(self, context: context || @context,
-                          current_datetime: current_datetime)
+                          current_datetime: current_datetime,
+                          host_functions: merged)
           .transform(document, params: params, documents: documents)
       end
     end

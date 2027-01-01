@@ -40,10 +40,188 @@ module Moxml
 
     autoload :Stylesheet, "moxml/xslt/stylesheet"
     autoload :RecordStreamer, "moxml/xslt/record_streamer"
+    autoload :ExtensionFunction, "moxml/xslt/extension_function"
+    autoload :SchemaAwareStylesheet, "moxml/xslt/schema_aware_stylesheet"
 
     SUPPORTED_ADAPTERS = %i[nokogiri leptris].freeze
 
     class << self
+      # Capability report for the Ruby XSLT surface, under the same
+      # keys every moxml runtime reports (moxml/moxml-ruby#1006).
+      #
+      # * +transform+ / +params+: served by the pure-Ruby XSLT 2.0/3.0
+      #   lane on every adapter (and XSLT 1.0 by the native engines).
+      # * +extension_functions+: served on the pure-Ruby lane (host
+      #   callbacks registered per stylesheet/transform). Native XSLT
+      #   1.0 adapters raise Moxml::XsltError when functions are passed
+      #   until their bindings expose transform-scoped registration
+      #   (leptris/leptris#2693).
+      # * +result_streaming+: false; XSLT 3.0 streaming mode is tracked
+      #   by leptris/leptris#2691.
+      # * +record_window_streaming+: true ({Moxml::XSLT::RecordStreamer}).
+      # * +schema_aware+: false; tracked by leptris/leptris#2692.
+      def capabilities(_context = nil)
+        {
+          transform: true,
+          params: true,
+          extension_functions: true,
+          result_streaming: false,
+          record_window_streaming: true,
+          schema_aware: false,
+        }
+      end
+
+      # Validates an extension function name: an XML NCName or a
+      # prefix:local QName that does not shadow a standard XPath/XSLT
+      # function. Returns the name as a String.
+      def validate_function_name(name)
+        text = name.to_s
+        ncname = /\A[_\p{L}][_\p{L}\p{N}.-]*\z/u
+        valid =
+          if text.include?(":")
+            parts = text.split(":", -1)
+            parts.length == 2 && parts.all? { |part| part.match?(ncname) }
+          else
+            text.match?(ncname)
+          end
+        unless valid
+          raise ArgumentError,
+                "invalid extension function name `#{text}`: must be an XML " \
+                "NCName or prefix:local QName"
+        end
+
+        if standard_function_name?(text)
+          raise ArgumentError,
+                "extension function `#{text}` collides with a standard " \
+                "XPath/XSLT function"
+        end
+
+        text
+      end
+
+      # Whether +name+ is a standard XPath or XSLT function that custom
+      # extension functions may not shadow.
+      def standard_function_name?(name)
+        names = Moxml::XSLT::ExtensionFunction::STANDARD_XSLT_FUNCTION_NAMES
+        return true if names.include?(name)
+
+        Moxml::XPath2::Functions::BUILTIN_FUNCTION_NAMES.include?(name)
+      end
+
+      # Validates and normalizes an arity declaration: nil (0-32), an
+      # exact Integer, an inclusive Range, or a [min, max] Array.
+      def normalize_arity(name, arity)
+        return nil if arity.nil?
+
+        max_arity = Moxml::XSLT::ExtensionFunction::MAX_ARITY
+        range =
+          case arity
+          when Integer
+            arity..arity
+          when Range
+            if arity.exclude_end?
+              raise ArgumentError,
+                    "extension function `#{name}` arity range must be inclusive"
+            end
+
+            arity.begin..arity.end
+          when Array
+            unless arity.length == 2
+              raise ArgumentError,
+                    "extension function `#{name}` arity must be an Integer, " \
+                    "a Range, or a [min, max] pair"
+            end
+            arity[0]..arity[1]
+          else
+            raise ArgumentError,
+                  "extension function `#{name}` arity must be an Integer, " \
+                  "a Range, a [min, max] pair, or nil"
+          end
+
+        min = range.begin
+        max = range.end
+        unless min.is_a?(Integer) && max.is_a?(Integer) &&
+            min >= 0 && min <= max && max <= max_arity
+          raise ArgumentError,
+                "extension function `#{name}` arity must satisfy " \
+                "0 <= min <= max <= #{max_arity}"
+        end
+
+        if arity.is_a?(Range) || min != max
+          min..max
+        else
+          min
+        end
+      end
+
+      # Whether +count+ arguments satisfy +arity+.
+      def arity_accepts?(arity, count)
+        range =
+          case arity
+          when nil then 0..Moxml::XSLT::ExtensionFunction::MAX_ARITY
+          when Integer then arity..arity
+          else arity
+          end
+        range.cover?(count)
+      end
+
+      # Human-readable arity description.
+      def describe_arity(arity)
+        range =
+          case arity
+          when nil then 0..Moxml::XSLT::ExtensionFunction::MAX_ARITY
+          when Integer then arity..arity
+          else arity
+          end
+        noun = range.begin == 1 ? "argument" : "arguments"
+        if range.begin == range.end
+          "exactly #{range.begin} #{noun}"
+        else
+          "#{range.begin} to #{range.end} arguments"
+        end
+      end
+
+      # Normalizes a functions declaration into a `name => ExtensionFunction`
+      # Hash. Accepts nil, a Hash of name => callable/ExtensionFunction,
+      # an Array of ExtensionFunction, or a single ExtensionFunction.
+      def normalize_functions(functions)
+        return {} if functions.nil?
+
+        function_class = Moxml::XSLT::ExtensionFunction
+        case functions
+        when Hash
+          functions.each_with_object({}) do |(key, value), out|
+            name = key.to_s
+            function =
+              if value.is_a?(function_class)
+                unless value.name == name
+                  raise ArgumentError,
+                        "functions key `#{name}` does not match " \
+                        "ExtensionFunction name `#{value.name}`"
+                end
+                value
+              else
+                function_class.new(name, value)
+              end
+            out[function.name] = function
+          end
+        when Array
+          functions.each_with_object({}) do |value, out|
+            unless value.is_a?(function_class)
+              raise ArgumentError,
+                    "functions entries must be ExtensionFunction instances"
+            end
+            out[value.name] = value
+          end
+        when function_class
+          { functions.name => functions }
+        else
+          raise ArgumentError,
+                "functions must be a Hash of name => callable/" \
+                "ExtensionFunction, an Array of ExtensionFunction, or nil"
+        end
+      end
+
       # Whether the context's adapter ships an XSLT engine. Answers
       # without raising; compile raises Moxml::NotImplementedError
       # regardless (the capability probe is advisory).
@@ -65,10 +243,18 @@ module Moxml
       #   xsl:include hrefs and document() relative references
       # @param resolver [#call, nil] callable `(href, base_uri) -> String`
       #   returning module/document content
+      # @param functions [Hash, Array, nil] extension functions
+      #   (name => callable/ExtensionFunction, or ExtensionFunction
+      #   list) registered for every transform of this stylesheet;
+      #   per-transform functions can also be passed to #apply_to /
+      #   #apply_to_string
       # @return [Stylesheet]
-      def compile(stylesheet, context: nil, base_uri: nil, resolver: nil)
+      def compile(stylesheet, context: nil, base_uri: nil, resolver: nil,
+                  functions: nil)
+        host_functions = normalize_functions(functions)
         compiled = XSLT2::Compiler.new(
           context: context, base_uri: base_uri, resolver: resolver,
+          functions: host_functions
         ).compile(stylesheet)
         Stylesheet.new(compiled, context)
       end
@@ -88,6 +274,8 @@ module Moxml
       # @param context [Moxml::Context, nil] parse/transform context
       # @param adapter [Symbol, String, nil] adapter when no context given
       # @param params [Hash] stylesheet parameters
+      # @param functions [Hash, Array, nil] extension functions registered
+      #   for each record transform (pure-Ruby lane)
       # @param prolog [String, nil] output written before the first record
       # @param epilog [String, nil] output written after the last record
       # @param separator [String, nil] output written between records
@@ -96,14 +284,15 @@ module Moxml
       #   declaration so concatenated output stays well-formed (default true)
       # @return [Moxml::XSLT::RecordStreamer::Result]
       def stream_records(stylesheet, source, sink:, record:, context: nil,
-                         adapter: nil, params: {}, prolog: nil, epilog: nil,
+                         adapter: nil, params: {}, functions: nil,
+                         prolog: nil, epilog: nil,
                          separator: nil, max_record_bytes: nil,
                          omit_xml_declaration: true)
         ctx = context
         sheet = if stylesheet.is_a?(Stylesheet)
                   stylesheet
                 else
-                  compile(stylesheet, context: ctx)
+                  compile(stylesheet, context: ctx, functions: functions)
                 end
         ctx ||= sheet.context
         ctx ||= Moxml.new(adapter)
@@ -113,6 +302,7 @@ module Moxml
           record: record,
           sink: sink,
           params: params,
+          functions: functions,
           prolog: prolog,
           epilog: epilog,
           separator: separator,
