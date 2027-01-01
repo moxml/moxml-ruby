@@ -63,7 +63,7 @@ module Moxml
                          sig_and_refs_time_stamps: [],
                          refs_only_time_stamps: [],
                          certificate_values: nil, revocation_values: nil,
-                         archive_time_stamps: [], renewed_digests_v2: [])
+                         archive_time_stamps: [], renewed_digests_v2: []) # rubocop:disable Metrics/ParameterLists -- the XAdES property bundle
             @id = id
             @signature_time_stamps = Array(signature_time_stamps)
             @sig_and_refs_time_stamps = Array(sig_and_refs_time_stamps)

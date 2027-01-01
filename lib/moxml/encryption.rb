@@ -38,9 +38,9 @@ module Moxml
 
     # draft-eastlake-rfc9231bis-xmlsec-uris-12 section 3.6.9 (provisional
     # namespace; direct ML-KEM key transport profile).
-    ML_KEM_512_URI = "http://www.w3.org/2026/08/xmldsig-more#ml-kem-512".freeze
-    ML_KEM_768_URI = "http://www.w3.org/2026/08/xmldsig-more#ml-kem-768".freeze
-    ML_KEM_1024_URI = "http://www.w3.org/2026/08/xmldsig-more#ml-kem-1024".freeze
+    ML_KEM_512_URI = "http://www.w3.org/2026/08/xmldsig-more#ml-kem-512"
+    ML_KEM_768_URI = "http://www.w3.org/2026/08/xmldsig-more#ml-kem-768"
+    ML_KEM_1024_URI = "http://www.w3.org/2026/08/xmldsig-more#ml-kem-1024"
 
     MGF1_SHA1_URI = "#{XMLENC11_NS}mgf1sha1".freeze
     MGF1_SHA224_URI = "#{XMLENC11_NS}mgf1sha224".freeze

@@ -39,7 +39,7 @@ module Moxml
       # {Moxml::XSLT::RecordStreamer} and {Moxml::XSLT.stream_records}.
       def stream_records(source, sink:, record:, params: {}, functions: nil,
                          prolog: nil, epilog: nil, separator: nil,
-                         max_record_bytes: nil, omit_xml_declaration: true)
+                         max_record_bytes: nil, omit_xml_declaration: true) # rubocop:disable Metrics/ParameterLists -- the record-streaming option surface
         context = @context || Moxml.new
         RecordStreamer.new(
           stylesheet: self,

@@ -23,6 +23,7 @@ module Moxml
     # supported-construct matrix.
     class RecordStreamer
       DEFAULT_MAX_RECORD_BYTES = 32 * 1024 * 1024
+      XML_PREFIXES = %w[xml xmlns].freeze
       XML_DECLARATION = /\A<\?xml\b[^?>]*\?>\r?\n?/
 
       Result = Struct.new(
@@ -136,7 +137,7 @@ module Moxml
           pieces = ["<#{name}"]
           namespace_declarations.each do |prefix, uri|
             key = prefix.to_s
-            next if key == "xml" || key == "xmlns"
+            next if XML_PREFIXES.include?(key)
 
             pieces << if key.empty?
                         %( xmlns="#{escape_attribute(uri)}")
@@ -172,25 +173,25 @@ module Moxml
         # every element therefore do not produce duplicate xmlns
         # attributes.
         def changed_declarations(parent_scope, _scope, declarations)
-          declarations.select do |prefix, uri|
-            parent_scope[prefix] != uri
+          declarations.reject do |prefix, uri|
+            parent_scope[prefix] == uri
           end
         end
 
         def escape_text(text)
           text.gsub("&", "&amp;")
-              .gsub("<", "&lt;")
-              .gsub(">", "&gt;")
+            .gsub("<", "&lt;")
+            .gsub(">", "&gt;")
         end
 
         def escape_attribute(value)
           value.to_s.gsub("&", "&amp;")
-               .gsub("<", "&lt;")
-               .gsub(">", "&gt;")
-               .gsub('"', "&quot;")
-               .gsub("\t", "&#9;")
-               .gsub("\n", "&#10;")
-               .gsub("\r", "&#13;")
+            .gsub("<", "&lt;")
+            .gsub(">", "&gt;")
+            .gsub('"', "&quot;")
+            .gsub("\t", "&#9;")
+            .gsub("\n", "&#10;")
+            .gsub("\r", "&#13;")
         end
       end
 
@@ -198,8 +199,9 @@ module Moxml
                   :functions, :prolog, :epilog, :separator, :max_record_bytes
 
       def initialize(stylesheet:, context:, record:, sink:, params: {},
+      def initialize(stylesheet:, context:, record:, sink:, params: {},
                      functions: nil, prolog: nil, epilog: nil, separator: nil,
-                     max_record_bytes: nil, omit_xml_declaration: true)
+                     max_record_bytes: nil, omit_xml_declaration: true) # rubocop:disable Metrics/ParameterLists -- the streamer option surface
         @stylesheet = stylesheet
         @context = context
         @record = record
@@ -248,7 +250,7 @@ module Moxml
           document, params: @params, functions: @functions
         )
         if @omit_xml_declaration
-          output = output.sub(XML_DECLARATION, "")
+          output = output.sub(Moxml::RactorLocal.regexp(XML_DECLARATION), "")
         end
         write(@separator) if @record_count.positive? && !@separator.nil?
         write(output)

@@ -101,15 +101,16 @@ module Moxml
     # ---- Format faces (moxml#941, moxml#942) ---------------------------
 
     # Parses the first document of a YAML 1.2 stream to plain Ruby
-    # values (Moxml::YAML.parse).
-    def parse_yaml(input)
-      YAML.parse(input)
+    # values (Moxml::YAML.parse). +max_depth+ bounds nesting (0 =
+    # engine default).
+    def parse_yaml(input, max_depth: 0)
+      YAML.parse(input, max_depth: max_depth)
     end
 
     # Every document of a YAML 1.2 multi-document stream (moxml-ts
     # parseYamlAll; Moxml::YAML.parse_stream).
-    def parse_yaml_all(input)
-      YAML.parse_stream(input)
+    def parse_yaml_all(input, max_depth: 0)
+      YAML.parse_stream(input, max_depth: max_depth)
     end
 
     # Serializes a Ruby value to YAML text.
@@ -117,12 +118,18 @@ module Moxml
       YAML.serialize(value)
     end
 
-    # Parses strict JSON to plain Ruby values.
-    def parse_json(input)
-      JSON.parse(input)
+    # Parses strict JSON to plain Ruby values. +strict+ rejects
+    # duplicate object keys deterministically; +allow_duplicate_key+
+    # selects last-value-wins (it wins when both are given). See
+    # Moxml::JSON.parse.
+    def parse_json(input, strict: false, allow_duplicate_key: false)
+      JSON.parse(input, strict: strict,
+                        allow_duplicate_key: allow_duplicate_key)
     end
 
-    # Serializes a Ruby value to compact JSON.
+    # Serializes a Ruby value to compact JSON (the model's default
+    # non-finite policy: refuse NaN/Infinity). Moxml::JSON.serialize
+    # takes the non_finite: policy.
     def serialize_json(value)
       JSON.serialize(value)
     end
@@ -135,6 +142,17 @@ module Moxml
     # Serializes a Hash to canonical TOML.
     def serialize_toml(value)
       TOML.serialize(value)
+    end
+
+    # Parses a CBOR data item to plain Ruby values (moxml#1003).
+    def parse_cbor(input, strict: false)
+      CBOR.parse(input, strict: strict)
+    end
+
+    # Serializes a Ruby value to deterministic CBOR bytes
+    # (RFC 8949 §4.2.1, the Moxml::CBOR.serialize default).
+    def serialize_cbor(value)
+      CBOR.serialize(value)
     end
 
     # Lazy loading is the default: `require "moxml"` leaves every
@@ -241,6 +259,9 @@ module Moxml
   autoload :YAML, "moxml/yaml"
   autoload :JSON, "moxml/json"
   autoload :TOML, "moxml/toml"
+  autoload :CBOR, "moxml/cbor"
+  autoload :JSONLD, "moxml/jsonld"
+  autoload :RDF, "moxml/rdf"
   autoload :Adapter, "moxml/adapter"
   autoload :XPath, "moxml/xpath"
   autoload :XPath2, "moxml/xpath2"

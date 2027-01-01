@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+# Processing model §Data format faces (JSON, YAML, TOML) (normative): pinned here.
+
 require "spec_helper"
 require "tempfile"
 
@@ -140,6 +142,7 @@ RSpec.describe "Moxml::YAML format face (moxml#941)" do
         .to raise_error(Moxml::FormatParseError) { |error|
           expect(error).to be_a(Moxml::ParseError)
           expect(error.format).to eq(:yaml)
+          expect(error.reason).to eq(:syntax)
           expect(error.line).to eq(2)
           expect(error.column).to eq(1)
           expect(error.message).to include("unexpected parser state")
@@ -153,6 +156,7 @@ RSpec.describe "Moxml::YAML format face (moxml#941)" do
 
       expect { Moxml::YAML.parse(source) }
         .to raise_error(Moxml::FormatParseError) { |error|
+          expect(error.reason).to eq(:invalid_utf8)
           expect(error.offset).to eq(3)
           expect(error.line).to eq(1)
           expect(error.column).to eq(4)
@@ -163,6 +167,7 @@ RSpec.describe "Moxml::YAML format face (moxml#941)" do
       expect { Moxml::YAML.parse("a: \xFF".b) }
         .to raise_error(Moxml::FormatParseError) { |error|
           expect(error.format).to eq(:yaml)
+          expect(error.reason).to eq(:invalid_utf8)
           expect(error.message).to include("UTF-8")
           expect(error.offset).to eq(3)
         }
@@ -174,6 +179,176 @@ RSpec.describe "Moxml::YAML format face (moxml#941)" do
           expect(error.format).to eq(:yaml)
           expect(error.line).to eq(5)
         }
+    end
+  end
+
+  describe "max_depth" do
+    it "bounds nesting and answers reason :depth_limit" do
+      nested = "a: #{'[' * 10}#{']' * 10}"
+
+      expect { Moxml::YAML.parse(nested, max_depth: 3) }
+        .to raise_error(Moxml::FormatParseError) { |error|
+          expect(error.format).to eq(:yaml)
+          expect(error.reason).to eq(:depth_limit)
+          expect(error.line).to eq(1)
+        }
+    end
+
+    it "applies to parse_stream and document too" do
+      nested = "a: #{'[' * 10}#{']' * 10}"
+      stream = "---\na: 1\n---\n#{nested}\n"
+
+      expect { Moxml::YAML.parse_stream(stream, max_depth: 3) }
+        .to raise_error(Moxml::FormatParseError) { |error|
+          expect(error.reason).to eq(:depth_limit)
+        }
+      expect { Moxml::YAML.document(nested, max_depth: 3) }
+        .to raise_error(Moxml::FormatParseError) { |error|
+          expect(error.reason).to eq(:depth_limit)
+        }
+      expect { Moxml.parse_yaml(nested, max_depth: 3) }
+        .to raise_error(Moxml::FormatParseError) { |error|
+          expect(error.reason).to eq(:depth_limit)
+        }
+    end
+
+    it "accepts nesting within the bound" do
+      nested = "a: #{'[' * 3}#{']' * 3}"
+
+      expect(Moxml::YAML.parse(nested, max_depth: 10))
+        .to eq("a" => [[[]]])
+    end
+  end
+
+  describe "document node model" do
+    let(:source) do
+      <<~YAML
+        base: &b
+          x: 1
+        merged:
+          <<: *b
+          y: 3
+        text: 'quoted'
+        block: |
+          line
+        tagged: !!timestamp 2024-01-02
+      YAML
+    end
+
+    it "exposes the mapping structure and document order" do
+      doc = Moxml::YAML.document(source)
+      root = doc.root
+
+      expect(root.kind).to eq(:mapping)
+      expect(root.mapping?).to be(true)
+      expect(root.scalar?).to be(false)
+      expect(root.to_ruby).to eq(doc.value)
+      expect(root.pairs.map { |key, _| key.value })
+        .to eq(%w[base merged text block tagged])
+    ensure
+      doc&.free
+    end
+
+    it "exposes key nodes and anchored mapping children" do
+      doc = Moxml::YAML.document(source)
+      root = doc.root
+      base_key, base_value = root.pairs[0]
+
+      expect(base_key.text).to eq("base")
+      expect(base_key.tag_id).to eq(:str)
+      expect(base_key.tag).to be_nil
+      expect(base_key.style).to eq(:plain)
+      expect(base_value.kind).to eq(:mapping)
+      expect(base_value.anchor).to eq("b")
+      expect(base_value.to_ruby).to eq("x" => 1)
+    ensure
+      doc&.free
+    end
+
+    it "exposes scalar text, converted values and presentation styles" do
+      doc = Moxml::YAML.document(source)
+
+      text_key, text_value = doc.root.pairs[2]
+      expect(text_key.value).to eq("text")
+      expect(text_value.kind).to eq(:scalar)
+      expect(text_value.style).to eq(:single_quoted)
+      expect(text_value.text).to eq("quoted")
+      expect(text_value.value).to eq("quoted")
+
+      block_value = doc.root.pairs[3][1]
+      expect(block_value.style).to eq(:literal)
+      expect(block_value.value).to eq("line\n")
+    ensure
+      doc&.free
+    end
+
+    it "exposes explicit tags beside the resolved core tag" do
+      doc = Moxml::YAML.document(source)
+      tagged_key, tagged_value = doc.root.pairs[4]
+
+      expect(tagged_key.value).to eq("tagged")
+      expect(tagged_value.tag).to eq("tag:yaml.org,2002:timestamp")
+      expect(tagged_value.tag_id).to eq(:timestamp)
+      expect(tagged_value.to_ruby).to eq("2024-01-02")
+    ensure
+      doc&.free
+    end
+
+    it "preserves the merge key as a plain key whose value is an alias node" do
+      doc = Moxml::YAML.document(source)
+      merged = doc.root.pairs[1][1]
+      merge_key, merge_value = merged.pairs[0]
+
+      expect(merge_key.text).to eq("<<")
+      expect(merge_key.tag_id).to eq(:str)
+      expect(merge_value.kind).to eq(:alias)
+      expect(merge_value.alias?).to be(true)
+      expect(merge_value.alias_target.kind).to eq(:mapping)
+      expect(merge_value.alias_target.anchor).to eq("b")
+      expect(merge_value.to_ruby).to eq("x" => 1)
+      expect(merged.to_ruby).to eq("<<" => { "x" => 1 }, "y" => 3)
+    ensure
+      doc&.free
+    end
+
+    it "exposes sequence items" do
+      doc = Moxml::YAML.document("list: [1, two, 3]\n")
+      list = doc.root.pairs[0][1]
+
+      expect(list.kind).to eq(:sequence)
+      expect(list.sequence?).to be(true)
+      expect(list.items.map(&:value)).to eq([1, "two", 3])
+      expect(list.to_ruby).to eq([1, "two", 3])
+    ensure
+      doc&.free
+    end
+
+    it "addresses each document of a stream" do
+      doc = Moxml::YAML.document("---\na: 1\n---\n- x\n")
+
+      expect(doc.root(0).kind).to eq(:mapping)
+      expect(doc.root(1).kind).to eq(:sequence)
+      expect(doc.root(2)).to be_nil
+      expect(doc.root.to_ruby).to eq("a" => 1)
+    ensure
+      doc&.free
+    end
+
+    it "keeps alias nodes identity-shared in to_ruby" do
+      doc = Moxml::YAML.document("a: &x [1]\nb: *x\n")
+      value = doc.root.to_ruby
+
+      expect(value["a"]).to equal(value["b"])
+    ensure
+      doc&.free
+    end
+
+    it "answers nil alias_target for non-alias nodes" do
+      doc = Moxml::YAML.document("a: 1\n")
+
+      expect(doc.root.pairs[0][1].alias_target).to be_nil
+    ensure
+      doc&.free
     end
   end
 

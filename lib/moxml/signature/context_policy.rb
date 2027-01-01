@@ -16,6 +16,9 @@ module Moxml
       DSIG_MORE_2026_NS = "http://www.w3.org/2026/08/xmldsig-more#"
       MAX_CONTEXT_BYTES = 255
       XML_WHITESPACE_CHARS = " \t\r\n"
+      ML_DSA_SIZES = %w[44 65 87].freeze
+      SLH_DSA_LEVELS = %w[128 192 256].freeze
+      SLH_DSA_VARIANTS = %w[s f].freeze
 
       # Algorithms for which the draft permits SignatureContext.
       CONTEXT_ALGORITHMS = (
@@ -24,10 +27,10 @@ module Moxml
           http://www.w3.org/2021/04/xmldsig-more#eddsa-ed25519ph
           http://www.w3.org/2021/04/xmldsig-more#eddsa-ed448
           http://www.w3.org/2021/04/xmldsig-more#eddsa-ed448ph
-        ] + %w[44 65 87].map { |n| "#{DSIG_MORE_2026_NS}ml-dsa-#{n}" } +
+        ] + ML_DSA_SIZES.map { |n| "#{DSIG_MORE_2026_NS}ml-dsa-#{n}" } +
         %w[sha2 shake].flat_map do |hash|
-          %w[128 192 256].flat_map do |level|
-            %w[s f].map do |variant|
+          SLH_DSA_LEVELS.flat_map do |level|
+            SLH_DSA_VARIANTS.map do |variant|
               "#{DSIG_MORE_2026_NS}slh-dsa-#{hash}-#{level}#{variant}"
             end
           end
@@ -62,7 +65,7 @@ module Moxml
         end
 
         node = nodes.first
-        if node.children.any? { |child| child.is_a?(::Moxml::Element) }
+        if node.children.any?(::Moxml::Element)
           return Extraction.new(present: true, bytes: nil,
                                 error: "SignatureContext must be simple content")
         end
