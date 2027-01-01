@@ -135,3 +135,27 @@ jobs:
 
       - name: Run Ractor safety suite
         run: bundle exec rspec spec/moxml/ractor_safety_spec.rb spec/moxml/ractor_shareability_guard_spec.rb
+
+  # Engine lane parity (moxml#1005): the processing-model consistency
+  # suite and shared identity corpus run on the pure-FFI leptris lane
+  # (LEPTRIS_NO_NATIVE=1) exactly as the native legs run them. The lane
+  # is a deployment channel, never a semantic one.
+  ffi-lane:
+    name: FFI-only leptris lane parity
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+          bundler-cache: false
+
+      - name: Install dependencies
+        run: bundle install
+
+      - name: Consistency suite and identity corpus on the FFI-only lane
+        env:
+          LEPTRIS_NO_NATIVE: "1"
+        run: bundle exec rspec spec/consistency spec/moxml/adapter/leptris_ffi_lane_spec.rb spec/moxml/adapter_capabilities_spec.rb spec/moxml/engine_registry_spec.rb

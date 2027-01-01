@@ -274,10 +274,18 @@ module Moxml
       # bridged binding nodes are visible to native reads. Installs
       # without the compiled bundle (ruby-platform gem) simply stay
       # on the binding path.
-      begin
-        require "leptris/xml/native_layer"
-      rescue LoadError, StandardError
-        nil
+      #
+      # LEPTRIS_NO_NATIVE=1 is the binding's FFI-lane override
+      # (moxml#1005): the adapter's own require must honour it too —
+      # without the guard the require here would re-enter the native
+      # layer the binding deliberately skipped, so the FFI-only lane
+      # could never be exercised through moxml.
+      unless ENV["LEPTRIS_NO_NATIVE"] == "1"
+        begin
+          require "leptris/xml/native_layer"
+        rescue LoadError, StandardError
+          nil
+        end
       end
       NATIVE_READ_LAYER =
         defined?(::Leptris::XML::NativeNode)
