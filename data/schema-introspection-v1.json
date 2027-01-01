@@ -1,0 +1,228 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://moxml.org/schemas/schema-introspection-v1.json",
+  "title": "Moxml Schema Introspection v1",
+  "description": "The versioned structured schema description (Schema IR v1) produced by Moxml::Introspection for canon's Schema IR. The envelope is stable; each schema_format's payload lives under 'schema'.",
+  "type": "object",
+  "required": ["introspection_version", "schema_format", "schema"],
+  "properties": {
+    "introspection_version": { "const": 1 },
+    "schema_format": {
+      "enum": [
+        "json_schema_2020_12",
+        "toml_mapping",
+        "xsd",
+        "dtd",
+        "relax_ng",
+        "schematron"
+      ]
+    },
+    "dialect": { "type": "string" },
+    "id": { "type": ["string", "null"] },
+    "title": { "type": ["string", "null"] },
+    "description": { "type": ["string", "null"] },
+    "schema": { "type": "object" }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "schema_format": { "const": "json_schema_2020_12" } },
+        "required": ["schema_format"]
+      },
+      "then": {
+        "properties": { "schema": { "$ref": "#/$defs/json_schema_document" } }
+      }
+    },
+    {
+      "if": {
+        "properties": { "schema_format": { "const": "toml_mapping" } },
+        "required": ["schema_format"]
+      },
+      "then": {
+        "properties": { "schema": { "$ref": "#/$defs/toml_mapping_document" } }
+      }
+    },
+    {
+      "if": {
+        "properties": { "schema_format": { "const": "xsd" } },
+        "required": ["schema_format"]
+      },
+      "then": {
+        "properties": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "target_namespace": { "type": "string" },
+              "version": { "type": "string" },
+              "element_form_default": { "type": "string" },
+              "attribute_form_default": { "type": "string" },
+              "elements": { "type": "array" },
+              "complex_types": { "type": "array" },
+              "simple_types": { "type": "array" },
+              "attributes": { "type": "array" },
+              "groups": { "type": "array" },
+              "attribute_groups": { "type": "array" },
+              "includes": { "type": "array" },
+              "imports": { "type": "array" }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "schema_format": { "const": "dtd" } },
+        "required": ["schema_format"]
+      },
+      "then": {
+        "properties": {
+          "schema": {
+            "type": "object",
+            "required": ["elements"],
+            "properties": {
+              "doctype": { "type": "object" },
+              "elements": { "type": "object" },
+              "entities": { "type": "array" },
+              "notations": { "type": "array" },
+              "findings": { "type": "array" }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "schema_format": { "const": "relax_ng" } },
+        "required": ["schema_format"]
+      },
+      "then": {
+        "properties": {
+          "schema": {
+            "type": "object",
+            "required": ["defines"],
+            "properties": {
+              "start": { "type": "object" },
+              "defines": { "type": "object" }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "schema_format": { "const": "schematron" } },
+        "required": ["schema_format"]
+      },
+      "then": {
+        "properties": {
+          "schema": {
+            "type": "object",
+            "required": ["query_binding", "patterns"],
+            "properties": {
+              "query_binding": { "type": "string" },
+              "xpath_version": { "type": ["number", "string"] },
+              "default_phase": { "type": "string" },
+              "phases": { "type": "object" },
+              "namespaces": { "type": "object" },
+              "patterns": { "type": "array" }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "json_schema_node": {
+      "type": "object",
+      "required": ["kind"],
+      "properties": {
+        "kind": { "type": "string" },
+        "boolean": { "type": "boolean" },
+        "types": { "type": "array", "items": { "type": "string" } },
+        "properties": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/json_schema_node" }
+        },
+        "required": { "type": "array", "items": { "type": "string" } },
+        "additional_properties": {
+          "oneOf": [
+            { "type": "boolean" },
+            { "$ref": "#/$defs/json_schema_node" }
+          ]
+        },
+        "pattern_properties": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/json_schema_node" }
+        },
+        "items": { "$ref": "#/$defs/json_schema_node" },
+        "prefix_items": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/json_schema_node" }
+        },
+        "contains": { "$ref": "#/$defs/json_schema_node" },
+        "property_names": { "$ref": "#/$defs/json_schema_node" },
+        "all_of": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/json_schema_node" }
+        },
+        "any_of": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/json_schema_node" }
+        },
+        "one_of": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/json_schema_node" }
+        },
+        "not": { "$ref": "#/$defs/json_schema_node" },
+        "if": { "$ref": "#/$defs/json_schema_node" },
+        "then": { "$ref": "#/$defs/json_schema_node" },
+        "else": { "$ref": "#/$defs/json_schema_node" },
+        "ref": { "type": "string" },
+        "pattern": { "type": "string" },
+        "format": { "type": "string" },
+        "toml": {
+          "type": "object",
+          "properties": {
+            "types": { "type": "array", "items": { "type": "string" } },
+            "optional": { "type": "boolean" }
+          }
+        }
+      }
+    },
+    "json_schema_document": {
+      "type": "object",
+      "required": ["root"],
+      "properties": {
+        "root": { "$ref": "#/$defs/json_schema_node" },
+        "defs": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/json_schema_node" }
+        }
+      }
+    },
+    "toml_node": {
+      "allOf": [{ "$ref": "#/$defs/json_schema_node" }],
+      "required": ["toml"],
+      "properties": {
+        "toml": {
+          "type": "object",
+          "properties": {
+            "types": { "type": "array", "items": { "type": "string" } },
+            "optional": { "type": "boolean" }
+          }
+        }
+      }
+    },
+    "toml_mapping_document": {
+      "type": "object",
+      "required": ["root"],
+      "properties": {
+        "root": { "$ref": "#/$defs/toml_node" },
+        "defs": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/toml_node" }
+        }
+      }
+    }
+  }
+}
