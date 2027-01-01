@@ -315,18 +315,22 @@ RSpec.describe "Moxml::Engines registry and capability manifests (moxml#1005)" d
       expect(translated.format).to eq(:json)
       expect(translated.to_s).to include("not strict JSON at byte 1")
 
-      toml_error = begin
-        Teptris::TOML.load("a = \n")
-      rescue StandardError => e
-        e
+      # teptris is an optional runtime dependency (the TOML face loads
+      # it lazily); bundles without the native gem still run this spec.
+      if defined?(::Teptris::TOML)
+        toml_error = begin
+          Teptris::TOML.load("a = \n")
+        rescue StandardError => e
+          e
+        end
+        translated_toml = Moxml::Engines.translate_error(toml_error,
+                                                         format: :toml)
+        expect(translated_toml).to be_a(Moxml::FormatParseError)
+        expect(translated_toml.format).to eq(:toml)
+        expect(translated_toml.line).to eq(1)
+        expect(translated_toml.column).to eq(5)
+        expect(translated_toml.offset).to eq(4)
       end
-      translated_toml = Moxml::Engines.translate_error(toml_error,
-                                                       format: :toml)
-      expect(translated_toml).to be_a(Moxml::FormatParseError)
-      expect(translated_toml.format).to eq(:toml)
-      expect(translated_toml.line).to eq(1)
-      expect(translated_toml.column).to eq(5)
-      expect(translated_toml.offset).to eq(4)
     end
 
     it "translates a real CBOR encode refusal" do
