@@ -142,7 +142,7 @@ module Moxml
           out << "/" if out.end_with?("/..")
           out
         end
-        leading_prefix.empty? ? result : "#{leading_prefix}#{result.sub(%r{\A/+}, '')}"
+        leading_prefix.empty? ? result : "#{leading_prefix}#{result.sub(Moxml::RactorLocal.regexp(%r{\A/+}), '')}"
       end
 
       def reconstruct_uri(parts)

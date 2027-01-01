@@ -101,7 +101,8 @@ module Moxml
           cek = coerce_content_key(explicit, key_bytes)
           if ml_kem_transport(options, encryption_key)
             raise EncryptionError,
-                  "ML-KEM direct key transport derives the CEK from "                   "encapsulation; content_key cannot be supplied"
+                  "ML-KEM direct key transport derives the CEK from " \
+                  "encapsulation; content_key cannot be supplied"
           end
           info = encryption_key && wrap_content_key(
             cek, encryption_key: encryption_key,

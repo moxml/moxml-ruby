@@ -29,7 +29,7 @@ module Moxml
                                 iframe noembed noframes noscript script style xmp
                               ]).freeze
 
-    BOOLEAN_ATTRIBUTES = {
+    BOOLEAN_ATTRIBUTES = Moxml::RactorLocal.shareable({
       "" => %w[irrelevant itemscope],
       "style" => %w[scoped],
       "img" => %w[ismap],
@@ -49,7 +49,7 @@ module Moxml
       "select" => %w[autofocus disabled multiple readonly],
       "output" => %w[disabled readonly],
       "iframe" => %w[seamless],
-    }.transform_values { |list| Set.new(list) }.freeze
+    }.transform_values { |list| Set.new(list) }.freeze)
 
     DEFAULTS = {
       quote_attr_values: "legacy",
@@ -117,7 +117,7 @@ module Moxml
         { "type" => "EndTag", "name" => (token[2] || token[1]).to_s }
       when "Characters"
         data = token[1].to_s
-        normalized = data.match?(/\A[\t\n\f\r ]+\z/) ? "SpaceCharacters" : "Characters"
+        normalized = data.match?(Moxml::RactorLocal.regexp(/\A[\t\n\f\r ]+\z/)) ? "SpaceCharacters" : "Characters"
         { "type" => normalized, "data" => data, "name" => data }
       when "SpaceCharacters", "Comment", "Entity"
         { "type" => type, "data" => token[1].to_s, "name" => token[1].to_s }
@@ -283,7 +283,8 @@ module Moxml
       return false unless token
 
       token["type"] == "SpaceCharacters" ||
-        (token["type"] == "Characters" && token["data"].match?(/\A[\t\n\f\r ]/))
+        (token["type"] == "Characters" &&
+          token["data"].match?(Moxml::RactorLocal.regexp(/\A[\t\n\f\r ]/)))
     end
 
     def comment_like?(token)
@@ -461,9 +462,11 @@ module Moxml
       when "always"
         quote = true
       when "spec"
-        quote = value.empty? || value.match?(/[\t\n\f\r "'=<>`]/)
+        quote = value.empty? ||
+          value.match?(Moxml::RactorLocal.regexp(/[\t\n\f\r "'=<>`]/))
       when "legacy"
-        quote = value.empty? || value.match?(QUOTE_REQUIRED)
+        quote = value.empty? ||
+          value.match?(Moxml::RactorLocal.regexp(QUOTE_REQUIRED))
       else
         raise ArgumentError, "quote_attr_values must be always, spec or legacy"
       end

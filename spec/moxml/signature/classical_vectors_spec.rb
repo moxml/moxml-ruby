@@ -54,7 +54,7 @@ RSpec.describe "OR13 classical XML Signature controls and wrapping mitigations" 
   it "refuses ambiguous IDs (signature-wrapping mitigation)" do
     doc = ctx.parse(
       '<doc><Payload Id="payload">signed</Payload>' \
-      '<Payload Id="payload">decoy</Payload></doc>'
+      '<Payload Id="payload">decoy</Payload></doc>',
     )
     resolver = Moxml::Signature::ReferenceResolver.new(context: ctx, document: doc)
     expect { resolver.resolve("#payload") }

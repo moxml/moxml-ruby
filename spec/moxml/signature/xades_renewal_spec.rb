@@ -29,15 +29,15 @@ RSpec.describe "XAdES RenewedDigestsV2 archive digest renewal" do
 
   def signed_manifest_document
     digest = Base64.strict_encode64(OpenSSL::Digest::SHA256.digest(detached_bytes))
-    xml = %(<doc><data>Hello</data>) +
-      %(<ds:Manifest xmlns:ds="http://www.w3.org/2000/09/xmldsig#" Id="manifest">) +
-      %(<ds:Reference URI="#{detached_uri}">) +
-      %(<ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/>) +
-      %(<ds:DigestValue>#{digest}</ds:DigestValue></ds:Reference></ds:Manifest></doc>)
+    xml = "<doc><data>Hello</data>" \
+          '<ds:Manifest xmlns:ds="http://www.w3.org/2000/09/xmldsig#" Id="manifest">' \
+          "<ds:Reference URI=\"#{detached_uri}\">" \
+          '<ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/>' \
+          "<ds:DigestValue>#{digest}</ds:DigestValue></ds:Reference></ds:Manifest></doc>"
     doc = ctx.parse(xml)
     Moxml::Signature::XAdES.sign(
       context: ctx, document: doc, key: private_key,
-      certificate: certificate, profile: :xades_b_b,
+      certificate: certificate, profile: :xades_b_b
     )
     doc
   end
@@ -49,7 +49,7 @@ RSpec.describe "XAdES RenewedDigestsV2 archive digest renewal" do
     model = Moxml::Signature::XAdES.renew_digests(
       context: ctx, document: doc,
       digest_method: "http://www.w3.org/2007/05/xmldsig-more#sha3-256",
-      resolver: resolver,
+      resolver: resolver
     )
     expect(model.values.size).to eq(1)
     expect(model.digest_method).to eq("http://www.w3.org/2007/05/xmldsig-more#sha3-256")
@@ -70,7 +70,7 @@ RSpec.describe "XAdES RenewedDigestsV2 archive digest renewal" do
     Moxml::Signature::XAdES.renew_digests(
       context: ctx, document: doc,
       digest_method: "http://www.w3.org/2007/05/xmldsig-more#sha3-256",
-      resolver: resolver,
+      resolver: resolver
     )
     xml = doc.to_xml(indent: 0)
     expect(xml).to include("http://uri.etsi.org/01903/v1.4.1#")
@@ -90,14 +90,14 @@ RSpec.describe "XAdES RenewedDigestsV2 archive digest renewal" do
     Moxml::Signature::XAdES.renew_digests(
       context: ctx, document: doc,
       digest_method: "http://www.w3.org/2007/05/xmldsig-more#sha3-256",
-      resolver: resolver,
+      resolver: resolver
     )
     tampered = Moxml::Signature::XAdES.verify_renewed_digests(
       context: ctx, document: doc,
-      resolver: ->(_uri) { "<Invoice>tampered</Invoice>".b },
+      resolver: ->(_uri) { "<Invoice>tampered</Invoice>".b }
     )
     expect(tampered.valid?).to be(false)
-    expect(tampered.errors.join).to match(/NewSDODigestValue mismatch/)
+    expect(tampered.errors.join).to include("NewSDODigestValue mismatch")
 
     reference = doc.xpath(
       "//ds:Manifest/ds:Reference",
@@ -115,7 +115,7 @@ RSpec.describe "XAdES RenewedDigestsV2 archive digest renewal" do
     expect do
       Moxml::Signature::XAdES.renew_digests(
         context: ctx, document: doc,
-        digest_method: "http://www.w3.org/2001/04/xmlenc#sha512",
+        digest_method: "http://www.w3.org/2001/04/xmlenc#sha512"
       )
     end.to raise_error(Moxml::Signature::MalformedSignatureError, /resolver/)
   end

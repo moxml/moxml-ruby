@@ -12,6 +12,9 @@ module Moxml
   # ordered so CI output and golden tests are stable.
   module Validation
     VALIDATOR_ORDER = %w[parse xsd relaxng schematron].freeze
+    INVALID_KINDS = %w[
+      parse-error validation-error failed-assert
+    ].freeze
 
     # Normalized finding. +to_h+ is the Struct-provided conversion.
     Finding = Struct.new(
@@ -34,30 +37,34 @@ module Moxml
                  phase: nil, adapter: nil)
       context = Moxml.new(adapter)
       source, label = read_source(file)
-      document = begin
-        context.parse(source)
-      rescue Moxml::ParseError => e
-        finding = Finding.new(
-          validator: "parse",
-          message: e.message.to_s.lines.first.to_s.strip,
-          path: nil,
-          line: e.line,
-          column: e.column,
-          kind: "parse-error",
-          severity: "error",
-        )
-        return Result.new(file: label, valid: false, findings: [finding])
-      end
+      parsed = parse_document(context, source, label)
+      return parsed if parsed.is_a?(Result)
 
       findings = []
-      findings.concat(validate_xsd(context, document, xsd))
-      findings.concat(validate_relaxng(context, document, relaxng))
-      findings.concat(validate_schematron(context, document, schematron, phase))
+      findings.concat(validate_xsd(context, parsed, xsd))
+      findings.concat(validate_relaxng(context, parsed, relaxng))
+      findings.concat(validate_schematron(context, parsed, schematron, phase))
       ordered = order_findings(findings)
       valid = ordered.none? do |finding|
-        %w[parse-error validation-error failed-assert].include?(finding.kind)
+        INVALID_KINDS.include?(finding.kind)
       end
       Result.new(file: label, valid: valid, findings: ordered)
+    end
+
+    # Parses the instance, or answers the parse-error Result.
+    def parse_document(context, source, label)
+      context.parse(source)
+    rescue Moxml::ParseError => e
+      finding = Finding.new(
+        validator: "parse",
+        message: e.message.to_s.lines.first.to_s.strip,
+        path: nil,
+        line: e.line,
+        column: e.column,
+        kind: "parse-error",
+        severity: "error",
+      )
+      Result.new(file: label, valid: false, findings: [finding])
     end
 
     # Render a Result as a SARIF 2.1.0 Hash.

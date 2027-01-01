@@ -35,7 +35,7 @@ module Moxml
         end
 
         VerificationResult = Struct.new(
-          :valid, :entries, :errors, keyword_init: true
+          :valid, :entries, :errors, keyword_init: true # rubocop:disable Lint/StructNewOverride -- the verification entry list
         ) do
           def valid?
             valid == true
@@ -123,7 +123,8 @@ module Moxml
           parser = Parser.new(context: context)
           qp_el = parser.find_qualifying_properties(signature_el)
           qp = qp_el ? parser.parse_qualifying_properties(qp_el) : nil
-          renewals = qp&.unsigned_properties&.unsigned_signature_properties&.renewed_digests_v2 || []
+          usp = qp&.unsigned_properties&.unsigned_signature_properties
+          renewals = usp&.renewed_digests_v2 || []
           if renewals.empty?
             return VerificationResult.new(valid: true, entries: [], errors: [])
           end
@@ -147,7 +148,7 @@ module Moxml
               next
             end
 
-            renewal.values.each do |value|
+            renewal.values.each do |value| # rubocop:disable Style/HashEachMethods -- RenewedDigestsV2#values, not a Hash
               match, match_error = match_reference(
                 context: context, ref_els: ref_els, value: value,
                 digest_method: renewal.digest_method,
@@ -165,7 +166,7 @@ module Moxml
               end
 
               if seen[match["index"]]
-                errors << "duplicate RenewedDigestsV2 entry for #{match["uri"].inspect}"
+                errors << "duplicate RenewedDigestsV2 entry for #{match['uri'].inspect}"
                 entries << EntryResult.new(
                   uri: match["uri"],
                   original_ref_digest: value.original_ref_digest,
@@ -186,7 +187,7 @@ module Moxml
                   computed, value.new_sd_digest_value
                 )
                 unless digest_ok
-                  errors << "NewSDODigestValue mismatch for #{match["uri"].inspect}"
+                  errors << "NewSDODigestValue mismatch for #{match['uri'].inspect}"
                 end
                 entries << EntryResult.new(
                   uri: match["uri"],
@@ -195,7 +196,7 @@ module Moxml
                   reference_matched: true, digest_matched: digest_ok
                 )
               rescue SignatureError => e
-                errors << "cannot verify #{match["uri"].inspect}: #{e.message}"
+                errors << "cannot verify #{match['uri'].inspect}: #{e.message}"
                 entries << EntryResult.new(
                   uri: match["uri"],
                   original_ref_digest: value.original_ref_digest,
@@ -209,7 +210,7 @@ module Moxml
           ref_els.each_with_index do |el, index|
             next if seen[index]
 
-            errors << "signed Manifest Reference #{el["URI"].inspect} has no RenewedDigestsV2 entry"
+            errors << "signed Manifest Reference #{el['URI'].inspect} has no RenewedDigestsV2 entry"
           end
 
           VerificationResult.new(
@@ -282,7 +283,7 @@ module Moxml
                             resolver:)
           original = digest_base64(
             digest_method,
-            canonicalize_element(context, ref_el, canonicalization_method)
+            canonicalize_element(context, ref_el, canonicalization_method),
           )
           new_digest = compute_reference_digest(
             context: context, document: document, signature_el: signature_el,
@@ -298,11 +299,11 @@ module Moxml
                                      digest_method:, resolver:)
           uri = ref_el["URI"].to_s
           input = resolve_reference_input(
-            context: context, document: document, uri: uri, resolver: resolver
+            context: context, document: document, uri: uri, resolver: resolver,
           )
           model_ref = reference_model(context, ref_el)
           pipeline = TransformPipeline.new(
-            context: context, signature_element: signature_el
+            context: context, signature_element: signature_el,
           )
           transformed = pipeline.apply(input, model_ref.transforms)
           octets = pipeline.to_octets(transformed, model_ref)
@@ -312,7 +313,7 @@ module Moxml
         def resolve_reference_input(context:, document:, uri:, resolver:)
           if uri.empty? || uri.start_with?("#")
             return ReferenceResolver.new(context: context, document: document)
-              .resolve(uri)
+                .resolve(uri)
           end
 
           if resolver.nil?
@@ -340,7 +341,7 @@ module Moxml
           value.to_s.b
         end
 
-        def reference_model(context, ref_el)
+        def reference_model(_context, ref_el)
           transforms_el = find_child(ref_el, "Transforms", DSIG_NS)
           transforms = []
           if transforms_el
@@ -358,11 +359,14 @@ module Moxml
             id: ref_el["Id"],
             uri: ref_el["URI"],
             type: ref_el["Type"],
-            transforms: transforms.empty? ? nil :
-              ::Moxml::Signature::Model::Transforms.new(transforms: transforms),
+            transforms: if transforms.empty?
+                          nil
+                        else
+                          ::Moxml::Signature::Model::Transforms.new(transforms: transforms)
+                        end,
             digest_method: digest_el &&
               ::Moxml::Signature::Model::DigestMethod.new(
-                algorithm: digest_el["Algorithm"]
+                algorithm: digest_el["Algorithm"],
               ),
             digest_value: find_child(ref_el, "DigestValue", DSIG_NS)&.text || "",
           )
@@ -374,7 +378,7 @@ module Moxml
           ref_els.each_with_index do |el, index|
             original = digest_base64(
               digest_method,
-              canonicalize_element(context, el, canonicalization_method)
+              canonicalize_element(context, el, canonicalization_method),
             )
             if original == value.original_ref_digest
               matches << [index, el]
@@ -416,7 +420,7 @@ module Moxml
           end
           serializer = Serializer.new(context: context)
           usp_el.add_child(
-            serializer.build_unsigned_signature_property(model, document)
+            serializer.build_unsigned_signature_property(model, document),
           )
           model
         end
@@ -426,7 +430,7 @@ module Moxml
           find_child(unsigned, "UnsignedSignatureProperties", XADES_NS)
         end
 
-        def canonicalize_element(context, element, c14n_uri)
+        def canonicalize_element(_context, element, c14n_uri)
           Algorithms.lookup(:canonicalization, c14n_uri)
             .new(identifier_uri: c14n_uri)
             .canonicalize(element)
