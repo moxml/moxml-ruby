@@ -1517,7 +1517,7 @@ module Moxml
         digit = if hex
                   hex_value(c)
                 else
-                  c.match?(DEC_DIGITS) ? c.to_i : nil
+                  c.match?(Moxml::RactorLocal.regexp(DEC_DIGITS)) ? c.to_i : nil
                 end
         break unless digit
 
@@ -1544,7 +1544,7 @@ module Moxml
     end
 
     def hex_value(char)
-      return char.to_i if char.match?(DEC_DIGITS)
+      return char.to_i if char.match?(Moxml::RactorLocal.regexp(DEC_DIGITS))
       return 10 + (char.ord - "a".ord) if char.between?("a", "f")
       return 10 + (char.ord - "A".ord) if char.between?("A", "F")
 

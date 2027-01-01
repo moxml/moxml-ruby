@@ -31,9 +31,11 @@ RSpec.describe "ML-KEM XML Encryption (direct key transport profile)" do
 
   it "decrypts all six OR13 native ML-KEM XML Encryption fixtures" do
     failures = []
-    [512, 768, 1024].each do |bits|
+    kem_sizes = [512, 768, 1024]
+    producers = %w[rust libxmlsec]
+    kem_sizes.each do |bits|
       key = kem_private_key(bits)
-      %w[rust libxmlsec].each do |producer|
+      producers.each do |producer|
         path = File.join(fixtures_dir, "encryption", "ml-kem-#{bits}-#{producer}.xml")
         plaintext = Moxml::Encryption.decrypt(File.read(path), context: ctx, key: key)
         expected = "<Interop>PUBLIC native ML-KEM-#{bits} exchange</Interop>".b
@@ -62,7 +64,7 @@ RSpec.describe "ML-KEM XML Encryption (direct key transport profile)" do
     expect do
       Moxml::Encryption.encrypt(
         "data", context: ctx, encryption_key: public_key,
-        key_algorithm: "ml-kem-512",
+                key_algorithm: "ml-kem-512"
       )
     end.to raise_error(Moxml::Encryption::EncryptionKeyError, /ML-KEM-512/)
   end
@@ -72,7 +74,7 @@ RSpec.describe "ML-KEM XML Encryption (direct key transport profile)" do
     expect do
       Moxml::Encryption.encrypt(
         "data", context: ctx, encryption_key: public_key,
-        content_key: OpenSSL::Random.random_bytes(32), key_algorithm: "ml-kem-512",
+                content_key: OpenSSL::Random.random_bytes(32), key_algorithm: "ml-kem-512"
       )
     end.to raise_error(Moxml::Encryption::EncryptionError, /content_key/)
   end

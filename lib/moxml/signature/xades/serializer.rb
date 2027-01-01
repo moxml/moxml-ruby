@@ -174,7 +174,7 @@ module Moxml
           dm = namespaced("DigestMethod", doc, DS_PREFIX, DSIG_NS)
           dm["Algorithm"] = model.digest_method
           el.add_child(dm)
-          model.values.each do |value|
+          model.values.each do |value| # rubocop:disable Style/HashEachMethods -- RenewedDigestsV2#values, not a Hash
             item = namespaced("RecomputedDigestValue", doc, XADES141_PREFIX,
                               XADES141_NS)
             item.add_child(
