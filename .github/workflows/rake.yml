@@ -25,7 +25,7 @@ jobs:
       - name: Set up Ruby
         uses: ruby/setup-ruby@v1
         with:
-          ruby-version: "3.3"
+          ruby-version: "4.1"
           bundler-cache: false
 
       - name: Install dependencies
@@ -52,37 +52,6 @@ jobs:
     uses: moxml/moxml-testsuite/.github/workflows/identity.yml@main
     with:
       moxml_ruby_ref: ${{ github.sha }}
-
-  # The newest Ruby line: frozen Regexp instances and Symbol#to_s, and
-  # Ractor.make_shareable wrapping #freeze errors in Ractor::Error. The
-  # fast suite, rubocop and the performance gates (allocation budgets,
-  # parity locks) run here too, so a 4.1-only allocation or ordering
-  # fault fails the leg that covers it (#837).
-  ruby-41:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-
-      - name: Set up Ruby
-        uses: ruby/setup-ruby@v1
-        with:
-          ruby-version: "4.1"
-          bundler-cache: false
-
-      - name: Install dependencies
-        run: bundle install
-
-      - name: Run fast tests (unit + adapter + integration)
-        run: bundle exec rake spec:fast
-
-      - name: Run performance gates (YJIT)
-        env:
-          RUN_PERFORMANCE: "1"
-          RUBY_YJIT_ENABLE: "1"
-        run: bundle exec rake spec:performance
-
-      - name: Run rubocop
-        run: bundle exec rake rubocop
 
   # Order-flake tripwire (TODO.model/06 checker integrity): the same
   # example order every run - a red here reproduces locally with
@@ -149,7 +118,7 @@ jobs:
       - name: Set up Ruby
         uses: ruby/setup-ruby@v1
         with:
-          ruby-version: "3.3"
+          ruby-version: "4.1"
           bundler-cache: false
 
       - name: Install dependencies

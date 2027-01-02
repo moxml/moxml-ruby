@@ -37,6 +37,7 @@ jobs:
     with:
       next_version: ${{ github.event.inputs.next_version }}
       gated: ${{ inputs.gated == true }}
+      ruby_version: '4.1'
     # No rubygems-api-key: the gem publishes through its configured
     # RubyGems OIDC trusted publisher. pat_token is the org's moxml-ci
     # account: the account that opens the release PR is what makes the
