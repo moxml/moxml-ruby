@@ -14,7 +14,7 @@ crate-type = ["cdylib"]
 [dependencies]
 magnus = { version = "=0.9.5", features = ["rb-sys"] }
 parking_lot = "0.12"
-moxml = { version = "=0.1.31", default-features = false }
+moxml = { version = "=0.1.32", default-features = false, features = ["crypto"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 teptris = { version = "0.4.4", features = ["vendored"] }
 yeptris = { version = "0.6.113", features = ["vendored"] }
