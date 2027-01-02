@@ -189,7 +189,10 @@ Serialization commits a non-finite policy: `non_finite: :error` (the
 default) refuses NaN and ±Infinity with `FormatSerializationError`
 naming the value's JSONPath (`error.path`); `non_finite: :null` emits
 JSON `null` for each non-finite number (the `JSON.stringify` /
-serde_json answer).
+serde_json answer); `non_finite: :engine` skips the Ruby tree scan and
+delegates to the engine's JSON writer, which quotes non-finite floats
+as `"NaN"`/`"Infinity"`/`"-Infinity"` (the allocation-free fast path
+for callers whose data is known finite).
 
 [source,ruby]
 ----
@@ -541,7 +544,7 @@ them. The hash is frozen and Ractor-shareable.
 | JSON non-finite policy
 | —
 | —
-| `Moxml::JSON.serialize(value, non_finite:)` (`:error` / `:null`)
+| `Moxml::JSON.serialize(value, non_finite:)` (`:error` / `:null` / `:engine`)
 
 | TOML parse
 | `toml::parse`

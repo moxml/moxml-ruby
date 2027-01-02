@@ -724,7 +724,9 @@ Ruby `value`. Serialization commits a non-finite policy:
 `non_finite: :error` (default) refuses NaN and ±Infinity with the
 value's JSONPath (`FormatSerializationError#path`); `non_finite:
 :null` emits JSON `null` for each (shared containers keep the
-normalized copy shared). JSON Lines multi-document streams are a
+normalized copy shared); `non_finite: :engine` skips the scan and lets
+the engine writer render non-finite floats as quoted strings. JSON
+Lines multi-document streams are a
 named engine-blocked capability: `Moxml::JSON.parse_lines` raises
 `Moxml::NotImplementedError` (`feature: :json_lines`) and
 `Moxml::Formats.capabilities[:json_lines]` is false until the

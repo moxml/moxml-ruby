@@ -17,7 +17,8 @@ module Moxml
   #   plus the decoded Ruby `value`.
   # * `serialize` / `serialize_with` take `non_finite:` — `:error`
   #   (default) refuses NaN/Infinity with a located error, `:null`
-  #   emits `null` (the JSON.stringify / serde_json answer).
+  #   emits `null` (the JSON.stringify / serde_json answer), `:engine`
+  #   skips the Ruby tree scan and delegates to the engine's writer.
   # * `serialize_pretty` (and `serialize_with(pretty: :document)`)
   #   drives the engine's native pretty document writer — ~5x faster
   #   and ~20x fewer allocations than the per-node `pretty: true`
@@ -62,8 +63,10 @@ module Moxml
 
     # Serialization policies for non-finite floats (NaN, ±Infinity):
     # :error refuses the value with FormatSerializationError; :null
-    # emits JSON null for it.
-    NON_FINITE_POLICIES = %i[error null].freeze
+    # emits JSON null for it; :engine skips the Ruby pre-scan and lets
+    # the engine's JSON writer render the float (its scalar fallback
+    # quotes non-finite floats as "NaN"/"Infinity"/"-Infinity").
+    NON_FINITE_POLICIES = %i[error null engine].freeze
 
     # JSONPath-style identifier segment (Ractor-safe, cached pattern).
     IDENTIFIER_KEY = /\A[A-Za-z_][A-Za-z0-9_]*\z/
@@ -150,7 +153,8 @@ module Moxml
     # Serializes a Ruby value to compact JSON. `non_finite:` selects
     # the NaN/Infinity policy: :error (default) raises
     # FormatSerializationError naming the value's path; :null emits
-    # JSON null for each non-finite number.
+    # JSON null for each non-finite number; :engine delegates non-finite
+    # floats to the engine writer without scanning the tree.
     def serialize(value, non_finite: :error)
       value = apply_non_finite_policy(value, non_finite)
       dump_value(value)
@@ -251,7 +255,9 @@ module Moxml
       )
     end
 
-    # Validates the policy and applies it to the value tree. The
+    # Validates the policy and applies it to the value tree. `:engine`
+    # returns the value untouched so the engine's writer handles
+    # non-finite floats with no Ruby tree walk (the fast path). The
     # common case (no non-finite number) returns the original object
     # after one iterative scan; `non_finite: :error` raises with the
     # first non-finite value's JSONPath; `:null` copies the tree with
@@ -262,6 +268,7 @@ module Moxml
               "non_finite: must be one of " \
               "#{NON_FINITE_POLICIES.join(', ')} (got #{policy.inspect})"
       end
+      return value if policy == :engine
       return value unless contains_non_finite?(value)
 
       if policy == :error
