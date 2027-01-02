@@ -1394,9 +1394,12 @@ The module faces are `Moxml::YAML` (`parse`, `parse_stream`,
 `document`), `Moxml::JSON` (`parse`, `serialize`, `serialize_with` and
 `serialize_pretty` for pretty output) and `Moxml::TOML` (`parse`,
 `serialize`, `serialize_json`, `document`). Values are plain Ruby
-objects converted over the engines' data models: YAML scalars convert
-by their YAML 1.2 core tag (null/bool/int/float; timestamps and binary
-keep their scalar text), JSON rejects ill-formed UTF-8, and TOML
+objects converted over the engines' data models: YAML defaults to the
+YAML 1.2 core tag (null/bool/int/float; timestamps and binary keep
+their scalar text), and `schema: :psych` selects the Psych-compatible
+schema (YAML 1.1 booleans, `Date`/`Time`, `Symbol`, hetero keys, merge
+keys; `permitted_classes:` and `aliases:` mirror Psych safe_load),
+JSON rejects ill-formed UTF-8, and TOML
 datetimes materialize as `Time` / `Date` / local-time `String` per the
 engine contract (`Moxml::TOML.parse(input, strict: :toml_1_0)` selects
 the strict TOML 1.0 grammar used by the TOML 1.0 conformance corpus).

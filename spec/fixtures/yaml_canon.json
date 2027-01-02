@@ -1,0 +1,96 @@
+{
+  "source": "moxml/conformance vectors/yaml-canon (corpus_version 0.1.0)",
+  "license": "BSD-2-Clause",
+  "cases": [
+    {
+      "id": "aliases",
+      "input": "base: &base\n  a: 1\nderived: *base\n",
+      "expected": "---\nbase:\n  a: 1\nderived:\n  a: 1\n"
+    },
+    {
+      "id": "bad-yaml",
+      "input": "a: [1, 2\n",
+      "error": true
+    },
+    {
+      "id": "bools",
+      "input": "a: yes\nb: no\nc: on\nd: off\ne: TRUE\nf: False\n",
+      "expected": "---\na: true\nb: false\nc: true\nd: false\ne: true\nf: false\n"
+    },
+    {
+      "id": "date-symbol",
+      "input": "d: 2020-01-02\ns: :foo\n",
+      "expected": "---\nd: 2020-01-02\ns: :foo\n"
+    },
+    {
+      "id": "duplicate-keys",
+      "input": "a: 1\na: 2\n",
+      "expected": "---\na: 2\n"
+    },
+    {
+      "id": "empty-collections",
+      "input": "a: {}\nb: []\nc:\n",
+      "expected": "---\na: {}\nb: []\nc:\n"
+    },
+    {
+      "id": "empty-doc",
+      "input": "",
+      "expected": "--- \n"
+    },
+    {
+      "id": "floats",
+      "input": "a: 1.5\nb: .5\nc: 5.\nd: .inf\ne: -.inf\nf: 1.0e+3\ng: 1.0e3\n",
+      "expected": "---\na: 1.5\nb: 0.5\nc: 5.0\nd: .inf\ne: -.inf\nf: 1000.0\ng: '1.0e3'\n"
+    },
+    {
+      "id": "hetero-keys",
+      "input": "1: one\ntrue: yes\n\"1\": str\nnull: nilv\n2.5: float\n:foo: sym\n",
+      "expected": "---\n2.5: float\n1: one\n! '': nilv\n'1': str\n:foo: sym\ntrue: true\n"
+    },
+    {
+      "id": "ints",
+      "input": "a: 0x10\nb: 010\nc: 1_000\nd: 1:20\ne: 1:20:30\nf: 08\n",
+      "expected": "---\na: 16\nb: 8\nc: 1000\nd: 4800\ne: 4830\nf: '08'\n"
+    },
+    {
+      "id": "merge",
+      "input": "base: &base\n  a: 1\n  b: 2\nderived:\n  <<: *base\n  b: 3\n",
+      "expected": "---\nbase:\n  a: 1\n  b: 2\nderived:\n  a: 1\n  b: 3\n"
+    },
+    {
+      "id": "nested",
+      "input": "a:\n  b:\n    - 1\n    - c: 2\nx: [[1, 2], [3]]\nb:\n  c:\n    - d: 1\n",
+      "expected": "---\na:\n  b:\n  - 1\n  - c: 2\nb:\n  c:\n  - d: 1\nx:\n- - 1\n  - 2\n- - 3\n"
+    },
+    {
+      "id": "nums",
+      "input": "a: [1, -0.0, 1.0, 1e3, 1e20, 1e-7, 0.001, 1.2345e-05, 123456789012345.0, 1e15, 1e-5]\n",
+      "expected": "---\na:\n- 1\n- -0.0\n- 1.0\n- 1e3\n- 1e20\n- 1e-7\n- 0.001\n- 1.2345e-05\n- 123456789012345.0\n- 1e15\n- 1e-5\n"
+    },
+    {
+      "id": "root-scalar",
+      "input": "hello\n",
+      "expected": "--- hello\n"
+    },
+    {
+      "id": "root-seq",
+      "input": "- 3\n- 1\n- 2\n",
+      "expected": "---\n- 3\n- 1\n- 2\n"
+    },
+    {
+      "id": "sample-raw",
+      "input": "---\nz_key: value3\na_key: value1\nnested:\n  z_nested_key: nested_value3\n  a_nested_key: nested_value1\narray:\n  - z_item: z_value\n    a_item: a_value\n  - second_item: value\nb_key: value2\n",
+      "expected": "---\na_key: value1\narray:\n- a_item: a_value\n  z_item: z_value\n- second_item: value\nb_key: value2\nnested:\n  a_nested_key: nested_value1\n  z_nested_key: nested_value3\nz_key: value3\n"
+    },
+    {
+      "id": "scalars-raw",
+      "input": "k_y: \"y\"\nk_yes: yes\nk_true: true\nk_null: null\nk_num: 1\nk_float: 1.0\nk_exp: 1e3\nk_colon: \"a: b\"\nk_hash: a#b\nk_lead_hash: \"#a\"\nk_dash: \"- a\"\nk_hello: hello world\nk_multi: |\n  hello\n  world\nk_multi_strip: |-\n  hello\n  world\nk_lead: \" lead\"\nk_trail: \"trail \"\nk_quote: 'a\"b'\nk_apos: \"a'b\"\nk_empty: \"\"\nk_unicode: \"é\"\nk_dashes: \"---\"\nk_dots: \"...\"\nk_comma: \", \"\nk_bracket: \"[x]\"\nk_brace: \"{x}\"\nk_at: \"@x\"\nk_percent: \"%x\"\nk_bang: \"!x\"\nk_amp: \"&x\"\nk_star: \"*x\"\nk_pipe: \"|x\"\nk_gt: \">x\"\nk_colon_end: \"x:\"\nk_space_hash: \"x #y\"\nk_hash_mid: foo#bar\nk_Null: \"Null\"\nk_Yes: \"Yes\"\nk_NO: \"NO\"\nk_Off: \"Off\"\nk_symbol: :foo\n",
+      "expected": "---\nk_NO: 'NO'\nk_Null: 'Null'\nk_Off: 'Off'\nk_Yes: 'Yes'\nk_amp: \"&x\"\nk_apos: a'b\nk_at: \"@x\"\nk_bang: \"!x\"\nk_brace: \"{x}\"\nk_bracket: \"[x]\"\nk_colon: 'a: b'\nk_colon_end: 'x:'\nk_comma: \", \"\nk_dash: \"- a\"\nk_dashes: \"---\"\nk_dots: \"...\"\nk_empty: ''\nk_exp: 1e3\nk_float: 1.0\nk_gt: \">x\"\nk_hash: a#b\nk_hash_mid: foo#bar\nk_hello: hello world\nk_lead: \" lead\"\nk_lead_hash: \"#a\"\nk_multi: |\n  hello\n  world\nk_multi_strip: |-\n  hello\n  world\nk_null:\nk_num: 1\nk_percent: \"%x\"\nk_pipe: \"|x\"\nk_quote: a\"b\nk_space_hash: 'x #y'\nk_star: \"*x\"\nk_symbol: :foo\nk_trail: 'trail '\nk_true: true\nk_unicode: é\nk_y: \"y\"\nk_yes: true\n"
+    },
+    {
+      "id": "sorted-simple",
+      "input": "z: 3\na: 1\nnested:\n  z: 3\n  a: 1\nb: 2\n",
+      "expected": "---\na: 1\nb: 2\nnested:\n  a: 1\n  z: 3\nz: 3\n"
+    }
+  ]
+}

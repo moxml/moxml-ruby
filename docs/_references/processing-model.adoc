@@ -738,7 +738,16 @@ to the shared target object and cyclic aliases terminate;
 `parse_stream` returns every document in order (`nil` for an empty
 document, `[]` for an empty stream). The YAML 1.1 merge key `<<` is
 not part of the 1.2 core schema: it stays a plain string key whose
-value is the alias node. `Moxml::YAML.document` retains the stream
+value is the alias node. The Psych-compatible schema
+(`schema: :psych`, alias `:compat_11`, moxml#1035) resolves YAML 1.1
+booleans (`yes`/`no`/`on`/`off`), ISO dates/timestamps as `Date`/`Time`,
+`:symbol` scalars as `Symbol` (keys included), hetero keys, expanded
+merge keys and resolved aliases — parity with `Yeptris::YAML.load` and
+`Psych.safe_load(..., permitted_classes: [Symbol, Date, Time],
+aliases: true)`. `permitted_classes:` (default `[Symbol, Date, Time]`)
+and `aliases:` (default `true`) mirror the Psych switches; passing
+either without `schema:` selects `:psych`. `Moxml::YAML.document`
+retains the stream
 and `Document#root(index)` exposes the document-model node tree
 (`Moxml::YAML::Node`): kind (`:mapping`, `:sequence`, `:scalar`,
 `:alias`), resolved core `tag_id`, explicit `tag`, `anchor`, scalar
@@ -768,7 +777,8 @@ value byte span as `{offset:, length:}`).
 *Errors and limits.* `Moxml::FormatParseError` subclasses
 `Moxml::ParseError`, names the `format` (`:json`, `:yaml`, `:toml`)
 and the stable `reason`: `:duplicate_key`, `:depth_limit`,
-`:invalid_utf8` or `:syntax`. Position fields follow the engine's
+`:invalid_utf8`, `:disallowed_class`, `:aliases_disabled` or
+`:syntax`. Position fields follow the engine's
 report (YAML line/column or byte offset; JSON byte offset with
 derived line/column; TOML line/column plus the span start) and
 missing engine data stays `nil`. `Moxml::FormatSerializationError`

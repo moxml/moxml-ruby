@@ -100,10 +100,37 @@ the 1.1 merge key (`<<`) stays a literal key — it is not part of the
 1.2 core schema. Ill-formed UTF-8 input is rejected by the engine's
 document parser with the byte offset.
 
+`Moxml::YAML.parse(input, schema: :psych)` (its alias `:compat_11`; or
+passing `permitted_classes:`/`aliases:` without `schema:`) selects the
+Psych/libyaml-compatible schema that canon's canonical YAML form is
+defined over (moxml#1035): YAML 1.1 booleans (`yes`/`no`/`on`/`off`),
+ISO dates/timestamps as `Date`/`Time`, `:symbol` scalars as `Symbol`
+(keys included), hetero keys, expanded merge keys, resolved aliases and
+last-value-wins duplicate keys. `permitted_classes:` defaults to
+`[Symbol, Date, Time]` and `aliases:` to `true`, mirroring
+`Psych.safe_load(..., permitted_classes: [Symbol, Date, Time],
+aliases: true)`; a class outside the set raises `FormatParseError` with
+reason `:disallowed_class`, and `aliases: false` refuses alias use with
+reason `:aliases_disabled`. The option applies to `parse`,
+`parse_stream` and `document` (and the top-level conveniences); the
+default stays `:core_12` for the conformance runner.
+
+[source,ruby]
+----
+Moxml::YAML.parse("a: yes\nd: 2020-01-02\ns: :foo\n", schema: :psych)
+# => {"a" => true, "d" => #<Date: 2020-01-02>, "s" => :foo}
+
+Moxml::YAML.parse("a: yes\n")
+# => {"a" => "yes"}   (default schema: :core_12)
+----
+
 `Moxml::YAML.document(input)` (`Moxml::YAML::Document.parse`) returns a
 retained document — nil for an empty stream — exposing
 `#document_count`, `#value(index = 0)`, `#documents`, `#dump` (the
-engine's canonical YAML text), `#free` and `#freed?`.
+engine's canonical YAML text), `#schema` (`:core_12` or `:psych`),
+`#free` and `#freed?`. It accepts the same schema options as `parse`;
+under `schema: :psych` its values and node conversions carry the Psych
+semantics.
 
 `Document#root(index = 0)` returns the document-model node tree as a
 `Moxml::YAML::Node`: `kind` (`:mapping`, `:sequence`, `:scalar`,
@@ -465,6 +492,11 @@ them. The hash is frozen and Ractor-shareable.
 | `yaml::document`
 | —
 | `Moxml::YAML.document`
+
+| YAML schema
+| `YamlSchema::Core12` / `Compat11`
+| —
+| `Moxml::YAML.parse(..., schema: :core_12 / :psych)` (`:compat_11` alias)
 
 | YAML document model
 | —
