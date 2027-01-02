@@ -146,4 +146,27 @@ RSpec.describe "leptris XPath gate: reverse axes inside predicates (moxml#893)" 
       expect(a2.xpath(expr).map(&:value)).to eq(["a2"])
     end
   end
+
+  describe "preceding-sibling positional predicates (reverse axis order)" do
+    let(:reverse_doc) do
+      ctx.parse(
+        '<r><a id="a1" cross-align="true"/>' \
+        '<a id="a2" cross-align="true"/><d/></r>',
+      )
+    end
+
+    it "indexes positional predicates nearest-first through node.xpath" do
+      d = reverse_doc.xpath("//d").first
+      expect(d.xpath("preceding-sibling::*[1]").map { |n| n["id"] })
+        .to eq(["a2"])
+      expect(d.xpath("preceding-sibling::*[last()]").map { |n| n["id"] })
+        .to eq(["a1"])
+      expect(d.xpath("preceding-sibling::*[position() <= 2]")
+        .map { |n| n["id"] }).to eq(["a1", "a2"])
+      expect(
+        d.xpath('preceding-sibling::*[@cross-align="true"][1]/@id')
+          .map(&:value),
+      ).to eq(["a2"])
+    end
+  end
 end

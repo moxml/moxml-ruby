@@ -279,6 +279,20 @@ RSpec.describe "XPath Axes" do
         expect(select("//c/preceding-sibling::*")).to eq(%w[b b])
       end
 
+      it "indexes preceding-sibling predicates nearest-first" do
+        select_ids = lambda do |expression|
+          ast = Moxml::XPath::Parser.parse(expression)
+          proc = Moxml::XPath::Compiler.compile_with_cache(ast)
+          proc.call(family).map { |node| node["id"] }
+        end
+
+        expect(select_ids.call("//c/preceding-sibling::*[1]")).to eq(%w[2])
+        expect(select_ids.call("//c/preceding-sibling::*[last()]")).to eq(%w[1])
+        expect(select_ids.call("//c/preceding-sibling::*[position() <= 2]"))
+          .to eq(%w[1 2])
+        expect(select_ids.call("//c/preceding-sibling::*[@id][1]")).to eq(%w[2])
+      end
+
       it "resolves the bare parent step and steps after it" do
         expect(select("//c/..")).to eq(%w[parent])
         expect(select("//c/../*").size).to eq(4)

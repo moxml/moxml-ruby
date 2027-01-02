@@ -503,12 +503,16 @@ module Moxml
         end
       end
 
-      # AXIS: preceding-sibling - siblings before the context node
+      # AXIS: preceding-sibling - siblings before the context node.
+      # Reverse axis: predicates index proximity positions nearest-first
+      # (preceding-sibling::*[1] is the immediately preceding sibling),
+      # while the path result is re-ordered to document order by the
+      # compiler epilogue.
       def on_axis_preceding_sibling(ast, input)
         sibling = unique_literal(:sibling)
 
         document_or_node(input).if_true do
-          input.preceding_siblings.each.add_block(sibling) do
+          input.preceding_siblings.reverse_each.add_block(sibling) do
             condition = process(ast, sibling)
             if block_given?
               condition.if_true { yield sibling }
