@@ -225,13 +225,35 @@ module Moxml
       # unchanged. +kind+ is the children_addrs integer (0 element,
       # 1 text, 2 comment, 3 cdata, 4 pi) — VISIT_NODE_TYPES'
       # order.
-      class AddressNode
-        attr_reader :document, :address, :kind
+      # Ractor-safe weak reference to a native document, used by
+      # attachment values that must not keep their key document
+      # strongly reachable (#1057): stdlib WeakRef relies on class
+      # variables and is unavailable in worker Ractors, while a
+      # WeakMap with a strong sentinel key held here keeps the
+      # document value weak and resolves to nil once collected.
+      class DocumentRef
+        def initialize(document)
+          @map = ::ObjectSpace::WeakMap.new
+          @key = Object.new
+          @map[@key] = document
+        end
 
-        def initialize(document, address, kind)
-          @document = document
+        def document
+          @map[@key]
+        end
+      end
+
+      class AddressNode
+        attr_reader :address, :kind
+
+        def initialize(document, address, kind, document_ref = nil)
+          @document_ref = document_ref || DocumentRef.new(document)
           @address = address
           @kind = kind
+        end
+
+        def document
+          @document_ref.document
         end
       end
 
@@ -1031,14 +1053,15 @@ module Moxml
             (node.is_a?(::Leptris::XML::NativeNode) ||
              node.is_a?(AddressNode))
 
-          # Per-node memo first: the bridge is identity-stable per
-          # native (the binding's own per-document wrap cache answers
-          # the same object for the same pointer), so the node keeps
-          # it on itself — every adapter read of the node (namespace,
-          # namespace_definitions, inner_text, attributes, ...) used
-          # to pay a RactorLocal.fetch + WeakMap lookup for the same
-          # answer. The memo dies with the node (no extra pinning).
-          if node.instance_variable_defined?(:@moxml_binding_node)
+          # AddressNode tokens live in the document's attachment cache;
+          # memoizing the bridge on the token would pin the document
+          # through the bridge's own document reference (#1057). Native
+          # nodes keep the per-node memo (it dies with the node — no
+          # extra pinning); tokens use the binding wrapper cache and the
+          # weak registry instead.
+          memoize = !node.is_a?(AddressNode)
+          if memoize &&
+              node.instance_variable_defined?(:@moxml_binding_node)
             cached = node.instance_variable_get(:@moxml_binding_node)
             return cached if cached
           end
@@ -1054,7 +1077,7 @@ module Moxml
           if weak_registries?
             bridged = binding_registry[node]
             if bridged
-              node.instance_variable_set(:@moxml_binding_node, bridged)
+              node.instance_variable_set(:@moxml_binding_node, bridged) if memoize
               return bridged
             end
           end
@@ -1062,7 +1085,9 @@ module Moxml
           doc = node.is_a?(AddressNode) ? node.document : doc_for(node)
           ptr = ::FFI::Pointer.new(node.address)
           bridged = ::Leptris::XML::Node.wrap(ptr, doc)
-          node.instance_variable_set(:@moxml_binding_node, bridged) unless bridged.nil?
+          if memoize && !bridged.nil?
+            node.instance_variable_set(:@moxml_binding_node, bridged)
+          end
           if weak_registries?
             registry = binding_registry
             if registry.size >= BINDING_OF_CAP
@@ -3200,7 +3225,11 @@ module Moxml
           # parse reuses it instead of reading the OS entropy pool.
           attachments.set(host_doc, :entity_marker_key, marker_key) if marker_key
           if NATIVE_READ_LAYER
-            children(AddressNode.new(host_doc, frag.c_address, 0))
+            children(
+              AddressNode.new(
+                host_doc, frag.c_address, 0, document_ref(host_doc)
+              ),
+            )
           else
             # The address read is native-layer only; the FFI-only lane
             # answers the binding's fragment children (the context
@@ -4565,6 +4594,20 @@ module Moxml
         # discipline as the columnar map and the binding's own
         # children memo.
         ADDRESS_NATIVES_CAP = 1_048_576
+        DOCUMENT_REF = :document_ref
+
+        # Shared weak reference per native document (#1057): tokens
+        # and absorbed-source sets stored in attachments must not
+        # strong-reference the key document or its finalizer never
+        # fires.
+        def document_ref(doc)
+          ref = attachments.get(doc, DOCUMENT_REF)
+          return ref if ref.is_a?(DocumentRef)
+
+          ref = DocumentRef.new(doc)
+          attachments.set(doc, DOCUMENT_REF, ref)
+          ref
+        end
 
         def address_native(doc, address, kind)
           pair = attachments.get(doc, ADDRESS_NATIVES)
@@ -4577,7 +4620,7 @@ module Moxml
           token = map[address]
           return token if token
 
-          token = AddressNode.new(doc, address, kind)
+          token = AddressNode.new(doc, address, kind, document_ref(doc))
           map[address] = token
           token
         end
@@ -5449,6 +5492,13 @@ module Moxml
           # linearly with append count (GB-scale malloc on
           # large-document hydration). Distinct owners stay few.
           owner = child_doc.is_a?(NN) ? to_binding(child_doc) : child_doc
+          # A binding-family attach absorbs the source before this pin
+          # runs; the absorbed pool already lives in parent_doc and the
+          # source's :absorbed_by keeps parent_doc alive while the
+          # source lives, so an adopted-docs pin here would only close
+          # a strong two-document cycle (#1057).
+          return if absorbed_source?(parent_doc, owner)
+
           docs = attachments.get(parent_doc, :adopted_docs) || []
           return if docs.include?(owner)
 
@@ -5522,7 +5572,18 @@ module Moxml
 
           owner = new_doc.is_a?(NN) ? to_binding(new_doc) : new_doc
           dest = node_doc.is_a?(NN) ? to_binding(node_doc) : node_doc
-          attachments.get(dest, :absorbed_sources)&.include?(owner) || false
+          absorbed_source?(dest, owner)
+        end
+
+        # :absorbed_sources holds weak DocumentRefs (#1057): the
+        # destination keeps no strong reference back to an absorbed
+        # source (the source's :absorbed_by keeps the destination
+        # alive while the source lives), so an absorbed pair is
+        # collectable once both documents are dropped.
+        def absorbed_source?(dest, doc)
+          attachments.get(dest, :absorbed_sources)&.any? do |ref|
+            ref.document.equal?(doc)
+          end || false
         end
 
         # 1.9.311 (engine #1548): move semantics for doomed splice
@@ -5538,7 +5599,7 @@ module Moxml
         # memory its reads still touch.
         def absorb_source_document(dest, owner)
           return nil unless NATIVE_DOC_ABSORB
-          return :direct if attachments.get(dest, :absorbed_sources)&.include?(owner)
+          return :direct if absorbed_source?(dest, owner)
 
           # The child's document handle keeps answering its original
           # parse document even after that document's pool was
@@ -5560,19 +5621,28 @@ module Moxml
               candidate = attachments.get(candidate, :absorbed_by)
               next
             end
-            sources = attachments.get(dest, :absorbed_sources) || []
-            sources << candidate
+            refs = attachments.get(dest, :absorbed_sources) || []
             sub = attachments.get(candidate, :absorbed_sources)
-            sources.concat(sub) if sub
-            sources << owner unless sources.include?(owner)
-            attachments.set(dest, :absorbed_sources, sources)
+            refs.concat(sub) if sub
+            [candidate, owner].each do |doc|
+              next if refs.any? { |ref| ref.document.equal?(doc) }
+
+              refs << document_ref(doc)
+            end
+            attachments.set(dest, :absorbed_sources, refs)
             # Un-pin: a pinned absorbed owner lives until exit and
             # its finalizer double-frees the transferred pool
             # (leptris-ruby#386).
             docs = attachments.get(dest, :adopted_docs)
             if docs
-              docs.delete(owner)
-              attachments.set(dest, :adopted_docs, docs)
+              docs.delete_if do |doc|
+                doc.equal?(owner) || doc.equal?(candidate)
+              end
+              if docs.empty?
+                attachments.delete(dest, :adopted_docs)
+              else
+                attachments.set(dest, :adopted_docs, docs)
+              end
             end
             attachments.set(candidate, :absorbed_by, dest)
             attachments.set(owner, :absorbed_by, dest) unless owner.equal?(candidate)
