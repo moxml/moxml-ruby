@@ -5,7 +5,7 @@ require "spec_helper"
 # lutaml#1352: the leptris adapter recorded every parsed
 # document's root in a class-level registry and memoized every bridge
 # in another, both strong on the engines where Context::WEAK_WRAPPERS is
-# false (CRuby < 3.4 and >= 4.1, moxml#303). A binding document recorded there
+# false (CRuby < 3.4, moxml#303). A binding document recorded there
 # pinned its native tree and its wrappers for the process: a consumer
 # parsing one large document per example retained every document it
 # parsed. The registry is the pre-1.9.163.5 document lookup, which

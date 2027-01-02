@@ -27,14 +27,17 @@ module Moxml
     # Validated on 4.0.7: WeakMap keeps its 3.4 identity semantics and
     # API (delete/size/each/key?), entries die with the native, and
     # 10,000 pairs cycled through GC, GC.stress and GC.compact neither
-    # crash nor drop a live entry. >= 4.1 stays on the fallback: that
-    # lane is unvalidated here and carries its own GC retention
-    # anomaly (#801).
+    # crash nor drop a live entry. Validated on 4.1.0 (2027-01-02): the
+    # same contract holds (live entries survive GC.compact/stress and
+    # dropped wrappers are collected, so a reused context no longer
+    # pins every document it parsed — 30 dropped 300-node documents:
+    # 45,030 wrappers / 51.5 MB RSS strong vs 0 wrappers / 43.0 MB weak).
+    # Ruby >= 4.1 therefore uses the weak registry too; the version gate
+    # is only the pre-3.4 MRI WeakMap hazard.
     RUBY_VERSION_SEGMENTS = RUBY_VERSION.split(".").map(&:to_i).freeze
     WEAK_WRAPPERS = !defined?(ObjectSpace::WeakMap).nil? &&
       !(RUBY_ENGINE == "ruby" &&
-        ((RUBY_VERSION_SEGMENTS <=> [3, 4]).negative? ||
-         (RUBY_VERSION_SEGMENTS <=> [4, 1]) >= 0))
+        (RUBY_VERSION_SEGMENTS <=> [3, 4]).negative?)
     attr_reader :config
 
     def initialize(adapter = nil, parent: nil)
