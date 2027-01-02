@@ -772,7 +772,7 @@ fn builder_build(ruby: &Ruby, spec_value: Value) -> Result<crate::DocumentHandle
 
 // ---- init -----------------------------------------------------------------
 
-pub(crate) fn init(_ruby: &Ruby, native: &magnus::RModule) -> Result<(), Error> {
+pub(crate) fn init(ruby: &Ruby, native: &magnus::RModule) -> Result<(), Error> {
     native.define_module_function("capabilities", function!(native_capabilities, 0))?;
     native.define_module_function("engine_report_json", function!(native_engine_report_json, 0))?;
     native.define_module_function("engine_report", function!(native_engine_report, 0))?;
@@ -790,6 +790,7 @@ pub(crate) fn init(_ruby: &Ruby, native: &magnus::RModule) -> Result<(), Error> 
     let reader = native.define_module("Reader")?;
     reader.define_module_function("events", function!(reader_events, 1))?;
     reader.define_module_function("iterparse", function!(iterparse_collect, -1))?;
+    crate::reader::init(ruby, native, &reader)?;
 
     let builder = native.define_module("Builder")?;
     builder.define_module_function("build", function!(builder_build, 1))?;

@@ -656,8 +656,14 @@ The typed-data handles expose the moxml-rs 0.1.30 engine faces directly:
   serialize_json), `CBOR` (strict decode, deterministic encode,
   diagnostic notation, YAML round trip).
 * `Formatter`, `SAX.events`, `Reader.events` / `Reader.iterparse`,
-  `capabilities` (24-key report), `engine_report` /
-  `engine_report_json`.
+  `Reader.records` (the `Moxml::Reader` record table), and the
+  callback-driven `Reader.iterparse_each` / `Reader.iterparse_file_each`
+  (streaming pipeline over `moxml::pipeline`, bounded by
+  `max_buffer_bytes:` and the largest yielded subtree); `XmlWriter`
+  (streaming push writer: `start_document`, `start_element`,
+  `empty_element`, `ns_decl`, `attribute`, `text`, `cdata`, `comment`,
+  `pi`, `doctype`, `finish`); `capabilities` (24-key report),
+  `engine_report` / `engine_report_json`.
 
 Nodes are borrowed typed-data handles over a shared per-document
 mutex: wrapping a node allocates no per-node contract object. There is
@@ -688,13 +694,19 @@ engine parity gaps; nothing is reimplemented in Ruby in the meantime:
   loader in moxml/moxml-rs#140.
 * The unified five-format model (`Moxml::Formats` today calls
   yeptris/teptris directly) remains on the Ruby/engine lane.
-* The `Moxml::Reader` streaming record table (`reader_records`),
-  XSD `content_valid?`, and `digest` are not yet bridged on the native
-  adapter; `iterparse` currently materializes rows through
-  `Reader.iterparse` rather than a bounded-memory callback.
-* moxml-rs#128 (borrowed text/attribute accessors) and #129 (streaming
-  push writer) are engine-side optimisations the binding can adopt
-  later.
+* `Moxml::Reader` and `iterparse` are bridged on the native adapter:
+  `reader_records` answers from a record table over the engine's pull
+  reader steps, and `iterparse` / `iterparse_file` yield elements from
+  the bounded-memory `moxml::pipeline` scanner (non-UTF-8 sources fall
+  back to the decoding engine reader). XSD `content_valid?` and the
+  `Node#digest` subtree digest remain unbridged: moxml-rs 0.1.30 does
+  not expose `leptris_xsd_content_valid` / `leptris_node_digest` on its
+  public schema/document API (tracked with moxml/moxml-rs#130); the
+  adapter raises a named gap error for `content_valid?` and answers
+  `nil` for `digest`.
+* moxml-rs#128 (borrowed text/attribute accessors) is adopted in the
+  binding's hot name/text/attribute read paths; moxml-rs#129 (streaming
+  push writer) is exposed as `Moxml::Native::XmlWriter`.
 * The facade's "raw unbound-prefix attribute" lenient write path is
   approximated by resolving the prefix against declarations elsewhere
   in the document; moxml-rs rejects a QName whose prefix has no
