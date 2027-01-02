@@ -41,6 +41,8 @@ module Moxml
     autoload :Stylesheet, "moxml/xslt/stylesheet"
     autoload :RecordStreamer, "moxml/xslt/record_streamer"
     autoload :ExtensionFunction, "moxml/xslt/extension_function"
+    autoload :ExtensionError, "moxml/xslt/extension_error"
+    autoload :TypedExtensionFunction, "moxml/xslt/typed_extension_function"
     autoload :SchemaAwareStylesheet, "moxml/xslt/schema_aware_stylesheet"
 
     SUPPORTED_ADAPTERS = %i[nokogiri leptris native].freeze
@@ -51,14 +53,15 @@ module Moxml
       #
       # * +transform+ / +params+: served by the pure-Ruby XSLT 2.0/3.0
       #   lane on every adapter (and XSLT 1.0 by the native engines).
-      # * +extension_functions+: served on the pure-Ruby lane (host
-      #   callbacks registered per stylesheet/transform). Native XSLT
-      #   1.0 adapters raise Moxml::XsltError when functions are passed
-      #   until their bindings expose transform-scoped registration
-      #   (leptris/leptris#2693).
-      # * +typed_extension_functions+: false on the pure-Ruby lane;
-      #   the native engine reports the typed XSLT extension-function
-      #   capability (moxml-rs 0.1.31).
+      # * +extension_functions+: served on the pure-Ruby lane and on the
+      #   :native adapter (transform-scoped Ruby callbacks). The
+      #   nokogiri/leptris XSLT 1.0 adapters raise Moxml::XsltError when
+      #   functions are passed until their bindings expose
+      #   transform-scoped registration (leptris/leptris#2693).
+      # * +typed_extension_functions+: false on the pure-Ruby lane; true
+      #   on the :native adapter (moxml-rs 0.1.31 typed callbacks with
+      #   FunctionCall/FunctionNode, per-transform state and typed
+      #   returns).
       # * +result_documents+: true (xsl:result-document secondary
       #   outputs collected into the apply_to_string(documents:) hash;
       #   the native engine lane collects through moxml-rs 0.1.31).
@@ -218,6 +221,15 @@ module Moxml
         return {} if functions.nil?
 
         function_class = Moxml::XSLT::ExtensionFunction
+        typed_class = Moxml::XSLT::TypedExtensionFunction
+        if functions.is_a?(typed_class) ||
+            (functions.is_a?(Hash) && functions.values.any?(typed_class)) ||
+            (functions.is_a?(Array) && functions.any?(typed_class))
+          raise XsltError,
+                "typed extension functions require the native XSLT engine; " \
+                "pass them via typed_functions: on a native context or " \
+                "Moxml::Native::Stylesheet directly"
+        end
         case functions
         when Hash
           functions.each_with_object({}) do |(key, value), out|
@@ -252,6 +264,138 @@ module Moxml
         end
       end
 
+      # Normalizes a typed extension-function declaration into a Hash
+      # of expanded name (`{namespace}local`) => TypedExtensionFunction.
+      # Accepts nil, a TypedExtensionFunction, an Array of declarations,
+      # or a Hash:
+      #
+      # * key => TypedExtensionFunction (the key must match the
+      #   declaration's expanded or local name)
+      # * key => spec Hash (`local_name`/`namespace_uri`/`callback`/
+      #   `arity`/`init`, same vocabulary as the native binding)
+      # * key => callable, where key is `{namespace}local` (or a plain
+      #   local name for an unqualified function)
+      def normalize_typed_functions(functions)
+        return {} if functions.nil?
+
+        klass = Moxml::XSLT::TypedExtensionFunction
+        case functions
+        when Hash
+          if single_typed_spec?(functions)
+            function = klass.from_spec(functions)
+            return { function.qualified_name => function }
+          end
+          functions.each_with_object({}) do |(key, value), out|
+            name = key.to_s
+            function =
+              case value
+              when klass
+                unless [value.qualified_name, value.local_name].include?(name)
+                  raise ArgumentError,
+                        "typed_functions key `#{name}` does not match " \
+                        "TypedExtensionFunction `#{value.qualified_name}`"
+                end
+                value
+              when Hash
+                klass.from_spec(value, key: name)
+              else
+                if value.respond_to?(:call)
+                  if name.start_with?("{")
+                    klass.new(name, value)
+                  elsif name.include?(":")
+                    raise ArgumentError,
+                          "namespaced typed extension function `#{name}` " \
+                          "requires a namespace URI (use `{uri}local`, " \
+                          "namespace_uri: in a spec Hash, or a " \
+                          "TypedExtensionFunction)"
+                  else
+                    klass.unqualified(name, value)
+                  end
+                else
+                  raise ArgumentError,
+                        "typed_functions values must be " \
+                        "TypedExtensionFunction instances, spec Hashes, " \
+                        "or callables"
+                end
+              end
+            out[function.qualified_name] = function
+          end
+        when Array
+          functions.each_with_object({}) do |value, out|
+            function =
+              case value
+              when klass
+                value
+              when Hash
+                klass.from_spec(value)
+              else
+                raise ArgumentError,
+                      "typed_functions entries must be " \
+                      "TypedExtensionFunction instances or spec Hashes"
+              end
+            out[function.qualified_name] = function
+          end
+        when klass
+          { functions.qualified_name => functions }
+        else
+          raise ArgumentError,
+                "typed_functions must be a Hash, an Array of " \
+                "TypedExtensionFunction instances, a TypedExtensionFunction, or nil"
+        end
+      end
+
+      # Splits a mixed functions declaration into
+      # `[string_functions, typed_functions]`. TypedExtensionFunction
+      # entries may be passed alongside string-valued functions; the
+      # remaining entries go through {normalize_functions}.
+      # @api private
+      def split_functions(functions)
+        return [{}, {}] if functions.nil?
+
+        klass = Moxml::XSLT::TypedExtensionFunction
+        typed_entries = []
+        remaining =
+          case functions
+          when Hash
+            functions.each_with_object({}) do |(key, value), out|
+              if value.is_a?(klass)
+                typed_entries << [key.to_s, value]
+              else
+                out[key] = value
+              end
+            end
+          when Array
+            functions.each_with_object([]) do |value, out|
+              if value.is_a?(klass)
+                typed_entries << [nil, value]
+              else
+                out << value
+              end
+            end
+          else
+            if functions.is_a?(klass)
+              typed_entries << [nil, functions]
+              nil
+            else
+              functions
+            end
+          end
+        string_functions = normalize_functions(remaining)
+        typed_functions = typed_entries.each_with_object({}) do |(_, fn), out|
+          out[fn.qualified_name] = fn
+        end
+        [string_functions, typed_functions]
+      end
+
+      # @api private
+      def single_typed_spec?(hash)
+        keys = hash.keys.map(&:to_s)
+        %w[local_name local namespace namespace_uri namespace_url ns
+           callback callable init state_init].any? do |key|
+          keys.include?(key)
+        end
+      end
+
       # Whether the context's adapter ships an XSLT engine. Answers
       # without raising; compile raises Moxml::NotImplementedError
       # regardless (the capability probe is advisory).
@@ -280,7 +424,12 @@ module Moxml
       #   #apply_to_string
       # @return [Stylesheet]
       def compile(stylesheet, context: nil, base_uri: nil, resolver: nil,
-                  functions: nil)
+                  functions: nil, typed_functions: nil)
+        unless normalize_typed_functions(typed_functions).empty?
+          raise XsltError,
+                "typed extension functions require the native XSLT engine; " \
+                "Moxml::XSLT.compile is the pure-Ruby XSLT 2.0/3.0 lane"
+        end
         host_functions = normalize_functions(functions)
         compiled = XSLT2::Compiler.new(
           context: context, base_uri: base_uri, resolver: resolver,
@@ -315,12 +464,20 @@ module Moxml
       # @return [Moxml::XSLT::RecordStreamer::Result]
       def stream_records(stylesheet, source, sink:, record:, context: nil,
                          adapter: nil, params: {}, functions: nil,
+                         typed_functions: nil,
                          prolog: nil, epilog: nil,
                          separator: nil, max_record_bytes: nil,
                          omit_xml_declaration: true) # rubocop:disable Metrics/ParameterLists -- the record-streaming option surface
         ctx = context
+        ctx ||= Moxml.new(adapter) if adapter
+        _, typed_from_functions = split_functions(functions)
+        typed_declared = !typed_from_functions.empty? ||
+          !normalize_typed_functions(typed_functions).empty?
         sheet = if stylesheet.is_a?(Stylesheet)
                   stylesheet
+                elsif ctx && typed_declared
+                  ctx.xslt(stylesheet, functions: functions,
+                                       typed_functions: typed_functions)
                 else
                   compile(stylesheet, context: ctx, functions: functions)
                 end
@@ -333,6 +490,7 @@ module Moxml
           sink: sink,
           params: params,
           functions: functions,
+          typed_functions: typed_functions,
           prolog: prolog,
           epilog: epilog,
           separator: separator,

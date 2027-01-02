@@ -304,6 +304,7 @@ pub fn moxml_error(ruby: &Ruby, error: MoxmlError) -> Error {
         return crate::catalog::catalog_error(ruby, error);
     }
     let path = match &error {
+        MoxmlError::XInclude(_) => "Moxml::Native::XIncludeError",
         MoxmlError::XPath(_) => "Moxml::Native::XPathError",
         MoxmlError::Css(_) => "Moxml::Native::CssError",
         MoxmlError::Xslt(_) => "Moxml::Native::XsltError",

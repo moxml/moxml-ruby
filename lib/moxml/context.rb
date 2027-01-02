@@ -281,9 +281,12 @@ module Moxml
       policy&.enforce!(xml_string)
 
       # XML Catalogs (moxml#918): an explicit catalog resolver drives
-      # pure-Ruby external DTD/entity resolution before the adapter sees
-      # the document. Under the untrusted profile catalogs are off and
-      # the resolver is never consulted.
+      # external DTD/entity resolution before the adapter sees the
+      # document. Under the untrusted profile catalogs are off and the
+      # resolver is never consulted. Adapters with the moxml-rs
+      # ParseConfig face (the native engine) receive catalog:,
+      # resolve_external:, xinclude: and untrusted_profile: directly
+      # and run the engine preprocessor/XInclude pass themselves.
       catalog_option = options[:catalog]
       xinclude_requested = options[:xinclude] ? true : false
       resolve_external = if options.key?(:resolve_external)
@@ -291,13 +294,18 @@ module Moxml
                          else
                            !catalog_option.nil?
                          end
-      catalog_resolver = policy ? nil : Catalog.resolve(catalog_option)
-      if !policy && resolve_external
-        resolver = catalog_resolver ||
-          Catalog::Resolver.new(catalogs: [], no_network: true,
-                                allow_local_files: true, env: false)
-        xml_string = Catalog::Preprocessor.new(resolver)
-          .process(xml_string, base_uri: base_uri)
+      engine_parse = config.adapter.respond_to?(:parse_config_supported?) &&
+        config.adapter.parse_config_supported?
+      catalog_resolver = nil
+      if !engine_parse
+        catalog_resolver = policy ? nil : Catalog.resolve(catalog_option)
+        if !policy && resolve_external
+          resolver = catalog_resolver ||
+            Catalog::Resolver.new(catalogs: [], no_network: true,
+                                  allow_local_files: true, env: false)
+          xml_string = Catalog::Preprocessor.new(resolver)
+            .process(xml_string, base_uri: base_uri)
+        end
       end
 
       # Parse with adapter, passing self (context) so adapter can use our config
@@ -309,9 +317,28 @@ module Moxml
         parsed_options[:strict] = true
         parsed_options[:recover] = false
         parsed_options[:dtdattr] = false
+        if engine_parse
+          parsed_options[:allow_doctype] = policy.allow_doctype
+          if policy.max_depth
+            parsed_options[:max_depth] = policy.max_depth
+          end
+          if policy.max_entity_expansion
+            parsed_options[:max_entity_expansion] =
+              policy.max_entity_expansion
+          end
+          parsed_options[:untrusted_profile] = true
+          parsed_options.delete(:catalog)
+          parsed_options[:resolve_external] = false
+          parsed_options[:xinclude] = false
+        end
       end
-      %i[catalog xinclude resolve_external].each do |key|
-        parsed_options.delete(key)
+      if engine_parse
+        # Catalog, external-resolution and XInclude options ride the
+        # native ParseConfig; the untrusted-document profile stays inert.
+      else
+        %i[catalog xinclude resolve_external untrusted_profile].each do |key|
+          parsed_options.delete(key)
+        end
       end
       # libxml2 takes the document URL at parse only (no url= setter):
       # the File-derived URI must ride the options like an explicit one.
@@ -325,7 +352,7 @@ module Moxml
       doc.source = xml_string if doc.is_a?(Document)
 
       # XInclude is opt-in and stays inert under the untrusted profile.
-      if xinclude_requested && !policy
+      if xinclude_requested && !policy && !engine_parse
         Moxml::XInclude.process(doc, resolver: catalog_resolver,
                                      base_uri: base_uri)
       end
@@ -620,17 +647,31 @@ module Moxml
     # stylesheets run on the pure-Ruby lane on every adapter.
     #
     # @param functions [Hash, Array, nil] extension functions
-    #   (name => callable/ExtensionFunction, or ExtensionFunction list)
-    #   for the pure-Ruby lane; the native XSLT 1.0 lane raises
-    #   Moxml::XsltError at apply when functions are non-empty
-    def xslt(stylesheet, base_uri: nil, catalog: nil, functions: nil)
+    #   (name => callable/ExtensionFunction, or ExtensionFunction list,
+    #   plus optionally TypedExtensionFunction declarations) for the
+    #   transform; the nokogiri/leptris XSLT 1.0 lane raises
+    #   Moxml::XsltError at apply when functions are non-empty while the
+    #   :native adapter serves them (typed callbacks incl. node-set/
+    #   sequence/focus/state args and returns).
+    def xslt(stylesheet, base_uri: nil, catalog: nil, functions: nil,
+             typed_functions: nil)
+      string_functions, typed_from_functions = Moxml::XSLT.split_functions(functions)
+      typed = typed_from_functions.merge(
+        Moxml::XSLT.normalize_typed_functions(typed_functions),
+      )
       document = Moxml::XSLT.stylesheet_document(stylesheet, self)
-      if document && Moxml::XSLT.ruby_lane?(document)
+      if document && Moxml::XSLT.ruby_lane?(document) &&
+          (typed.empty? || !config.adapter.xslt_typed_extension_functions_supported?)
+        unless typed.empty?
+          raise Moxml::XsltError,
+                "typed extension functions are not supported by this " \
+                "adapter's native XSLT engine (#{typed.keys.join(', ')})"
+        end
         return Moxml::XSLT.compile(
           document,
           context: self,
           base_uri: base_uri || document.base_uri,
-          functions: functions,
+          functions: string_functions,
         )
       end
 
@@ -657,15 +698,18 @@ module Moxml
           end
           config.adapter.xslt_compile(source)
         end
-      Moxml::XSLT::Stylesheet.new(sheet, self, functions: functions)
+      Moxml::XSLT::Stylesheet.new(
+        sheet, self, functions: string_functions, typed_functions: typed
+      )
     end
 
     # Compile an XSLT stylesheet from a file path, resolving
     # xsl:include / xsl:import relative to the file (and through
     # +catalog:+ when given).
-    def xslt_file(path, catalog: nil, functions: nil)
+    def xslt_file(path, catalog: nil, functions: nil, typed_functions: nil)
       xslt(File.read(path.to_s), base_uri: path.to_s, catalog: catalog,
-                                 functions: functions)
+                                 functions: functions,
+                                 typed_functions: typed_functions)
     end
 
     # Processes XInclude in +target+ (a Moxml::Document, a node, or an

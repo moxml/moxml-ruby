@@ -130,13 +130,63 @@ replaces).
   `my:shout` requiring the `my` prefix in the stylesheet); a name that
   shadows a standard XPath/XSLT function is rejected at declaration.
 * **`function-available()`** reports registered host functions.
-* **Lane scope**: served by the pure-Ruby XSLT 2.0/3.0 lane. The
-  native XSLT 1.0 adapter lane (nokogiri/leptris) raises
-  `Moxml::XsltError` when functions are passed, with an explicit
-  message; native transform-scoped registration needs the binding to
-  expose the engine's extension API (leptris/leptris#2693). The
+* **Lane scope**: served by the pure-Ruby XSLT 2.0/3.0 lane and by
+  the native adapter (`:native`, over moxml-rs 0.1.31). The
+  nokogiri/leptris XSLT 1.0 adapter lane raises `Moxml::XsltError` when
+  functions are passed, with an explicit message; transform-scoped
+  registration there is tracked by leptris/leptris#2693. The
   record-window streamer (`stream_records(..., functions: ...)`) passes
   functions through to each record transform.
+
+==== Typed extension functions (`:native`)
+
+The native adapter exposes moxml-rs 0.1.31 `TypedExtensionFunctions`
+through `Moxml::XSLT::TypedExtensionFunction` and
+`typed_functions:` (or by placing typed declarations in `functions:`):
+
+[source,ruby]
+----
+double = Moxml::XSLT::TypedExtensionFunction.new(
+  "urn:my", "double", ->(call) { call.arg_number(0) * 2 }, arity: 1)
+
+pick = Moxml::XSLT::TypedExtensionFunction.new(
+  "urn:my", "pick", ->(call) { [call.arg_nodes(0).last] })
+
+counter = Moxml::XSLT::TypedExtensionFunction.new(
+  "urn:my", "counter",
+  ->(call, state) { state[:n] += 1; "#{call.arg_string(0)}:#{state[:n]}" },
+  init: -> { { n: 0 } })
+
+sheet = ctx.xslt(stylesheet, typed_functions: [double, pick, counter])
+sheet.apply_to_string(doc, typed_functions: [double])
+----
+
+Resolution is by namespace URI + local name (prefixed calls resolve
+their prefix through the calling instruction's bindings). The callback
+receives a `Moxml::Native::FunctionCall` exposing `arg_count`,
+`arg_kind` (`:string`, `:number`, `:boolean`, `:node_set`,
+`:sequence`, `:other`), `arg_string`, `arg_number`, `arg_boolean`,
+`arg_type_name`, `arg_node_count`, `arg_node`, `arg_nodes`,
+`arg_item_count`, `arg_item_string`, `context_node`, `current_node`,
+`context_position`, `context_size` and `namespace_uri(prefix)`.
+Node arguments are call-scoped `Moxml::Native::FunctionNode` handles
+(`kind`, `name`, `text`) that fail closed once the callback returns.
+
+Return values map to moxml-rs `FunctionValue`: a `String` becomes a
+string, `Numeric` a number, `true`/`false` a boolean, `nil` empty, and a
+`FunctionNode` or Array of `FunctionNode` (from the same call) a
+node-set. A stateful declaration (`init: -> { ... }`) receives a fresh
+state object per transform as the callback's second argument. Raise
+`Moxml::XSLT::ExtensionError.new("message", code: "FOER0000")` to
+attach an XPath/XSLT error code (catchable by `xsl:try`); any other
+exception fails the transform with the default code. The direct
+`Moxml::Native::Stylesheet` face accepts `typed_functions:` on
+`apply_to_string` / `apply_to` / `stream_records` and exposes
+`apply_with_functions` / `apply_with_typed_functions` /
+`apply_to_string_with_functions` / `apply_to_string_with_typed_functions`
+aliases. `Moxml::XSLT.capabilities(context)[:typed_extension_functions]`
+is true when the native adapter is active and false for the pure-Ruby
+lane.
 
 === Capabilities and schema-aware XSLT
 
@@ -518,12 +568,11 @@ Ruby/nokogiri's fixed footprint dominates and DOM is smaller/faster.
 * **Schema-aware XSLT.** Not supported: `SchemaAwareStylesheet.compile`
   raises `Moxml::XsltError`, and `Moxml::XSLT.capabilities[:schema_aware]`
   is false. Tracked by leptris/leptris#2692.
-* **Native XSLT 1.0 extension functions.** The pure-Ruby lane serves
-  host extension functions; passing functions to a native XSLT 1.0
-  stylesheet raises `Moxml::XsltError`. Full transform-scoped native
-  registration (expanded QName, typed XPath values, focus/context,
-  catchable errors, extension instructions) is tracked by
-  leptris/leptris#2693 and moxml/moxml-ruby#1006.
+* **Native XSLT 1.0 extension functions.** The pure-Ruby lane and the
+  `:native` adapter serve host (and typed) extension functions; passing
+  functions to a nokogiri/leptris XSLT 1.0 stylesheet raises
+  `Moxml::XsltError`. Transform-scoped registration there is tracked by
+  leptris/leptris#2693.
 * **Errors.** Compilation failures raise `Moxml::XsltError` with
   `stylesheet compile failed: ...`; runtime failures raise
   `Moxml::XsltError` with `transform failed: ...`.

@@ -196,17 +196,22 @@ module Moxml
       end
 
       attr_reader :stylesheet, :context, :record, :sink, :params,
-                  :functions, :prolog, :epilog, :separator, :max_record_bytes
+                  :functions, :typed_functions, :prolog, :epilog, :separator,
+                  :max_record_bytes
 
       def initialize(stylesheet:, context:, record:, sink:, params: {},
-                     functions: nil, prolog: nil, epilog: nil, separator: nil,
+                     functions: nil, typed_functions: nil, prolog: nil,
+                     epilog: nil, separator: nil,
                      max_record_bytes: nil, omit_xml_declaration: true) # rubocop:disable Metrics/ParameterLists -- the streamer option surface
         @stylesheet = stylesheet
         @context = context
         @record = record
         @sink = sink
         @params = params || {}
-        @functions = Moxml::XSLT.normalize_functions(functions)
+        @functions, @typed_from_functions = Moxml::XSLT.split_functions(functions)
+        @typed_functions = @typed_from_functions.merge(
+          Moxml::XSLT.normalize_typed_functions(typed_functions),
+        )
         @prolog = prolog
         @epilog = epilog
         @separator = separator
@@ -246,7 +251,8 @@ module Moxml
       def emit_record(fragment)
         document = @context.parse(fragment)
         output = @stylesheet.apply_to_string(
-          document, params: @params, functions: @functions
+          document, params: @params, functions: @functions,
+                    typed_functions: @typed_functions
         )
         if @omit_xml_declaration
           output = output.sub(Moxml::RactorLocal.regexp(XML_DECLARATION), "")

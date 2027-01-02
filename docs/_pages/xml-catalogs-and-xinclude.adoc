@@ -153,6 +153,13 @@ doc = ctx.parse(xml, xinclude: true, catalog: resolver)
 * **XSLT.** `xsl:include` and `xsl:import` modules are fetched through
   the catalog and inlined in document order, preserving stylesheet
   namespace bindings; include cycles raise `Moxml::XsltError`.
+* **Native adapter.** `Moxml.new(:native)` passes `catalog:`,
+  `resolve_external:`, `xinclude:` and `untrusted_profile:` straight to
+  moxml-rs 0.1.31 `ParseConfig` (engine preprocessor and XInclude pass;
+  the untrusted profile keeps both inert) instead of running the Ruby
+  preprocessor/XInclude layer. The engine preprocessor is also bound as
+  `Moxml::Native::Catalog::Preprocessor` (`new(resolver).process(xml,
+  base_uri:)`).
 
 Failures to load a cataloged resource raise `Moxml::CatalogError` with
 `#uri` and a `#reason` code (`:resource_error`, `:network_disabled`,

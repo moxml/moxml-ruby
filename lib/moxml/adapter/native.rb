@@ -132,6 +132,51 @@ module Moxml
           translate_error(e)
         end
 
+        # moxml-rs 0.1.31 ParseConfig hooks: the native parse face
+        # accepts catalog:, resolve_external:, xinclude: and
+        # untrusted_profile: directly instead of Ruby-side catalog
+        # preprocessing and XInclude processing.
+        def parse_config_supported?
+          true
+        end
+
+        def xades_supported?
+          true
+        end
+
+        def xades_sign(document_native, key, profile: :xades_b_b, **options)
+          ensure_built!
+          ::Moxml::Native::XAdES.sign(
+            document_native, key, profile: profile,
+                                  **native_xades_sign_options(options)
+          )
+        rescue ::Moxml::Native::SignatureError => e
+          raise Moxml::Signature::SignatureKeyError, e.message
+        end
+
+        def xades_verify(document_native, key = nil, **options)
+          ensure_built!
+          ::Moxml::Native::XAdES.verify(
+            document_native, key, **native_xades_verify_options(options)
+          )
+        rescue ::Moxml::Native::SignatureError => e
+          raise Moxml::Signature::SignatureKeyError, e.message
+        end
+
+        def xades_renew_digests(document_native, **options)
+          ensure_built!
+          ::Moxml::Native::XAdES.renew_digests(
+            document_native, **native_xades_renew_options(options)
+          )
+        end
+
+        def xades_verify_renewed_digests(document_native, **options)
+          ensure_built!
+          ::Moxml::Native::XAdES.verify_renewed_digests(
+            document_native, **native_xades_renewed_verify_options(options)
+          )
+        end
+
         # moxml-rs 0.1.31 CompileOptions hooks: the native XSD file/set
         # and XSLT compile faces accept the OASIS XML Catalog resolver
         # (and XSLT a base URI) directly instead of Ruby-side
@@ -145,6 +190,14 @@ module Moxml
         end
 
         def xslt_result_documents_supported?
+          true
+        end
+
+        def xslt_extension_functions_supported?
+          true
+        end
+
+        def xslt_typed_extension_functions_supported?
           true
         end
 
@@ -175,7 +228,23 @@ module Moxml
             raise Moxml::XPathError.new(error.message, expression: expression,
                                                        adapter: "Native")
           when ::Moxml::Native::CatalogError
-            raise Moxml::CatalogError, error.message
+            message = error.message
+            raise Moxml::CatalogError.new(
+              message,
+              reason: native_error_reason(message),
+              uri: native_error_location(message),
+            )
+          when ::Moxml::Native::XIncludeError
+            message = error.message
+            raise Moxml::XIncludeError.new(
+              message,
+              reason: native_error_reason(message),
+              href: native_error_location(message),
+            )
+          when ::Moxml::Native::XadesError
+            raise Moxml::Signature::XAdES::Error, error.message
+          when ::Moxml::Native::SignatureError
+            raise Moxml::Signature::SignatureKeyError, error.message
           when ::Moxml::Native::XsltError
             raise Moxml::XsltError, error.message
           when ::Moxml::Native::XsdError
@@ -186,6 +255,19 @@ module Moxml
           else
             raise Moxml::Error, error.message
           end
+        end
+
+        # Native catalog/XInclude error messages lead with the engine
+        # reason token (`unresolved_dtd: ...`) and end with the offending
+        # location in parentheses; recover the structured attributes for
+        # the facade error classes.
+        def native_error_reason(message)
+          token = message.to_s[/\A([a-z][a-z_]*):/, 1]
+          token&.to_sym
+        end
+
+        def native_error_location(message)
+          message.to_s[/\s\(([^()]*)\)\z/, 1]
         end
 
         # ---- parsing ----------------------------------------------------
@@ -259,6 +341,19 @@ module Moxml
           if options.key?(:allow_external_references)
             out[:allow_external_references] =
               options[:allow_external_references]
+          end
+          if options[:catalog]
+            out[:catalog] = native_resolver_for(options[:catalog])
+          end
+          if options.key?(:resolve_external)
+            out[:resolve_external] = options[:resolve_external] ? true : false
+          end
+          if options.key?(:xinclude)
+            out[:xinclude] = options[:xinclude] ? true : false
+          end
+          if options.key?(:untrusted_profile)
+            out[:untrusted_profile] =
+              options[:untrusted_profile] ? true : false
           end
           if options[:entities].is_a?(Hash)
             out[:entities] =
@@ -964,7 +1059,7 @@ module Moxml
             ::Moxml::Native::Xsd.compile_file(path.to_s)
           end
         rescue ::Moxml::Native::CatalogError => e
-          raise Moxml::CatalogError, e.message
+          translate_error(e)
         rescue ::Moxml::Native::XsdError => e
           raise Moxml::XSD::SchemaError.new(e.message, findings: [e.message])
         end
@@ -979,7 +1074,7 @@ module Moxml
             ::Moxml::Native::Xsd.compile_set(paths.map(&:to_s))
           end
         rescue ::Moxml::Native::CatalogError => e
-          raise Moxml::CatalogError, e.message
+          translate_error(e)
         rescue ::Moxml::Native::XsdError => e
           raise Moxml::XSD::SchemaError.new(e.message, findings: [e.message])
         end
@@ -1084,23 +1179,67 @@ module Moxml
             ::Moxml::Native::Stylesheet.compile(sheet_source.to_s)
           end
         rescue ::Moxml::Native::CatalogError => e
-          raise Moxml::CatalogError, e.message
+          translate_error(e)
         rescue ::Moxml::Native::XsltError => e
           raise Moxml::XsltError, "stylesheet compile failed: #{e.message}"
         end
 
-        def xslt_apply_string(sheet, document_native, params, documents: nil)
+        def xslt_apply_string(sheet, document_native, params, documents: nil,
+                              functions: nil, typed_functions: nil)
           options = { params: xslt_params(params) }
           options[:documents] = documents if documents
+          native_functions = native_xslt_functions(functions)
+          options[:functions] = native_functions if native_functions
+          native_typed = native_xslt_typed_functions(typed_functions)
+          options[:typed_functions] = native_typed if native_typed
           sheet.apply_to_string(document_native, **options)
         rescue ::Moxml::Native::XsltError => e
           raise Moxml::XsltError, "transform failed: #{e.message}"
         end
 
-        def xslt_apply_document(sheet, document_native, params)
-          sheet.apply_to(document_native, params: xslt_params(params))
+        def xslt_apply_document(sheet, document_native, params, functions: nil,
+                                typed_functions: nil)
+          options = { params: xslt_params(params) }
+          native_functions = native_xslt_functions(functions)
+          options[:functions] = native_functions if native_functions
+          native_typed = native_xslt_typed_functions(typed_functions)
+          options[:typed_functions] = native_typed if native_typed
+          sheet.apply_to(document_native, **options)
         rescue ::Moxml::Native::XsltError => e
           raise Moxml::XsltError, "transform failed: #{e.message}"
+        end
+
+        # Converts facade extension functions (array-argument callbacks
+        # with String returns) into the native transform-scoped
+        # registration shape (flat-argument callables + arity).
+        def native_xslt_functions(functions)
+          return nil if functions.nil? || functions.empty?
+
+          functions.each_with_object({}) do |(name, fn), out|
+            callable =
+              if fn.is_a?(Moxml::XSLT::ExtensionFunction) ||
+                  fn.respond_to?(:invoke)
+                ->(*args) { fn.invoke(args) }
+              else
+                fn
+              end
+            spec = { "callable" => callable }
+            if fn.respond_to?(:arity) && !fn.arity.nil?
+              spec["arity"] = fn.arity
+            end
+            out[name.to_s] = spec
+          end
+        end
+
+        # Converts facade TypedExtensionFunction declarations into the
+        # native binding's spec Hashes (namespace_uri/local_name/callback/
+        # arity/init).
+        def native_xslt_typed_functions(functions)
+          return nil if functions.nil? || functions.empty?
+
+          functions.values.map do |fn|
+            fn.is_a?(Moxml::XSLT::TypedExtensionFunction) ? fn.to_h : fn
+          end
         end
 
         # ---- schema-aware and streaming XSLT ---------------------------
@@ -1141,7 +1280,7 @@ module Moxml
             )
           end
         rescue ::Moxml::Native::CatalogError => e
-          raise Moxml::CatalogError, e.message
+          translate_error(e)
         rescue ::Moxml::Native::XsltError => e
           raise Moxml::XsltError, "schema-aware compile failed: #{e.message}"
         end
@@ -1170,6 +1309,153 @@ module Moxml
         # The facade hands XSLT params as the flat quoted list
         # (XSLT.quote_params); the native Stylesheet takes name => value
         # pairs with raw values.
+        # ---- native XAdES option shaping ------------------------------
+
+        def native_xades_sign_options(options)
+          out = {}
+          %i[certificate chain key_info validation_certificates
+             timestamp_provider archive_timestamp_provider].each do |key|
+            value = options[key]
+            next if value.nil?
+
+            out[key] =
+              if key == :key_info
+                native_xades_key_info(value)
+              else
+                value
+              end
+          end
+          %i[signature_id signed_properties_id qualifying_properties_id
+             unsigned_properties_id certificate_uri certificate_digest_method
+             canonicalization_method digest_method signature_method
+             reference_uri].each do |key|
+            out[key] = options[key] unless options[key].nil?
+          end
+          unless options[:signing_time].nil?
+            out[:signing_time] = native_xades_signing_time(options[:signing_time])
+          end
+          signature_context = options[:signature_context]
+          if signature_context.nil?
+            params = options[:signature_method_parameters]
+            if params.is_a?(Hash)
+              signature_context = params[:signature_context] ||
+                params["signature_context"]
+            end
+          end
+          out[:signature_context] = signature_context unless signature_context.nil?
+          if options.key?(:transforms) && !options[:transforms].nil?
+            out[:transforms] = Array(options[:transforms]).map do |transform|
+              transform.respond_to?(:algorithm) ? transform.algorithm : transform.to_s
+            end
+          end
+          if options.key?(:crls) && !options[:crls].nil?
+            out[:crls] = Array(options[:crls]).map { |crl| native_xades_crl_der(crl) }
+          end
+          if options.key?(:ocsp_responses) && !options[:ocsp_responses].nil?
+            out[:ocsp_responses] = Array(options[:ocsp_responses]).map do |response|
+              native_xades_ocsp_der(response)
+            end
+          end
+          out
+        end
+
+        def native_xades_verify_options(options)
+          out = {}
+          %i[profile tsa_certificates certificates signature_id].each do |key|
+            out[key] = options[key] unless options[key].nil?
+          end
+          out
+        end
+
+        def native_xades_renew_options(options)
+          out = {}
+          %i[digest_method canonicalization_method id signature_id resolver].each do |key|
+            out[key] = options[key] unless options[key].nil?
+          end
+          out
+        end
+
+        def native_xades_renewed_verify_options(options)
+          out = {}
+          %i[signature_id resolver].each do |key|
+            out[key] = options[key] unless options[key].nil?
+          end
+          out
+        end
+
+        def native_xades_signing_time(value)
+          if value.is_a?(String)
+            value
+          elsif value.respond_to?(:utc) && value.respond_to?(:strftime)
+            value.utc.strftime("%Y-%m-%dT%H:%M:%SZ")
+          else
+            value.to_s
+          end
+        end
+
+        def native_xades_crl_der(value)
+          return value.to_der if !value.is_a?(String) && value.respond_to?(:to_der)
+          return value.to_s.b unless defined?(::OpenSSL::X509::CRL)
+
+          ::OpenSSL::X509::CRL.new(value.to_s).to_der
+        end
+
+        def native_xades_ocsp_der(value)
+          return value.to_der if !value.is_a?(String) && value.respond_to?(:to_der)
+          return value.to_s.b unless defined?(::OpenSSL::OCSP::Response)
+
+          ::OpenSSL::OCSP::Response.new(value.to_s).to_der
+        end
+
+        def native_xades_key_info(key_info)
+          return key_info unless key_info.is_a?(::Moxml::Signature::Model::KeyInfo)
+
+          out = {}
+          out[:id] = key_info.id unless key_info.id.nil?
+          out[:key_name] = key_info.key_name unless key_info.key_name.nil?
+          if (x509 = key_info.x509_data)
+            data = {}
+            %i[certificates crls subject_name subject_key_id].each do |field|
+              value = x509.public_send(field)
+              data[field] = value unless value.nil? || (value.respond_to?(:empty?) && value.empty?)
+            end
+            if x509.issuer_serial
+              data[:issuer_serial] = {
+                issuer_name: x509.issuer_serial.issuer_name,
+                serial_number: x509.issuer_serial.serial_number,
+              }
+            end
+            if x509.digests && !x509.digests.empty?
+              data[:digests] = x509.digests.map do |digest|
+                { algorithm: digest.algorithm, digest: digest.digest }
+              end
+            end
+            data[:certificates] = data[:certificates].map(&:to_s) if data[:certificates]
+            data[:crls] = data[:crls].map(&:to_s) if data[:crls]
+            out[:x509_data] = data
+          end
+          if (key_value = key_info.key_value)
+            kv = {}
+            if (rsa = key_value.rsa_key_value)
+              kv[:rsa_key_value] = { modulus: rsa.modulus, exponent: rsa.exponent }
+            end
+            if (dsa = key_value.dsa_key_value)
+              kv[:dsa_key_value] = {
+                p: dsa.p, q: dsa.q, g: dsa.g, y: dsa.y,
+                j: dsa.j, seed: dsa.seed, pgen_counter: dsa.pgen_counter
+              }.compact
+            end
+            if (ec = key_value.ec_key_value)
+              kv[:ec_key_value] = {
+                named_curve_uri: ec.named_curve_uri,
+                public_key: ec.public_key,
+              }.compact
+            end
+            out[:key_value] = kv unless kv.empty?
+          end
+          out
+        end
+
         def xslt_params(params)
           return {} if params.nil? || params.empty?
 

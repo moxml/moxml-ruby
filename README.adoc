@@ -579,7 +579,9 @@ The typed-data handles expose the moxml-rs 0.1.31 engine faces directly:
 
 * `Moxml::Native.parse(xml, strict:, allow_doctype:, max_depth:,
   max_entity_expansion:, huge:, entity_mode:, entities:, base_uri:,
-  allow_external_references:, recover:)`; `parse_html` (WHATWG /
+  allow_external_references:, recover:, catalog:, resolve_external:,
+  xinclude:, untrusted_profile:)` (the moxml-rs 0.1.31 `ParseConfig`
+  hooks); `parse_html` (WHATWG /
   HTML4, scripting flag); `parse_fragment`;
   `parse_html_fragment(context_tag:, scripting:)`; `parse_diagnostics`
   and `parse_errors` (recover mode); `version` / `moxml_rs_version`.
@@ -613,7 +615,14 @@ The typed-data handles expose the moxml-rs 0.1.31 engine faces directly:
   `compile_with_options` / `compile_file_with_options` (`base_uri:`,
   `catalog:` from moxml-rs 0.1.31 `CompileOptions`),
   `apply_to_string` / `apply_to` / `apply` (Document result) with
-  top-level params and Ruby extension functions, `stream_records`
+  top-level params and Ruby extension functions, typed extension
+  functions (`typed_functions:` / `functions:`; `FunctionCall` and
+  `FunctionNode` callbacks with typed arguments, node-set/sequence
+  carriers, focus/`current()`, namespace resolution, per-transform
+  state, typed returns and `ExtensionError` codes; aliases
+  `apply_with_functions`, `apply_with_typed_functions`,
+  `apply_to_string_with_functions`,
+  `apply_to_string_with_typed_functions`), `stream_records`
   (record-window streaming), `xsl:result-document` collection
   (`apply_to_string(documents: hash)` filling href => serialized, and
   `apply_to_string_with_documents` returning `{output:, documents:}`),
@@ -633,7 +642,9 @@ The typed-data handles expose the moxml-rs 0.1.31 engine faces directly:
   `prefer`/`no_network`/`allow_local_files`/`cache`/`policy`,
   `with_resource_loader` / `has_resource_loader?` host loader,
   `XML_CATALOG_FILES`, pre-parsed `CatalogDocument`/`CatalogEntry`,
-  `Catalog.clear_cache`/`cache_len`), `Catalog::Composition`
+  `Catalog.clear_cache`/`cache_len`), `Catalog::Preprocessor` (`new`,
+  `process(xml, base_uri:)` over the engine external-DTD/entity
+  preprocessor), `Catalog::Composition`
   (`prepare_xsd` -> `PreparedXsd` with `root_paths`/`root_sources`/
   `root_locations`, `prepare_xslt`) and `Moxml::Native::URIUtils`;
   `Moxml::Native::XInclude.process` (`parse="xml"|"text"`, xpointer,
@@ -668,6 +679,14 @@ The typed-data handles expose the moxml-rs 0.1.31 engine faces directly:
   `from_spki_der`, RSA/ECDSA component constructors), `Signature.sign`,
   `sign_and_attach`, `verify` (per-signature codes, coverage,
   reference results, key map, SignatureContext), `parse_signature`.
+* XAdES (`Moxml::Native::XAdES`, also aliased as
+  `Moxml::Native::Signature::XAdES`): `Profile` (`normalize`, `label`,
+  `level`, `at_least?`, `detect`, `B_B`/`B_T`/`B_LT`/`B_LTA`),
+  `Certificate` (`from_der`/`from_pem`/`from_bytes`, DER/issuer/subject/
+  SPKI/SKI/IssuerAndSerialV2 accessors), `TimestampToken` (`parse`,
+  fields, `message_imprint_valid?`, `signature_valid?`), `sign`,
+  `verify`, `renew_digests`, `build_renewed_digests_v2` and
+  `verify_renewed_digests` over moxml-rs 0.1.31 `signature::xades`.
 * Formats: `JSON` (strict duplicate rejection, raw token spans, JSON
   Lines, non-finite/duplicate policies, serializer primitives), `YAML`
   (values, multi-document streams, document model with tags/anchors/
@@ -697,11 +716,11 @@ engine parity gaps; nothing is reimplemented in Ruby in the meantime:
 
 * XSLT 2.0/3.0 also keeps the pure-Ruby reference lane
   (`Moxml::XSLT2`); on the native adapter, engine-backed XSLT covers
-  1.0–3.0 with schema-aware compilation, streaming mode and
-  `xsl:result-document` collection. The engine reports
-  `typed_extension_functions: true`, but Ruby callbacks for typed
-  (node-set/sequence/state/focus) extension functions are not bound yet
-  (string-valued per-call functions remain served); the wasm lane is
+  1.0–3.0 with schema-aware compilation, streaming mode,
+  `xsl:result-document` collection and the full moxml-rs 0.1.31 typed
+  extension-function callback surface (string-valued callbacks also run
+  on the native adapter; nokogiri/leptris still raise for XSLT 1.0
+  extension functions, leptris/leptris#2693). The wasm lane is
   engine-side (moxml/moxml-rs#139).
 * XPath 2.0/3.1 runs through the moxml-rs engine lane on the native
   adapter; 0.1.31 decodes sequence-valued entries, function items and
@@ -711,15 +730,17 @@ engine parity gaps; nothing is reimplemented in Ruby in the meantime:
   `Moxml::XPath2` lane is unchanged on every adapter.
 * XML Encryption content ciphers (AES-GCM/CBC), AES KeyWrap, ECDH-ES and
   ML-KEM key transport remain blocked on owner-gated dependency approval
-  (moxml/moxml-rs#137); XAdES profiles are implemented in moxml-rs 0.1.31
-  (moxml/moxml-rs#138) but not yet bound in the Ruby native extension
-  (the pure-Ruby `Moxml::Signature::XAdES` lane runs over any adapter).
+  (moxml/moxml-rs#137). XAdES profiles are bound over moxml-rs 0.1.31
+  (`Moxml::Native::XAdES`, and `Moxml::Signature::XAdES` delegates to
+  the engine on the `:native` adapter); moxml-rs 0.1.31 `Key` does not
+  carry Ed25519/Ed448 material, so those keys remain unsupported on the
+  native XAdES lane (the pure-Ruby lane covers them on other adapters).
 * moxml-rs 0.1.31 catalog wiring is exposed through the XSD/XSLT
-  `CompileOptions` hooks, `Catalog::Composition`/`PreparedXsd` and the
-  resolver host resource loader; parse-time `ParseConfig` catalog /
-  `resolve_external` / `xinclude` / `untrusted_profile` wiring and
-  `Catalog::Preprocessor` are not bound yet (the facade continues to use
-  its Ruby preprocessor and XInclude face).
+  `CompileOptions` hooks, `Catalog::Composition`/`PreparedXsd`, the
+  resolver host resource loader and `Catalog::Preprocessor`; the native
+  parse face and `Context#parse` pass `ParseConfig` `catalog:`,
+  `resolve_external:`, `xinclude:` and `untrusted_profile:` directly to
+  the engine (no Ruby preprocessor/XInclude re-run on that lane).
 * The unified five-format model (`Moxml::Formats` today calls
   yeptris/teptris directly) remains on the Ruby/engine lane.
 * `Moxml::Reader` and `iterparse` are bridged on the native adapter:
