@@ -1021,5 +1021,20 @@ RSpec.describe "Ractor safety" do
       RUBY
       expect(out).to include("RACTOR_OK"), "subprocess output:\n#{out}"
     end
+
+    it "parses JSON and YAML format faces in worker Ractors after preload_for_ractors!" do
+      out = run_ractor_script(<<~'RUBY')
+        require "moxml"
+        Moxml.preload_for_ractors!
+        workers = [
+          Ractor.new { Moxml::JSON.parse('{"a":1}')["a"] },
+          Ractor.new { Moxml::YAML.parse("a: 1")["a"] },
+        ]
+        values = workers.map { |w| w.respond_to?(:value) ? w.value : w.take }
+        abort "bad format worker results: #{values.inspect}" unless values == [1, 1]
+        puts "RACTOR_OK"
+      RUBY
+      expect(out).to include("RACTOR_OK"), "subprocess output:\n#{out}"
+    end
   end
 end
