@@ -9,6 +9,17 @@ existing XML Signature engine (`Moxml::Signature`), so every adapter
 No network access is performed by `sign` or `verify`: timestamp tokens,
 certificates, CRLs and OCSP responses are injected by the caller.
 
+On the `:native` adapter (`Moxml.new(:native)`), the facade delegates
+XAdES signing, verification, renewal and timestamp-token verification to
+the moxml-rs 0.1.31 `signature::xades` engine; results still expose the
+same facade models and result classes described below. The engine also
+has a direct binding under `Moxml::Native::XAdES` (aliased as
+`Moxml::Native::Signature::XAdES`): `Profile`, `Certificate`,
+`TimestampToken`, `sign`, `verify`, `renew_digests`,
+`build_renewed_digests_v2` and `verify_renewed_digests`. moxml-rs
+0.1.31 `Key` carries RSA, ECDSA, DSA and PQ key material, not
+Ed25519/Ed448; use a non-native adapter for EdDSA signing keys.
+
 ## Signing and verifying
 
 ```ruby

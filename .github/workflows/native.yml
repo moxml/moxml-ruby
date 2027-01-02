@@ -49,6 +49,9 @@ jobs:
             spec/moxml/native_features_spec.rb \
             spec/moxml/native_parity_binding_spec.rb \
             spec/moxml/native_differential_spec.rb \
+            spec/moxml/native_parse_config_spec.rb \
+            spec/moxml/native_xades_spec.rb \
+            spec/moxml/xslt/typed_extension_functions_spec.rb \
             spec/moxml/adapter/native_spec.rb \
             spec/moxml/adapter_registry_spec.rb \
             spec/moxml/capabilities_spec.rb

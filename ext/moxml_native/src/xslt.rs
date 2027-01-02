@@ -253,8 +253,20 @@ fn transform_options(ruby: &Ruby, opts: &Opts) -> Result<TransformOptions, Error
     }
     if let Some(value) = opts.get("functions") {
         if !value.is_nil() {
-            let functions = crate::extension_functions_from_ruby(ruby, Some(value))?;
-            out = out.with_functions(&functions);
+            if crate::typed_xslt::looks_like_typed_functions(ruby, value)? {
+                let functions =
+                    crate::typed_xslt::typed_functions_from_ruby(ruby, Some(value))?;
+                out = out.with_typed_functions(&functions);
+            } else {
+                let functions = crate::extension_functions_from_ruby(ruby, Some(value))?;
+                out = out.with_functions(&functions);
+            }
+        }
+    }
+    if let Some(value) = opts.get("typed_functions") {
+        if !value.is_nil() {
+            let functions = crate::typed_xslt::typed_functions_from_ruby(ruby, Some(value))?;
+            out = out.with_typed_functions(&functions);
         }
     }
     Ok(out)
@@ -429,8 +441,20 @@ fn stream_records_on(ruby: &Ruby, sheet: &Stylesheet, args: &[Value]) -> Result<
     }
     if let Some(value) = opts.get("functions") {
         if !value.is_nil() {
-            let functions = crate::extension_functions_from_ruby(ruby, Some(value))?;
-            streamer = streamer.with_functions(&functions);
+            if crate::typed_xslt::looks_like_typed_functions(ruby, value)? {
+                let functions =
+                    crate::typed_xslt::typed_functions_from_ruby(ruby, Some(value))?;
+                streamer = streamer.with_typed_functions(&functions);
+            } else {
+                let functions = crate::extension_functions_from_ruby(ruby, Some(value))?;
+                streamer = streamer.with_functions(&functions);
+            }
+        }
+    }
+    if let Some(value) = opts.get("typed_functions") {
+        if !value.is_nil() {
+            let functions = crate::typed_xslt::typed_functions_from_ruby(ruby, Some(value))?;
+            streamer = streamer.with_typed_functions(&functions);
         }
     }
     if let Some(prolog) = opts.opt_string("prolog")? {
@@ -846,6 +870,22 @@ pub(crate) fn init(ruby: &Ruby, native: &magnus::RModule) -> Result<(), Error> {
     )?;
     stylesheet.define_method("apply", method!(stylesheet_apply_to, -1))?;
     stylesheet.define_method("apply_to", method!(stylesheet_apply_to, -1))?;
+    stylesheet.define_method(
+        "apply_to_string_with_functions",
+        method!(stylesheet_apply_to_string, -1),
+    )?;
+    stylesheet.define_method(
+        "apply_to_string_with_typed_functions",
+        method!(stylesheet_apply_to_string, -1),
+    )?;
+    stylesheet.define_method(
+        "apply_with_functions",
+        method!(stylesheet_apply_to, -1),
+    )?;
+    stylesheet.define_method(
+        "apply_with_typed_functions",
+        method!(stylesheet_apply_to, -1),
+    )?;
     stylesheet.define_method("stream_records", method!(stylesheet_stream_records, -1))?;
     stylesheet.define_method("is_schema_aware?", method!(stylesheet_is_schema_aware, 0))?;
     stylesheet.define_method("schema_aware?", method!(stylesheet_is_schema_aware, 0))?;
@@ -878,6 +918,22 @@ pub(crate) fn init(ruby: &Ruby, native: &magnus::RModule) -> Result<(), Error> {
     )?;
     schema_aware.define_method("apply", method!(schema_aware_apply_to, -1))?;
     schema_aware.define_method("apply_to", method!(schema_aware_apply_to, -1))?;
+    schema_aware.define_method(
+        "apply_to_string_with_functions",
+        method!(schema_aware_apply_to_string, -1),
+    )?;
+    schema_aware.define_method(
+        "apply_to_string_with_typed_functions",
+        method!(schema_aware_apply_to_string, -1),
+    )?;
+    schema_aware.define_method(
+        "apply_with_functions",
+        method!(schema_aware_apply_to, -1),
+    )?;
+    schema_aware.define_method(
+        "apply_with_typed_functions",
+        method!(schema_aware_apply_to, -1),
+    )?;
     schema_aware.define_method("stream_records", method!(schema_aware_stream_records, -1))?;
     schema_aware.define_method(
         "check_streamable",

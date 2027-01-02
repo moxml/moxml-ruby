@@ -16,8 +16,10 @@ mod formats;
 mod reader;
 mod schema;
 mod sig;
+mod typed_xslt;
 mod writer;
 mod xpath2;
+mod xades;
 mod xslt;
 
 use std::collections::HashMap;
@@ -410,13 +412,55 @@ pub(crate) fn parse_with_opts(
             config.entities = convert::hash_to_strings(value)?;
         }
     }
+    if let Some(value) = opts.get("catalog") {
+        if let Some(resolver) = crate::catalog::resolver_from_value(ruby, value)? {
+            config.catalog = Some(resolver);
+        }
+    }
+    if let Some(value) = opts.opt_bool("resolve_external")? {
+        config.resolve_external = Some(value);
+    }
+    if let Some(true) = opts.opt_bool("untrusted_profile")? {
+        config.untrusted_profile = true;
+    }
+    let xinclude_requested = opts.bool("xinclude", false)?;
+    config.xinclude = xinclude_requested;
 
-    let doc = Document::parse_with_config(xml.as_bytes(), &config)
-        .map_err(|error| parse_error(ruby, error))?;
+    let doc = match Document::parse_with_config(xml.as_bytes(), &config) {
+        Ok(doc) => doc,
+        Err(MoxmlError::XInclude(_)) if xinclude_requested && !config.untrusted_profile => {
+            // The ParseConfig path stringifies XInclude failures. Reparse
+            // without XInclude (the document itself was valid) and run
+            // the engine XInclude pass directly so the typed Ruby error
+            // keeps the reason and href.
+            let mut plain = config.clone();
+            plain.xinclude = false;
+            let mut doc = Document::parse_with_config(xml.as_bytes(), &plain)
+                .map_err(|error| parse_config_error(ruby, error))?;
+            let mut options = moxml::xinclude::XIncludeOptions::new();
+            if let Some(resolver) = &config.catalog {
+                options = options.with_resolver(resolver.clone());
+            }
+            if let Some(base_uri) = &config.base_uri {
+                options = options.with_base_uri(base_uri.clone());
+            }
+            moxml::xinclude::process_with_options(&mut doc, &options)
+                .map_err(|error| crate::catalog::xinclude_error(ruby, error))?;
+            doc
+        }
+        Err(error) => return Err(parse_config_error(ruby, error)),
+    };
     Ok(DocumentHandle::from_document(
         doc,
         Some(xml.as_bytes().to_vec()),
     ))
+}
+
+fn parse_config_error(ruby: &Ruby, error: MoxmlError) -> Error {
+    match &error {
+        MoxmlError::Catalog(_) | MoxmlError::XInclude(_) => convert::moxml_error(ruby, error),
+        _ => parse_error(ruby, error),
+    }
 }
 
 // ---- option helpers shared with the feature modules ---------------------
@@ -505,6 +549,13 @@ pub(crate) fn set_attribute_resolved(
         if prefix.is_empty() || local.is_empty() {
             return Err(MoxmlError::InvalidName(name.into()));
         }
+        if prefix == "xml" {
+            return doc.set_attribute(
+                id,
+                QName::ns(Some(prefix), local, "http://www.w3.org/XML/1998/namespace"),
+                value,
+            );
+        }
         let uri = doc
             .in_scope_namespaces(id)?
             .into_iter()
@@ -522,6 +573,13 @@ pub(crate) fn resolve_qname(doc: &Document, scope: Option<NodeId>, name: &str) -
     if let Some((prefix, local)) = name.split_once(':') {
         if prefix.is_empty() || local.is_empty() {
             return Err(MoxmlError::InvalidName(name.into()));
+        }
+        if prefix == "xml" {
+            return Ok(QName::ns(
+                Some(prefix),
+                local,
+                "http://www.w3.org/XML/1998/namespace",
+            ));
         }
         let scope_id = match scope {
             Some(id) => id,
@@ -787,7 +845,7 @@ pub(crate) fn extension_functions_from_ruby(
     Ok(out)
 }
 
-fn parse_arity(ruby: &Ruby, value: Value) -> Result<moxml::extension::Arity, Error> {
+pub(crate) fn parse_arity(ruby: &Ruby, value: Value) -> Result<moxml::extension::Arity, Error> {
     use moxml::extension::Arity;
     if let Some(sym) = Symbol::from_value(value) {
         match sym.name()?.as_ref() {
@@ -804,6 +862,18 @@ fn parse_arity(ruby: &Ruby, value: Value) -> Result<moxml::extension::Arity, Err
             (Some(Ok(min)), Some(Ok(max))) => return Ok(Arity::range(min, max)),
             _ => {}
         }
+    }
+    if let Some(range) = magnus::Range::from_value(value) {
+        let exclusive: bool = range.funcall("exclude_end?", ()).unwrap_or(false);
+        if exclusive {
+            return Err(Error::new(
+                ruby.exception_arg_error(),
+                "extension function arity range must be inclusive",
+            ));
+        }
+        let min: usize = range.funcall("begin", ())?;
+        let max: usize = range.funcall("end", ())?;
+        return Ok(Arity::range(min, max));
     }
     Err(Error::new(
         ruby.exception_arg_error(),
@@ -3051,8 +3121,11 @@ fn node_set_name(ruby: &Ruby, rb_self_value: Value, name: String) -> Result<Stri
         _ => {
             let id = rb_self.arena_id(ruby)?;
             let mut state = lock_doc(&rb_self.doc);
-            let parent = state.doc.parent(id).ok().flatten();
-            let qname = resolve_qname(&state.doc, parent, &name)
+            // Resolve the qualified name in this element's own in-scope
+            // namespaces (its own declarations plus ancestors): a
+            // namespace declared on the element before renaming it is
+            // already in scope here.
+            let qname = resolve_qname(&state.doc, Some(id), &name)
                 .map_err(|error| moxml_error(ruby, error))?;
             state
                 .doc
@@ -3913,6 +3986,8 @@ fn init(ruby: &Ruby) -> Result<(), Error> {
     xpath2::init(ruby, &native)?;
     encryption::init(ruby, &native)?;
     xslt::init(ruby, &native)?;
+    typed_xslt::init(ruby, &native)?;
+    xades::init(ruby, &native)?;
 
     Ok(())
 }

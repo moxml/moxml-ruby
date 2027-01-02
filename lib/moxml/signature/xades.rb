@@ -36,12 +36,18 @@ module Moxml
       autoload :VerificationResult, "moxml/signature/xades/verification_result"
       autoload :TimestampVerification,
                "moxml/signature/xades/verification_result"
+      autoload :NativeBridge, "moxml/signature/xades/native_bridge"
 
       class << self
         # Sign `document` with an XAdES baseline profile. The ds:Signature
         # (with ds:Object/xades:QualifyingProperties) is appended to the
         # document root. Returns a SigningResult.
         def sign(context:, document:, key:, profile: :xades_b_b, **options)
+          profile = Profile.normalize(profile)
+          if NativeBridge.native?(context)
+            return NativeBridge.sign(context, document, key, profile, options)
+          end
+
           Signer.new(
             context: context, document: document, key: key,
             profile: profile, **options
@@ -52,6 +58,11 @@ module Moxml
         # detected profile level. Returns a VerificationResult; no
         # network access is performed.
         def verify(context:, document:, key: nil, profile: nil, **options)
+          profile = Profile.normalize(profile) unless profile.nil?
+          if NativeBridge.native?(context) && options[:key_map].nil?
+            return NativeBridge.verify(context, document, key, profile, options)
+          end
+
           Verifier.new(
             context: context, document: document, key: key,
             profile: profile, **options
@@ -62,6 +73,10 @@ module Moxml
         # signed archive signature, migrating detached Manifest objects to
         # a newer digest algorithm without invalidating the signature.
         def renew_digests(context:, document:, **options)
+          if NativeBridge.native?(context)
+            return NativeBridge.renew_digests(context, document, options)
+          end
+
           Renewal.add_renewed_digests_v2(
             context: context, document: document, **options,
           )
@@ -71,6 +86,10 @@ module Moxml
         # Reference matching and, when resolver: is supplied, recomputed
         # detached-object digests). No network access is performed.
         def verify_renewed_digests(context:, document:, **options)
+          if NativeBridge.native?(context)
+            return NativeBridge.verify_renewed_digests(context, document, options)
+          end
+
           Renewal.verify(context: context, document: document, **options)
         end
       end

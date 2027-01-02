@@ -9,7 +9,8 @@ use magnus::{
 };
 use moxml::catalog::resolver::{cache_len, clear_cache};
 use moxml::catalog::{
-    CatalogDocument, Composition, Entry, EntryKind, Prefer, PreparedXsd, Resolver, URIUtils,
+    CatalogDocument, Composition, Entry, EntryKind, Prefer, PreparedXsd, Preprocessor, Resolver,
+    URIUtils,
 };
 use moxml::document::{NodeId, ParserPolicy};
 use moxml::namespace_fixup;
@@ -29,7 +30,7 @@ pub(crate) fn catalog_error(ruby: &Ruby, error: moxml::catalog::CatalogError) ->
     convert::class_error(ruby, "Moxml::Native::CatalogError", message)
 }
 
-fn xinclude_error(ruby: &Ruby, error: XIncludeError) -> Error {
+pub(crate) fn xinclude_error(ruby: &Ruby, error: XIncludeError) -> Error {
     let reason = error.reason().as_str();
     let message = match error.href() {
         Some(href) => format!("{reason}: {} ({href})", error.message()),
@@ -731,6 +732,57 @@ fn catalog_entry_to_h(ruby: &Ruby, rb_self_value: Value) -> Result<RHash, Error>
     Ok(hash)
 }
 
+// ---- Catalog::Preprocessor ------------------------------------------------
+
+#[magnus::wrap(class = "Moxml::Native::Catalog::Preprocessor", free_immediately)]
+pub(crate) struct PreprocessorHandle {
+    inner: SendBox<parking_lot::Mutex<Preprocessor>>,
+}
+
+fn preprocessor_self<'a>(ruby: &Ruby, value: Value) -> Result<&'a PreprocessorHandle, Error> {
+    TryConvert::try_convert(value).map_err(|_| {
+        Error::new(
+            ruby.exception_type_error(),
+            "expected a Moxml::Native::Catalog::Preprocessor",
+        )
+    })
+}
+
+fn preprocessor_new(ruby: &Ruby, resolver_value: Value) -> Result<PreprocessorHandle, Error> {
+    let resolver = resolver_from_value(ruby, resolver_value)?.ok_or_else(|| {
+        Error::new(
+            ruby.exception_arg_error(),
+            "expected a Moxml::Native::Resolver",
+        )
+    })?;
+    Ok(PreprocessorHandle {
+        inner: SendBox(parking_lot::Mutex::new(Preprocessor::new(resolver))),
+    })
+}
+
+fn preprocessor_process(
+    ruby: &Ruby,
+    rb_self_value: Value,
+    args: &[Value],
+) -> Result<String, Error> {
+    let args = scan_args::<(String,), (Option<Value>,), (), (), RHash, ()>(args)?;
+    let (xml,): (String,) = args.required;
+    let (positional_base,): (Option<Value>,) = args.optional;
+    let opts = Opts::from_ruby(ruby, args.keywords)?;
+    let base_uri = match opts.opt_string("base_uri")? {
+        Some(base) => Some(base),
+        None => match positional_base {
+            Some(value) => convert::opt_string_value(value)?,
+            None => None,
+        },
+    };
+    let handle = preprocessor_self(ruby, rb_self_value)?;
+    let mut guard = handle.inner.0.lock();
+    guard
+        .process(&xml, base_uri.as_deref())
+        .map_err(|error| catalog_error(ruby, error))
+}
+
 // ---- Catalog::Composition / PreparedXsd -----------------------------------
 
 #[magnus::wrap(class = "Moxml::Native::Catalog::Composition", free_immediately)]
@@ -1252,6 +1304,10 @@ pub(crate) fn init(ruby: &Ruby, native: &magnus::RModule) -> Result<(), Error> {
     let catalog = native.define_module("Catalog")?;
     catalog.define_module_function("clear_cache", function!(catalog_clear_cache, 0))?;
     catalog.define_module_function("cache_len", function!(catalog_cache_len, 0))?;
+
+    let preprocessor = catalog.define_class("Preprocessor", ruby.class_object())?;
+    preprocessor.define_singleton_method("new", function!(preprocessor_new, 1))?;
+    preprocessor.define_method("process", method!(preprocessor_process, -1))?;
 
     let composition = catalog.define_class("Composition", ruby.class_object())?;
     composition.define_singleton_method("new", function!(composition_new, 1))?;

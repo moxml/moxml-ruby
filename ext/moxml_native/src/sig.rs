@@ -17,7 +17,7 @@ fn sig_err(ruby: &Ruby, error: SignatureError) -> Error {
     convert::class_error(ruby, "Moxml::Native::SignatureError", error.to_string())
 }
 
-fn bytes_of(value: Value) -> Result<Vec<u8>, Error> {
+pub(crate) fn bytes_of(value: Value) -> Result<Vec<u8>, Error> {
     if let Some(string) = RString::from_value(value) {
         return Ok(unsafe { string.as_slice().to_vec() });
     }
@@ -182,7 +182,7 @@ fn key_of(value: Option<Value>) -> Result<Option<&'static Key>, Error> {
     }
 }
 
-fn signature_hash(
+pub(crate) fn signature_hash(
     ruby: &Ruby,
     signature: &moxml::signature::Signature,
 ) -> Result<RHash, Error> {

@@ -485,6 +485,42 @@ module Moxml
                 "XSD validation requires an adapter with an XSD engine"
         end
 
+        # Whether the adapter's parse face accepts the moxml-rs
+        # ParseConfig hooks (catalog:, resolve_external:, xinclude:,
+        # untrusted_profile:) directly instead of Ruby-side catalog
+        # preprocessing and XInclude processing.
+        def parse_config_supported?
+          false
+        end
+
+        # Whether the adapter exposes the native XAdES engine
+        # (signature::xades: sign/verify/renew_digests/timestamp parsing).
+        def xades_supported?
+          false
+        end
+
+        # Native XAdES hooks: document_native is the adapter's native
+        # document handle; options mirror Moxml::Signature::XAdES.
+        def xades_sign(_document_native, _key, **_options)
+          raise Moxml::NotImplementedError,
+                "XAdES signing requires an adapter with the native XAdES engine"
+        end
+
+        def xades_verify(_document_native, _key = nil, **_options)
+          raise Moxml::NotImplementedError,
+                "XAdES verification requires an adapter with the native XAdES engine"
+        end
+
+        def xades_renew_digests(_document_native, **_options)
+          raise Moxml::NotImplementedError,
+                "XAdES renewal requires an adapter with the native XAdES engine"
+        end
+
+        def xades_verify_renewed_digests(_document_native, **_options)
+          raise Moxml::NotImplementedError,
+                "XAdES renewal verification requires an adapter with the native XAdES engine"
+        end
+
         # Whether native XSD file/set compilation accepts the engine's
         # 0.1.31 CompileOptions hooks (catalog:). Adapters that return
         # true receive catalog: on xsd_compile_file/xsd_compile_set
@@ -550,6 +586,18 @@ module Moxml
         # Whether native XSLT compilation accepts the engine's 0.1.31
         # CompileOptions hooks (base_uri:, catalog:).
         def xslt_compile_options?
+          false
+        end
+
+        # Whether the native XSLT lane accepts string-valued extension
+        # functions (functions:) on xslt_apply_string/document.
+        def xslt_extension_functions_supported?
+          false
+        end
+
+        # Whether the native XSLT lane accepts typed extension functions
+        # (typed_functions:) with node-set/focus/state callbacks.
+        def xslt_typed_extension_functions_supported?
           false
         end
 
