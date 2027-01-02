@@ -65,11 +65,17 @@ module Moxml
       end
     end
 
-    # Serializes a Ruby value to YAML text.
-    def serialize(value)
+    # Serializes a Ruby value to YAML text. +header: true+ emits the
+    # canonical document-start header (`---`) through the engine
+    # emitter — byte-identical to
+    # `Yeptris::YAML.dump(value, header: true)` (top-level nil is the
+    # canonical `"--- \n"` document, root scalars `"--- abc\n"`);
+    # the default keeps the round-trip bytes without a header
+    # (moxml-ruby#1033).
+    def serialize(value, header: false)
       engine = Formats.yeptris
       begin
-        engine::YAML.dump(value)
+        engine::YAML.dump(value, header: header)
       rescue ::Yeptris::Error, ArgumentError, ::EncodingError => e
         raise Formats.serialization_error(:yaml, e)
       end

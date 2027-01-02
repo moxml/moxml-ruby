@@ -79,6 +79,157 @@ RSpec.describe "Moxml::JSON format face (moxml#941)" do
     end
   end
 
+  describe ".serialize_pretty" do
+    let(:corpus) do
+      {
+        "nested object" => { "a" => [1, 2], "b" => { "c" => true } },
+        "empty containers" => { "o" => {}, "a" => [] },
+        "unicode and escapes" => { "k" => "café", "q" => "a\n\"b\"\\" },
+        "numbers" => [0, -1, 1.5, 1e20, 123456789012345678901234567890],
+        "root array" => [1, "two", nil, false],
+        "root string" => "abc",
+        "root null" => nil,
+        "root true" => true,
+      }
+    end
+
+    it "emits pretty JSON with no trailing newline" do
+      expect(Moxml::JSON.serialize_pretty({ "a" => [1, 2] }))
+        .to eq("{\n  \"a\": [\n    1,\n    2\n  ]\n}")
+    end
+
+    it "is byte-identical to serialize_with(pretty: true) across values" do
+      indents = ["  ", "\t", "    "]
+
+      corpus.each do |name, value|
+        indents.each do |indent|
+          expect(Moxml::JSON.serialize_pretty(value, indent: indent))
+            .to eq(
+              Moxml::JSON.serialize_with(
+                value, pretty: true, indent: indent
+              ),
+            ), "#{name} (indent #{indent.inspect})"
+        end
+        expect(Moxml::JSON.serialize_pretty(value))
+          .to eq(Moxml::JSON.serialize_with(value, pretty: true)), name
+      end
+    end
+
+    it "matches the engine per-node pretty dump for in-depth documents" do
+      engine = Moxml::Formats.yeptris
+
+      corpus.each do |name, value|
+        expected = engine::JSON.dump(value, pretty: true, indent: "  ")
+
+        expect(Moxml::JSON.serialize_pretty(value)).to eq(expected), name
+      end
+    end
+
+    it "routes serialize_with(pretty: :document) through the same lane" do
+      value = { "a" => [1, 2], "b" => { "c" => true } }
+
+      expect(
+        Moxml::JSON.serialize_with(value, pretty: :document,
+                                          indent: "    "),
+      ).to eq(Moxml::JSON.serialize_pretty(value, indent: "    "))
+    end
+
+    it "applies the non-finite policy before the document lane" do
+      value = { "n" => Float::NAN, "i" => [Float::INFINITY] }
+
+      expect { Moxml::JSON.serialize_pretty(value) }
+        .to raise_error(Moxml::FormatSerializationError) { |error|
+          expect(error.format).to eq(:json)
+          expect(error.path).to eq("$.n")
+        }
+      expect(Moxml::JSON.serialize_pretty(value, non_finite: :null))
+        .to eq(
+          Moxml::JSON.serialize_with(value, pretty: true, non_finite: :null),
+        )
+      expect(Moxml::JSON.serialize_pretty(Float::NAN, non_finite: :null))
+        .to eq("null")
+      expect { Moxml::JSON.serialize_pretty(1, non_finite: :maybe) }
+        .to raise_error(ArgumentError, /non_finite/)
+      expect { Moxml::JSON.serialize_pretty(Object.new) }
+        .to raise_error(Moxml::FormatSerializationError) { |error|
+          expect(error.format).to eq(:json)
+        }
+    end
+
+    it "falls back to the per-node walk beyond the document depth limit" do
+      engine = Moxml::Formats.yeptris
+      value = []
+      deepest = value
+      256.times do
+        child = []
+        deepest << child
+        deepest = child
+      end
+
+      expect { engine::Document.parse_json(engine::JSON.dump(value)) }
+        .to raise_error(engine::ParseError)
+      expect(Moxml::JSON.serialize_pretty(value))
+        .to eq(Moxml::JSON.serialize_with(value, pretty: true))
+    end
+
+    it "detects the engine's document pretty API" do
+      absent = Module.new
+      partial_document = Module.new do
+        def self.parse_json(_source)
+          nil
+        end
+      end
+      complete_document = Module.new do
+        def self.parse_json(_source)
+          nil
+        end
+
+        define_method(:serialize_json_pretty) do |_indent|
+          nil
+        end
+      end
+      partial = Module.new { const_set(:Document, partial_document) }
+      complete = Module.new { const_set(:Document, complete_document) }
+
+      expect(Moxml::JSON.document_pretty_api?(absent)).to be(false)
+      expect(Moxml::JSON.document_pretty_api?(partial)).to be(false)
+      expect(Moxml::JSON.document_pretty_api?(complete)).to be(true)
+    end
+
+    it "falls back to the per-node walk without the document API" do
+      value = { "a" => [1, 2] }
+      allow(Moxml::JSON).to receive(:document_pretty_api?).and_return(false)
+
+      expect(Moxml::JSON.serialize_pretty(value))
+        .to eq(Moxml::JSON.serialize_with(value, pretty: true))
+    end
+
+    it "releases the engine document after a successful emit" do
+      engine = Moxml::Formats.yeptris
+      document = instance_double(engine::Document)
+      allow(document).to receive(:serialize_json_pretty).and_return("{\n}\n")
+      allow(engine::Document).to receive(:parse_json).and_return(document)
+      expect(document).to receive(:free)
+
+      expect(Moxml::JSON.serialize_pretty({ "a" => 1 })).to eq("{\n}")
+    end
+
+    it "maps a document-writer refusal and still frees the document" do
+      engine = Moxml::Formats.yeptris
+      document = instance_double(engine::Document)
+      allow(document).to receive(:serialize_json_pretty)
+        .and_raise(engine::Error, "boom")
+      allow(engine::Document).to receive(:parse_json).and_return(document)
+      expect(document).to receive(:free)
+
+      expect { Moxml::JSON.serialize_pretty({ "a" => 1 }) }
+        .to raise_error(Moxml::FormatSerializationError) { |error|
+          expect(error.format).to eq(:json)
+          expect(error.message).to include("boom")
+        }
+    end
+  end
+
   describe "parse errors" do
     it "carries the byte offset and derived line/column" do
       expect { Moxml::JSON.parse("{\n  \"a\": 1,\n  \"b\": \n}") }

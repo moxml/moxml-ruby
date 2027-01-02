@@ -1390,8 +1390,9 @@ Moxml.serialize_toml({"title" => "Example"})
 ----
 
 The module faces are `Moxml::YAML` (`parse`, `parse_stream`,
-`serialize`, `document`), `Moxml::JSON` (`parse`, `serialize`,
-`serialize_with` for pretty output) and `Moxml::TOML` (`parse`,
+`serialize` — `header: true` for the canonical `---` document start,
+`document`), `Moxml::JSON` (`parse`, `serialize`, `serialize_with` and
+`serialize_pretty` for pretty output) and `Moxml::TOML` (`parse`,
 `serialize`, `serialize_json`, `document`). Values are plain Ruby
 objects converted over the engines' data models: YAML scalars convert
 by their YAML 1.2 core tag (null/bool/int/float; timestamps and binary
