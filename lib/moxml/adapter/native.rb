@@ -118,6 +118,10 @@ module Moxml
           nil
         end
 
+        # Subtree digest (issue #173, leptris#869) is engine-delegated
+        # where available; moxml-rs 0.1.30 exposes no subtree digest
+        # face (`leptris_node_digest` is not wrapped), so the contract
+        # answer stays nil and consumers keep their walking fallback.
         def digest(*)
           nil
         end
@@ -833,18 +837,43 @@ module Moxml
 
         def iterparse(xml, mode = :top_level, context = nil, &block)
           ensure_built!
-          rows = ::Moxml::Native::Reader.iterparse(xml.to_s, mode: mode.to_sym)
-          rows.each do |row|
-            doc = parse(row[:xml], {}, context)
-            root = doc.root
-            block&.call(root) if root
+          raise ArgumentError, "iterparse requires a block" unless block
+
+          ctx = context || Context.new(:native)
+          ::Moxml::Native::Reader.iterparse_each(xml.to_s, mode: mode.to_sym) do |node|
+            yield(::Moxml::Node.wrap(node, ctx))
           end
-        rescue ::Moxml::Native::ParseError => e
+        rescue ::Moxml::Native::Error => e
           translate_error(e)
         end
 
         def iterparse_file(path, mode = :top_level, context = nil, &block)
-          iterparse(File.read(path), mode, context, &block)
+          ensure_built!
+          raise ArgumentError, "iterparse_file requires a block" unless block
+
+          ctx = context || Context.new(:native)
+          ::Moxml::Native::Reader.iterparse_file_each(
+            path.to_s, mode: mode.to_sym
+          ) do |node|
+            yield(::Moxml::Node.wrap(node, ctx))
+          end
+        rescue ::Moxml::Native::Error => e
+          translate_error(e)
+        end
+
+        # The streaming record table behind Moxml::Reader (#582 gap 4):
+        # one row per element start / text node in pre-order, with parent
+        # indices for depth and synthesized end markers.
+        def reader_records(source)
+          ensure_built!
+          xml = if source.respond_to?(:read)
+                  source.read
+                else
+                  source.to_s
+                end
+          ::Moxml::Native::Reader.records(xml)
+        rescue ::Moxml::Native::Error => e
+          translate_error(e)
         end
 
         # ---- XSD --------------------------------------------------------------
@@ -892,6 +921,21 @@ module Moxml
 
         def xsd_simple_valid?(handle, type_name, lexical)
           handle.simple_valid?(type_name.to_s, lexical.to_s)
+        end
+
+        # moxml-rs 0.1.30 ships the full-document validator and lexical
+        # simple-type check but does not expose a content-model-only
+        # declaration check (`leptris_xsd_content_valid` is not in its
+        # FFI surface). Fail loudly naming the engine gap instead of
+        # implying the adapter has no XSD engine.
+        def xsd_content_valid?(_handle, _element_name, _children)
+          ensure_built!
+          raise Moxml::NotImplementedError.new(
+            "XSD content-model checks (Schema#content_valid?) are not " \
+            "exposed by moxml-rs 0.1.30; tracked in moxml/moxml-rs#130",
+            adapter: name,
+            feature: "xsd_content_valid?",
+          )
         end
 
         def xsd_validate(handle, native_document)

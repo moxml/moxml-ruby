@@ -543,6 +543,93 @@ RSpec.describe "Moxml::Native feature surface (moxml-rs 0.1.30)" do
       expect(items.first[:xml]).to include("<a>1</a>")
     end
 
+    it "exposes the Reader record table and callback iterparse" do # rubocop:disable RSpec/MultipleExpectations
+      records = native::Reader.records(%(<r a="1">x<c/></r>))
+      expect(records.count).to eq(3)
+      expect(records.element?(0)).to be(true)
+      expect(records.view(0)).to eq("r")
+      expect(records.parent(0)).to be_nil
+      expect(records.element?(1)).to be(false)
+      expect(records.view(1)).to eq("x")
+      expect(records.parent(1)).to eq(0)
+      expect(records.element?(2)).to be(true)
+      expect(records.parent(2)).to eq(0)
+      expect(records.attr_count_of(0)).to eq(1)
+      expect(records.attr_name(records.attr_first(0))).to eq("a")
+      expect(records.attr_value(records.attr_first(0))).to eq("1")
+
+      yielded = []
+      native::Reader.iterparse_each("<r><a>1</a><b>2</b></r>") do |node|
+        yielded << [node.name, node.to_xml(indent: 0)]
+      end
+      expect(yielded).to eq([["a", "<a>1</a>"], ["b", "<b>2</b>"]])
+
+      full = []
+      native::Reader.iterparse_each("<r><a>1</a></r>",
+                                    mode: :full_document) do |node|
+        full << node.name
+      end
+      expect(full).to eq(%w[a r])
+    end
+
+    it "enforces the pipeline buffer cap in iterparse_each" do
+      expect do
+        native::Reader.iterparse_each("<r>#{'x' * 100}</r>",
+                                      max_buffer_bytes: 10) { |_element| nil }
+      end.to raise_error(Moxml::Native::Error, /buffer/)
+    end
+
+    it "streams markup through the push XmlWriter (moxml-rs#129)" do
+      writer = native::XmlWriter.new(expand_empty: false)
+      expect(writer.backend).to eq("reference")
+      expect(writer.is_open?).to be(false)
+      writer.start_document
+      writer.start_element("r")
+      writer.ns_decl("p", "urn:p")
+      writer.attribute("id", "1")
+      writer.attribute("p:k", "v")
+      writer.start_element("a")
+      writer.text("x & y")
+      writer.end_element
+      writer.empty_element("b")
+      writer.comment("c")
+      writer.pi("t", "d")
+      expect(writer.depth).to eq(1)
+      writer.end_element
+      expect(writer.finish).to eq(
+        '<r xmlns:p="urn:p" id="1" p:k="v"><a>x &amp; y</a>' \
+        "<b/><!--c--><?t d?></r>",
+      )
+      expect { writer.finish }
+        .to raise_error(RuntimeError, /already finished/)
+    end
+
+    it "matches Document#to_xml byte-for-byte through XmlWriter" do
+      xml = %(<r xmlns:p="urn:p" id="1"><a>x &amp; y</a><b></b></r>)
+      doc = native.parse(xml)
+      [0, 2].each do |indent|
+        writer = native::XmlWriter.new(indent: indent)
+        writer.start_document
+        writer.start_element("r")
+        writer.ns_decl("p", "urn:p")
+        writer.attribute("id", "1")
+        writer.start_element("a")
+        writer.text("x & y")
+        writer.end_element
+        writer.empty_element("b")
+        writer.end_element
+        expect(writer.finish).to eq(doc.to_xml(indent: indent))
+      end
+      decl = native::XmlWriter.new(xml_declaration: true, encoding: "UTF-8")
+      decl.start_document
+      decl.doctype_raw("<!DOCTYPE r>")
+      decl.start_element("r")
+      decl.end_element
+      expect(decl.finish).to eq(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE r>\n<r></r>",
+      )
+    end
+
     it "builds documents from ElementSpec hashes" do
       doc = native::Builder.build(
         name: "root",

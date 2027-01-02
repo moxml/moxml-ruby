@@ -13,8 +13,10 @@ mod convert;
 mod encryption;
 mod features;
 mod formats;
+mod reader;
 mod schema;
 mod sig;
+mod writer;
 mod xpath2;
 mod xslt;
 
@@ -1646,100 +1648,123 @@ fn node_name(ruby: &Ruby, rb_self_value: Value) -> Result<RString, Error> {
     let rb_self = fast_node(ruby, rb_self_value)?;
     let state = lock_doc(&rb_self.doc);
     let doc = &state.doc;
-    let result: MoxmlResult<String> = (|| -> MoxmlResult<String> { match &rb_self.inner {
+    let result: MoxmlResult<RString> = (|| match &rb_self.inner {
         NodeRef::Arena(id) => match doc.node_kind(*id)? {
-            NodeKind::Element => Ok(doc.name(*id)?.local.clone()),
-            _ => doc.node_name(*id),
+            NodeKind::Element => Ok(ruby.str_new(doc.name(*id)?.local.as_str())),
+            _ => Ok(ruby.str_new(doc.node_name_ref(*id)?)),
         },
-        NodeRef::Attribute { name, .. } => Ok(local_of(name)),
-        NodeRef::Namespace { prefix, .. } => {
-            Ok(prefix.clone().unwrap_or_else(|| "xmlns".into()))
+        NodeRef::Attribute { name, .. } => {
+            let local = name.split_once(':').map_or(name.as_str(), |(_, local)| local);
+            Ok(ruby.str_new(local))
         }
-        NodeRef::Doctype(doctype) => Ok(doctype.lock().name.clone()),
-        NodeRef::Declaration(_) => Ok("xml".to_string()),
-    } })();
-    match result {
-        Ok(name) => Ok(ruby.str_new(&name)),
-        Err(error) => {
-            drop(state);
-            Err(moxml_error(ruby, error))
+        NodeRef::Namespace { prefix, .. } => Ok(ruby.str_new(
+            prefix.as_deref().unwrap_or("xmlns"),
+        )),
+        NodeRef::Doctype(doctype) => {
+            let name = doctype.lock().name.clone();
+            Ok(ruby.str_new(&name))
         }
-    }
-}
-
-fn node_qualified_name(ruby: &Ruby, rb_self_value: Value) -> Result<String, Error> {
-    let rb_self = fast_node(ruby, rb_self_value)?;
-    let state = lock_doc(&rb_self.doc);
-    let doc = &state.doc;
-    let result: MoxmlResult<String> = (|| -> MoxmlResult<String> { match &rb_self.inner {
-        NodeRef::Arena(id) => match doc.node_kind(*id)? {
-            NodeKind::Element => Ok(doc.name(*id)?.qualified()),
-            _ => doc.node_name(*id),
-        },
-        NodeRef::Attribute { name, .. } => Ok(name.clone()),
-        NodeRef::Namespace { prefix, .. } => {
-            Ok(prefix.clone().unwrap_or_else(|| "xmlns".into()))
-        }
-        NodeRef::Doctype(doctype) => Ok(doctype.lock().name.clone()),
-        NodeRef::Declaration(_) => Ok("xml".to_string()),
-    } })();
+        NodeRef::Declaration(_) => Ok(ruby.str_new("xml")),
+    })();
+    drop(state);
     result.map_err(|error| moxml_error(ruby, error))
 }
 
-fn node_local_name(ruby: &Ruby, rb_self_value: Value) -> Result<String, Error> {
+fn node_qualified_name(ruby: &Ruby, rb_self_value: Value) -> Result<RString, Error> {
     let rb_self = fast_node(ruby, rb_self_value)?;
     let state = lock_doc(&rb_self.doc);
     let doc = &state.doc;
-    let result: MoxmlResult<String> = (|| -> MoxmlResult<String> { match &rb_self.inner {
+    let result: MoxmlResult<RString> = (|| match &rb_self.inner {
         NodeRef::Arena(id) => match doc.node_kind(*id)? {
-            NodeKind::Element => Ok(doc.name(*id)?.local.clone()),
-            _ => doc.node_name(*id),
+            NodeKind::Element => {
+                let name = doc.name(*id)?.qualified();
+                Ok(ruby.str_new(name.as_ref()))
+            }
+            _ => Ok(ruby.str_new(doc.node_name_ref(*id)?)),
         },
-        NodeRef::Attribute { name, .. } => Ok(local_of(name)),
-        NodeRef::Namespace { prefix, .. } => {
-            Ok(prefix.clone().unwrap_or_else(|| "xmlns".into()))
+        NodeRef::Attribute { name, .. } => Ok(ruby.str_new(name)),
+        NodeRef::Namespace { prefix, .. } => Ok(ruby.str_new(
+            prefix.as_deref().unwrap_or("xmlns"),
+        )),
+        NodeRef::Doctype(doctype) => {
+            let name = doctype.lock().name.clone();
+            Ok(ruby.str_new(&name))
         }
-        NodeRef::Doctype(doctype) => Ok(doctype.lock().name.clone()),
-        NodeRef::Declaration(_) => Ok("xml".to_string()),
-    } })();
+        NodeRef::Declaration(_) => Ok(ruby.str_new("xml")),
+    })();
+    drop(state);
     result.map_err(|error| moxml_error(ruby, error))
 }
 
-fn node_prefix(ruby: &Ruby, rb_self_value: Value) -> Result<Option<String>, Error> {
+fn node_local_name(ruby: &Ruby, rb_self_value: Value) -> Result<RString, Error> {
     let rb_self = fast_node(ruby, rb_self_value)?;
     let state = lock_doc(&rb_self.doc);
     let doc = &state.doc;
-    let result: MoxmlResult<Option<String>> = (|| -> MoxmlResult<Option<String>> { match &rb_self.inner {
-        NodeRef::Arena(id) => doc.prefix(*id),
+    let result: MoxmlResult<RString> = (|| match &rb_self.inner {
+        NodeRef::Arena(id) => match doc.node_kind(*id)? {
+            NodeKind::Element => Ok(ruby.str_new(doc.name(*id)?.local.as_str())),
+            _ => Ok(ruby.str_new(doc.node_name_ref(*id)?)),
+        },
+        NodeRef::Attribute { name, .. } => {
+            let local = name.split_once(':').map_or(name.as_str(), |(_, local)| local);
+            Ok(ruby.str_new(local))
+        }
+        NodeRef::Namespace { prefix, .. } => Ok(ruby.str_new(
+            prefix.as_deref().unwrap_or("xmlns"),
+        )),
+        NodeRef::Doctype(doctype) => {
+            let name = doctype.lock().name.clone();
+            Ok(ruby.str_new(&name))
+        }
+        NodeRef::Declaration(_) => Ok(ruby.str_new("xml")),
+    })();
+    drop(state);
+    result.map_err(|error| moxml_error(ruby, error))
+}
+
+fn node_prefix(ruby: &Ruby, rb_self_value: Value) -> Result<Option<RString>, Error> {
+    let rb_self = fast_node(ruby, rb_self_value)?;
+    let state = lock_doc(&rb_self.doc);
+    let doc = &state.doc;
+    let result: MoxmlResult<Option<RString>> = (|| match &rb_self.inner {
+        NodeRef::Arena(id) => Ok(doc.prefix_ref(*id)?.map(|prefix| ruby.str_new(prefix))),
         NodeRef::Attribute { name, namespace, .. } => {
-            let prefix = prefix_of(name);
+            let prefix = name.split_once(':').map(|(prefix, _)| prefix);
             if prefix.is_some() || namespace.is_some() {
-                Ok(prefix)
+                Ok(prefix.map(|prefix| ruby.str_new(prefix)))
             } else {
                 Ok(None)
             }
         }
-        NodeRef::Namespace { prefix, .. } => Ok(prefix.clone()),
+        NodeRef::Namespace { prefix, .. } => {
+            Ok(prefix.as_deref().map(|prefix| ruby.str_new(prefix)))
+        }
         NodeRef::Doctype(_) | NodeRef::Declaration(_) => Ok(None),
-    } })();
+    })();
+    drop(state);
     result.map_err(|error| moxml_error(ruby, error))
 }
 
-fn node_namespace_uri(ruby: &Ruby, rb_self_value: Value) -> Result<Option<String>, Error> {
+fn node_namespace_uri(ruby: &Ruby, rb_self_value: Value) -> Result<Option<RString>, Error> {
     let rb_self = fast_node(ruby, rb_self_value)?;
     let state = lock_doc(&rb_self.doc);
     let doc = &state.doc;
-    let result: MoxmlResult<Option<String>> = (|| -> MoxmlResult<Option<String>> { match &rb_self.inner {
-        NodeRef::Arena(id) => doc.namespace_uri(*id),
+    let result: MoxmlResult<Option<RString>> = (|| match &rb_self.inner {
+        NodeRef::Arena(id) => Ok(doc
+            .namespace_uri_ref(*id)?
+            .map(|uri| ruby.str_new(uri))),
         NodeRef::Attribute { owner, name, namespace, .. } => {
             if let Some(ns) = namespace {
-                return Ok(Some(ns.clone()));
+                return Ok(Some(ruby.str_new(ns)));
             }
-            Ok(attribute_meta(doc, *owner, name).and_then(|(_, _, _, ns, _)| ns))
+            Ok(attribute_meta(doc, *owner, name)
+                .and_then(|(_, _, _, ns, _)| ns)
+                .map(|ns| ruby.str_new(&ns)))
         }
-        NodeRef::Namespace { uri, .. } => Ok(Some(uri.clone())),
+        NodeRef::Namespace { uri, .. } => Ok(Some(ruby.str_new(uri))),
         NodeRef::Doctype(_) | NodeRef::Declaration(_) => Ok(None),
-    } })();
+    })();
+    drop(state);
     result.map_err(|error| moxml_error(ruby, error))
 }
 
@@ -1811,32 +1836,36 @@ fn node_namespaces(ruby: &Ruby, rb_self_value: Value) -> Result<Vec<(Option<Stri
     result.map_err(|error| moxml_error(ruby, error))
 }
 
-fn node_text(ruby: &Ruby, rb_self_value: Value) -> Result<String, Error> {
+fn node_text(ruby: &Ruby, rb_self_value: Value) -> Result<RString, Error> {
     let rb_self = fast_node(ruby, rb_self_value)?;
     let state = lock_doc(&rb_self.doc);
     let doc = &state.doc;
-    let result: MoxmlResult<String> = (|| -> MoxmlResult<String> { match &rb_self.inner {
+    let result: MoxmlResult<RString> = (|| match &rb_self.inner {
         NodeRef::Arena(id) => {
-            match doc.first_child(*id) {
+            let content = match doc.first_child(*id) {
                 Ok(Some(first)) => {
                     let kind = doc.node_kind(first)?;
                     if kind == NodeKind::Text
                         && doc.next_sibling(first)?.is_none()
                     {
-                        doc.content(first)
+                        doc.content_ref(first)?
                     } else {
-                        doc.content(*id)
+                        doc.content_ref(*id)?
                     }
                 }
-                Ok(None) => Ok(String::new()),
-                Err(_) => doc.content(*id),
-            }
+                Ok(None) => std::borrow::Cow::Borrowed(""),
+                Err(_) => doc.content_ref(*id)?,
+            };
+            Ok(ruby.str_new(content.as_ref()))
         }
-        NodeRef::Attribute { owner, name, value, .. } => {
-            Ok(attribute_current_value(doc, *owner, name, value))
+        NodeRef::Attribute { owner, name, value, .. } => Ok(ruby.str_new(
+            &attribute_current_value(doc, *owner, name, value),
+        )),
+        NodeRef::Namespace { uri, .. } => Ok(ruby.str_new(uri)),
+        NodeRef::Doctype(doctype) => {
+            let raw = doctype.lock().raw.clone();
+            Ok(ruby.str_new(&raw))
         }
-        NodeRef::Namespace { uri, .. } => Ok(uri.clone()),
-        NodeRef::Doctype(doctype) => Ok(doctype.lock().raw.clone()),
         NodeRef::Declaration(decl) => {
             let decl = decl.lock();
             let mut out = format!("<?xml version=\"{}\"", decl.version);
@@ -1847,32 +1876,37 @@ fn node_text(ruby: &Ruby, rb_self_value: Value) -> Result<String, Error> {
                 out.push_str(&format!(" standalone=\"{standalone}\""));
             }
             out.push_str("?>");
-            Ok(out)
+            Ok(ruby.str_new(&out))
         }
-    } })();
+    })();
+    drop(state);
     result.map_err(|error| moxml_error(ruby, error))
 }
 
-fn node_raw_content(ruby: &Ruby, rb_self_value: Value) -> Result<String, Error> {
+fn node_raw_content(ruby: &Ruby, rb_self_value: Value) -> Result<RString, Error> {
     let rb_self = fast_node(ruby, rb_self_value)?;
     let state = lock_doc(&rb_self.doc);
     let doc = &state.doc;
-    let result: MoxmlResult<String> = (|| -> MoxmlResult<String> { match &rb_self.inner {
+    let result: MoxmlResult<RString> = (|| match &rb_self.inner {
         NodeRef::Arena(id) => match doc.node_kind(*id)? {
-            NodeKind::Element => doc.text(*id),
-            _ => doc.content(*id),
+            NodeKind::Element => Ok(ruby.str_new(doc.text_ref(*id)?.as_ref())),
+            _ => Ok(ruby.str_new(doc.content_ref(*id)?.as_ref())),
         },
-        NodeRef::Attribute { owner, name, value, .. } => {
-            Ok(attribute_current_value(doc, *owner, name, value))
+        NodeRef::Attribute { owner, name, value, .. } => Ok(ruby.str_new(
+            &attribute_current_value(doc, *owner, name, value),
+        )),
+        NodeRef::Namespace { uri, .. } => Ok(ruby.str_new(uri)),
+        NodeRef::Doctype(doctype) => {
+            let raw = doctype.lock().raw.clone();
+            Ok(ruby.str_new(&raw))
         }
-        NodeRef::Namespace { uri, .. } => Ok(uri.clone()),
-        NodeRef::Doctype(doctype) => Ok(doctype.lock().raw.clone()),
-        NodeRef::Declaration(_) => Ok(String::new()),
-    } })();
+        NodeRef::Declaration(_) => Ok(ruby.str_new("")),
+    })();
+    drop(state);
     result.map_err(|error| moxml_error(ruby, error))
 }
 
-fn node_value(ruby: &Ruby, rb_self_value: Value) -> Result<String, Error> {
+fn node_value(ruby: &Ruby, rb_self_value: Value) -> Result<RString, Error> {
     node_text(ruby, rb_self_value)
 }
 
@@ -1975,32 +2009,43 @@ fn node_each_child(ruby: &Ruby, rb_self_value: Value) -> Result<Value, Error> {
 
 fn node_attribute_pairs(ruby: &Ruby, rb_self_value: Value) -> Result<RArray, Error> {
     let rb_self = fast_node(ruby, rb_self_value)?;
-    let pairs: Vec<(String, String)> = {
-        let state = lock_doc(&rb_self.doc);
-        let doc = &state.doc;
-        match &rb_self.inner {
-            NodeRef::Arena(id) => match doc.node_kind(*id) {
-                Ok(NodeKind::Element) => doc.attribute_pairs(*id).unwrap_or_default(),
-                _ => Vec::new(),
-            },
+    let state = lock_doc(&rb_self.doc);
+    let doc = &state.doc;
+    let mut pairs = match &rb_self.inner {
+        NodeRef::Arena(id) => match doc.node_kind(*id) {
+            Ok(NodeKind::Element) => doc.attribute_pairs_ref(*id).unwrap_or_default(),
             _ => Vec::new(),
-        }
+        },
+        _ => Vec::new(),
     };
     let array = ruby.ary_new_capa(pairs.len());
-    for (name, value) in pairs {
-        array.push(convert::pair_array(ruby, &name, &value))?;
+    for (name, value) in pairs.drain(..) {
+        array.push(convert::pair_array(ruby, name.as_ref(), value))?;
     }
     Ok(array)
 }
 
 fn node_attribute_nodes(ruby: &Ruby, rb_self_value: Value) -> Result<RArray, Error> {
     let rb_self = fast_node(ruby, rb_self_value)?;
-    let pairs: Vec<(String, String)> = {
+    let pairs: Vec<(String, String, Option<String>)> = {
         let state = lock_doc(&rb_self.doc);
         let doc = &state.doc;
         match &rb_self.inner {
             NodeRef::Arena(id) => match doc.node_kind(*id) {
-                Ok(NodeKind::Element) => doc.attribute_pairs(*id).unwrap_or_default(),
+                Ok(NodeKind::Element) => doc
+                    .attributes_ref(*id)
+                    .map(|attrs| {
+                        attrs
+                            .map(|attr| {
+                                (
+                                    attr.qualified().into_owned(),
+                                    attr.value.to_string(),
+                                    attr.namespace.map(str::to_string),
+                                )
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default(),
                 _ => Vec::new(),
             },
             _ => Vec::new(),
@@ -2011,11 +2056,7 @@ fn node_attribute_nodes(ruby: &Ruby, rb_self_value: Value) -> Result<RArray, Err
         _ => None,
     };
     let array = ruby.ary_new_capa(pairs.len());
-    for (name, value) in pairs {
-        let namespace = {
-            let state = lock_doc(&rb_self.doc);
-            attribute_meta(&state.doc, owner, &name).and_then(|(_, _, _, ns, _)| ns)
-        };
+    for (name, value, namespace) in pairs {
         let handle = NodeHandle {
             doc: Arc::clone(&rb_self.doc),
             inner: NodeRef::Attribute {
@@ -2032,74 +2073,75 @@ fn node_attribute_nodes(ruby: &Ruby, rb_self_value: Value) -> Result<RArray, Err
 
 fn node_attributes(ruby: &Ruby, rb_self_value: Value) -> Result<RHash, Error> {
     let rb_self = fast_node(ruby, rb_self_value)?;
-    let pairs: Vec<(String, String)> = {
-        let state = lock_doc(&rb_self.doc);
-        let doc = &state.doc;
-        match &rb_self.inner {
-            NodeRef::Arena(id) => match doc.node_kind(*id) {
-                Ok(NodeKind::Element) => doc.attribute_pairs(*id).unwrap_or_default(),
-                _ => Vec::new(),
-            },
-            _ => Vec::new(),
+    let state = lock_doc(&rb_self.doc);
+    let doc = &state.doc;
+    let hash = ruby.hash_new();
+    if let NodeRef::Arena(id) = &rb_self.inner {
+        if let Ok(NodeKind::Element) = doc.node_kind(*id) {
+            if let Ok(attrs) = doc.attributes_ref(*id) {
+                for attr in attrs {
+                    let name = attr.qualified();
+                    hash.aset(name.as_ref(), attr.value)?;
+                }
+            }
         }
-    };
-    let hash = ruby.hash_new_capa(pairs.len());
-    for (name, value) in pairs {
-        hash.aset(name, value)?;
     }
     Ok(hash)
 }
 
-fn node_attribute_names(ruby: &Ruby, rb_self_value: Value) -> Result<Vec<String>, Error> {
+fn node_attribute_names(ruby: &Ruby, rb_self_value: Value) -> Result<RArray, Error> {
     let rb_self = fast_node(ruby, rb_self_value)?;
     let state = lock_doc(&rb_self.doc);
     let doc = &state.doc;
-    let names: Vec<String> = match &rb_self.inner {
-        NodeRef::Arena(id) => match doc.node_kind(*id) {
-            Ok(NodeKind::Element) => doc
-                .attributes(*id)
-                .map(|attrs| attrs.iter().map(|a| a.name.qualified()).collect())
-                .unwrap_or_default(),
-            _ => Vec::new(),
-        },
-        _ => Vec::new(),
-    };
-    Ok(names)
+    let array = ruby.ary_new();
+    if let NodeRef::Arena(id) = &rb_self.inner {
+        if let Ok(NodeKind::Element) = doc.node_kind(*id) {
+            if let Ok(attrs) = doc.attributes_ref(*id) {
+                for attr in attrs {
+                    array.push(ruby.str_new(attr.qualified().as_ref()))?;
+                }
+            }
+        }
+    }
+    Ok(array)
 }
 
-fn node_attribute_values(ruby: &Ruby, rb_self_value: Value) -> Result<Vec<String>, Error> {
+fn node_attribute_values(ruby: &Ruby, rb_self_value: Value) -> Result<RArray, Error> {
     let rb_self = fast_node(ruby, rb_self_value)?;
     let state = lock_doc(&rb_self.doc);
     let doc = &state.doc;
-    let values: Vec<String> = match &rb_self.inner {
-        NodeRef::Arena(id) => match doc.node_kind(*id) {
-            Ok(NodeKind::Element) => doc
-                .attributes(*id)
-                .map(|attrs| attrs.iter().map(|a| a.value.clone()).collect())
-                .unwrap_or_default(),
-            _ => Vec::new(),
-        },
-        _ => Vec::new(),
-    };
-    Ok(values)
+    let array = ruby.ary_new();
+    if let NodeRef::Arena(id) = &rb_self.inner {
+        if let Ok(NodeKind::Element) = doc.node_kind(*id) {
+            if let Ok(attrs) = doc.attributes_ref(*id) {
+                for attr in attrs {
+                    array.push(ruby.str_new(attr.value))?;
+                }
+            }
+        }
+    }
+    Ok(array)
 }
 
 fn node_attribute(
     ruby: &Ruby,
     rb_self_value: Value,
     name: String,
-) -> Result<Option<String>, Error> {
+) -> Result<Option<RString>, Error> {
     let rb_self = fast_node(ruby, rb_self_value)?;
     let state = lock_doc(&rb_self.doc);
     let doc = &state.doc;
-    let value = match &rb_self.inner {
-        NodeRef::Arena(id) => match doc.node_kind(*id) {
-            Ok(NodeKind::Element) => doc.attribute(*id, &name).map(|a| a.map(|a| a.value)),
+    let result: MoxmlResult<Option<RString>> = (|| match &rb_self.inner {
+        NodeRef::Arena(id) => match doc.node_kind(*id)? {
+            NodeKind::Element => Ok(doc
+                .attribute_value_ref(*id, &name)?
+                .map(|value| ruby.str_new(value))),
             _ => Ok(None),
         },
         _ => Ok(None),
-    };
-    value.map_err(|error| moxml_error(ruby, error))
+    })();
+    drop(state);
+    result.map_err(|error| moxml_error(ruby, error))
 }
 
 /// Qualified-name-safe bare attribute read: only a no-namespace
@@ -2108,7 +2150,7 @@ fn node_bare_attribute(
     ruby: &Ruby,
     rb_self_value: Value,
     name: String,
-) -> Result<Option<String>, Error> {
+) -> Result<Option<RString>, Error> {
     let rb_self = fast_node(ruby, rb_self_value)?;
     let state = lock_doc(&rb_self.doc);
     let doc = &state.doc;
@@ -2116,14 +2158,14 @@ fn node_bare_attribute(
         NodeRef::Arena(id) => *id,
         _ => return Ok(None),
     };
-    let attrs = match doc.attributes(id) {
+    let attrs = match doc.attributes_ref(id) {
         Ok(attrs) => attrs,
         Err(_) => return Ok(None),
     };
     Ok(attrs
-        .iter()
-        .find(|a| a.name.namespace.is_none() && a.name.qualified() == name)
-        .map(|a| a.value.clone()))
+        .filter(|attr| attr.namespace.is_none() && attr.qualified().as_ref() == name.as_str())
+        .map(|attr| ruby.str_new(attr.value))
+        .next())
 }
 
 fn node_attribute_node(
@@ -3846,6 +3888,7 @@ fn init(ruby: &Ruby) -> Result<(), Error> {
     html_fragment.define_method("nodes", method!(html_fragment_children, 0))?;
 
     features::init(ruby, &native)?;
+    writer::init(ruby, &native)?;
     catalog::init(ruby, &native)?;
     schema::init(ruby, &native)?;
     formats::init(ruby, &native)?;
