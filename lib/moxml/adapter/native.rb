@@ -262,12 +262,15 @@ module Moxml
         # location in parentheses; recover the structured attributes for
         # the facade error classes.
         def native_error_reason(message)
-          token = message.to_s[/\A([a-z][a-z_]*):/, 1]
-          token&.to_sym
+          match = Moxml::RactorLocal.regexp(/\A([a-z][a-z_]*):/)
+            .match(message.to_s)
+          match&.[](1)&.to_sym
         end
 
         def native_error_location(message)
-          message.to_s[/\s\(([^()]*)\)\z/, 1]
+          match = Moxml::RactorLocal.regexp(/\s\(([^()]*)\)\z/)
+            .match(message.to_s)
+          match&.[](1)
         end
 
         # ---- parsing ----------------------------------------------------
