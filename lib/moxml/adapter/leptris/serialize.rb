@@ -23,6 +23,101 @@ module Moxml
           "<?" => "?>",
         }.freeze
 
+        # Native expand_empty support probes (libleptris 1.9.95 #882
+        # added the ext field; the document entry honors it on
+        # supported builds). Probed once at load against a tiny
+        # parsed document so an older struct or engine falls back to
+        # the Ruby normalizer instead of emitting <a/>. The
+        # element-unit probe checks the element ext entry's
+        # indent_unit + expand_empty combination, which the existing
+        # binding unit path (a copy through the document serializer)
+        # does not expose.
+        def self.probe_document_expand_empty(native_fast:)
+          return false unless
+            ::Leptris::XML::FFI::SerializeExtStruct.members
+              .include?(:expand_empty)
+
+          probe = ::Leptris::XML::Document.parse("<r><a/></r>")
+          begin
+            output = if native_fast
+                       return false unless defined?(::Leptris::XML::NATIVE_FAST) &&
+                         ::Leptris::XML::Native.respond_to?(
+                           :fast_document_xml_ext,
+                         )
+
+                       ::Leptris::XML::Native.fast_document_xml_ext(
+                         probe.c_ptr.address, 0, false, nil, false, nil,
+                         true, -1, false
+                       )
+                     else
+                       opts, = ::Leptris::XML::Serialization.build_options(
+                         indent: 0, no_decl: true, encoding: nil,
+                       )
+                       ext = ::Leptris::XML::FFI::SerializeExtStruct.new
+                       ext[:expand_empty] = 1
+                       ext[:html_method] = -1
+                       ::Leptris::XML::FFI.read_owned_string(
+                         ::Leptris::XML::FFI
+                           .leptris_document_serialize_ext_sized(
+                             probe.c_ptr, opts.pointer, ext.pointer, ext.size
+                           ),
+                       )
+                     end
+            output == "<r><a></a></r>"
+          ensure
+            begin
+              probe.free if probe.respond_to?(:free)
+            rescue StandardError
+              nil
+            end
+          end
+        rescue StandardError
+          false
+        end
+
+        def self.probe_element_unit_expand_empty
+          return false unless
+            ::Leptris::XML::FFI::SerializeExtStruct.members
+              .include?(:expand_empty)
+
+          probe = ::Leptris::XML::Document.parse("<r><a/></r>")
+          begin
+            opts, = ::Leptris::XML::Serialization.build_options(
+              indent: 1, no_decl: true, encoding: nil,
+            )
+            ext = ::Leptris::XML::FFI::SerializeExtStruct.new
+            ext[:indent_text] = 0
+            ext[:indent_unit] = ::FFI::MemoryPointer.from_string("  ")
+            ext[:expand_empty] = 1
+            output = ::Leptris::XML::FFI.read_owned_string(
+              ::Leptris::XML::FFI.leptris_element_serialize_ext_sized(
+                probe.root.c_ptr, opts.pointer, ext.pointer, ext.size
+              ),
+            )
+            output == "<r>\n  <a></a>\n</r>"
+          ensure
+            begin
+              probe.free if probe.respond_to?(:free)
+            rescue StandardError
+              nil
+            end
+          end
+        rescue StandardError
+          false
+        end
+
+        DOCUMENT_EXPAND_EMPTY = probe_document_expand_empty(native_fast: false)
+        DOCUMENT_EXPAND_EMPTY_NATIVE_FAST =
+          DOCUMENT_EXPAND_EMPTY && probe_document_expand_empty(native_fast: true)
+        ELEMENT_UNIT_EXPAND_EMPTY = probe_element_unit_expand_empty
+        private_class_method :probe_document_expand_empty,
+                             :probe_element_unit_expand_empty
+
+        # Options for the legacy normalizer when a native expansion
+        # falls back (non-ASCII markup: the Ruby QName pattern is
+        # ASCII-only).
+        NORMALIZE_EXPAND_OPTIONS = { expand_empty: true }.freeze
+
         # All quantifiers are possessive and the bare-part class
         # excludes "/" and ">": the possessive groups can never consume
         # the closing delimiter, so no backtracking is possible and the
@@ -41,6 +136,36 @@ module Moxml
           encoding = kwargs[:encoding]
 
           if kwargs[:indent_text].is_a?(String)
+            if kwargs[:expand_empty] && ELEMENT_UNIT_EXPAND_EMPTY
+              opts, _encoding_anchor =
+                ::Leptris::XML::Serialization.build_options(
+                  indent: indent, no_decl: true, encoding: nil,
+                )
+              ext = ::Leptris::XML::FFI::SerializeExtStruct.new
+              unit = if indent.positive?
+                       kwargs[:indent_text].to_s * indent
+                     else
+                       kwargs[:indent_text].to_s
+                     end
+              unit_anchor = ::FFI::MemoryPointer.from_string(unit)
+              ext[:indent_text] = 0
+              ext[:indent_unit] = unit_anchor
+              ext[:expand_empty] = 1
+              str_ptr =
+                ::Leptris::XML::FFI.leptris_element_serialize_ext_sized(
+                  c_ptr, opts.pointer, ext.pointer, ext.size
+                )
+              output = ::Leptris::XML::FFI.read_owned_string(str_ptr)
+              return output if output.ascii_only?
+
+              # Non-ASCII markup: reproduce the legacy unit serializer
+              # + Ruby normalizer byte-for-byte (its QName pattern is
+              # ASCII-only).
+              legacy = ::Leptris::XML::Serialization.to_xml_element_unit(
+                node, kwargs[:indent_text], indent: indent
+              )
+              return normalize_serialization(legacy, NORMALIZE_EXPAND_OPTIONS)
+            end
             return ::Leptris::XML::Serialization.to_xml_element_unit(
               node, kwargs[:indent_text], indent: indent
             )
@@ -82,23 +207,80 @@ module Moxml
           no_decl = kwargs.fetch(:no_decl, false)
           encoding = kwargs[:encoding]
           indent_text = kwargs[:indent_text]
+          expand_empty = kwargs[:expand_empty] == true &&
+            DOCUMENT_EXPAND_EMPTY
 
           if indent_text.is_a?(String)
-            opts, _encoding_anchor = ::Leptris::XML::Serialization.build_options(
-              indent: indent, no_decl: no_decl, encoding: encoding,
-            )
+            opts, _encoding_anchor =
+              ::Leptris::XML::Serialization.build_options(
+                indent: indent, no_decl: no_decl, encoding: encoding,
+              )
             ext = ::Leptris::XML::FFI::SerializeExtStruct.new
             unit = indent.positive? ? indent_text.to_s * indent : indent_text.to_s
             unit_anchor = ::FFI::MemoryPointer.from_string(unit)
             ext[:indent_unit] = unit_anchor
+            ext[:expand_empty] = 1 if expand_empty
             ext[:html_method] = -1
             str_ptr =
               ::Leptris::XML::FFI.leptris_document_serialize_ext_sized(
                 c_ptr, opts.pointer, ext.pointer, ext.size
               )
-            return ::Leptris::XML::FFI.read_owned_string(str_ptr)
+            output = ::Leptris::XML::FFI.read_owned_string(str_ptr)
+            return output unless expand_empty && !output.ascii_only?
+
+            # Non-ASCII markup: keep the legacy unexpanded output
+            # byte-identical through the Ruby normalizer.
+            ext[:expand_empty] = 0
+            legacy = ::Leptris::XML::FFI.read_owned_string(
+              ::Leptris::XML::FFI.leptris_document_serialize_ext_sized(
+                c_ptr, opts.pointer, ext.pointer, ext.size
+              ),
+            )
+            return normalize_serialization(legacy, NORMALIZE_EXPAND_OPTIONS)
           end
 
+          if expand_empty
+            if defined?(::Leptris::XML::NATIVE_FAST) &&
+                DOCUMENT_EXPAND_EMPTY_NATIVE_FAST
+              output = ::Leptris::XML::Native.fast_document_xml_ext(
+                c_ptr.address, indent, !no_decl, encoding,
+                false, nil, true, -1, false
+              )
+              return output if output.ascii_only?
+
+              legacy = legacy_document_xml(c_ptr, indent, no_decl, encoding)
+              return normalize_serialization(legacy, NORMALIZE_EXPAND_OPTIONS)
+            end
+
+            opts, _encoding_anchor =
+              ::Leptris::XML::Serialization.build_options(
+                indent: indent, no_decl: no_decl, encoding: encoding,
+              )
+            ext = ::Leptris::XML::FFI::SerializeExtStruct.new
+            ext[:expand_empty] = 1
+            ext[:html_method] = -1
+            str_ptr =
+              ::Leptris::XML::FFI.leptris_document_serialize_ext_sized(
+                c_ptr, opts.pointer, ext.pointer, ext.size
+              )
+            output = ::Leptris::XML::FFI.read_owned_string(str_ptr)
+            return output if output.ascii_only?
+
+            ext[:expand_empty] = 0
+            legacy = ::Leptris::XML::FFI.read_owned_string(
+              ::Leptris::XML::FFI.leptris_document_serialize_ext_sized(
+                c_ptr, opts.pointer, ext.pointer, ext.size
+              ),
+            )
+            return normalize_serialization(legacy, NORMALIZE_EXPAND_OPTIONS)
+          end
+
+          legacy_document_xml(c_ptr, indent, no_decl, encoding)
+        end
+
+        # Unexpanded document serialization — the pre-native-expand
+        # face, kept for the non-ASCII fallback and expand_empty: false.
+        def legacy_document_xml(c_ptr, indent, no_decl, encoding)
           if defined?(::Leptris::XML::NATIVE_FAST)
             return ::Leptris::XML::Native.fast_document_xml(
               c_ptr.address, indent, !no_decl, encoding
@@ -123,9 +305,7 @@ module Moxml
           # (Node#to_xml runs adapter.restore_entities for every
           # adapter); doing it here scanned the output a second time.
           xml = if native_expand?(node, options)
-                  opts = options.dup
-                  opts[:__expand_handled_natively] = true
-                  normalize_serialization(raw_serialize(node, opts), opts)
+                  raw_serialize(node, options, native_expand: true)
                 else
                   normalize_serialization(raw_serialize(node, options), options)
                 end
@@ -142,24 +322,45 @@ module Moxml
         # Native expand-empty (engine #882, libleptris 1.9.95,
         # bindings 1.9.144): empty elements emit <a></a> through a
         # C-side ext entry — the Ruby full-output regex rewrite and
-        # its "/>" probe scan drop out of the element path. The
-        # document face does not expose the option yet; documents
-        # keep the Ruby pass.
+        # its "/>" probe scan drop out of the element path. Documents
+        # use the same ext field through safe_document_to_xml when
+        # the load-time probe finds the engine honors it; a document
+        # with a DOCTYPE or an unsupported unit face keeps the Ruby
+        # normalizer because it rewrites that form too.
         ELEMENT_DEFAULT_KWARGS = { indent: 0, no_decl: true, encoding: nil }.freeze
         ELEMENT_EXPAND_KWARGS =
           { indent: 0, no_decl: true, encoding: nil, expand_empty: true }.freeze
 
-        # Elements (not documents) with expand_empty and NO
-        # indent-unit string: the C ext entry handles expansion. The
-        # element unit serializer does not take the flag — those keep
-        # the Ruby pass.
         def native_expand?(node, options)
-          options[:expand_empty] &&
-            !node.is_a?(::Leptris::XML::Document) &&
-            !options[:indent_text].is_a?(String)
+          return false unless options[:expand_empty]
+
+          if node.is_a?(::Leptris::XML::Document)
+            document_native_expand?(node, options)
+          elsif options[:indent_text].is_a?(String)
+            ELEMENT_UNIT_EXPAND_EMPTY
+          else
+            true
+          end
         end
 
-        def raw_serialize(node, options)
+        # Documents are claimed natively only when every output part
+        # reaches the engine's expander: no DOCTYPE (the Ruby
+        # normalizer also rewrites `<.../>` text inside its markup),
+        # and a native path for the requested indent-unit face.
+        def document_native_expand?(doc, options)
+          return false unless DOCUMENT_EXPAND_EMPTY
+          if options[:indent_text].is_a?(String) &&
+              !ELEMENT_UNIT_EXPAND_EMPTY
+            return false
+          end
+
+          return false if attachments.get(doc, :doctype)
+          return false if doc.respond_to?(:doctype) && doc.doctype
+
+          true
+        end
+
+        def raw_serialize(node, options, native_expand: false)
           # CDATA must precede Text in this chain: CDATA < Text in the
           # binding, so a Text branch first would swallow CDATA nodes.
           case node
@@ -176,7 +377,8 @@ module Moxml
           when ::Leptris::XML::Text, CustomizedLeptris::TextSegment
             return XmlEmitter.escape_text(node.content.to_s)
           when ::Leptris::XML::Document
-            return serialize_document(node, options)
+            return serialize_document(node, options,
+                                      native_expand: native_expand)
           end
 
           # Element serialization never emits a declaration — the C
@@ -189,12 +391,12 @@ module Moxml
           # per call; the wrapper force-tags the string either way.
           indent = options.fetch(:indent, 0)
           encoding = options[:encoding] == "UTF-8" ? nil : options[:encoding]
-          native_expand = native_expand?(node, options)
+          element_expand = native_expand?(node, options)
           # Element output always ends with the close tag (the stray
           # trailing newline on a non-ASCII last text child was fixed
           # engine side in 1.9.42).
           kwargs = { indent: indent, no_decl: true, encoding: encoding }
-          kwargs[:expand_empty] = true if native_expand
+          kwargs[:expand_empty] = true if element_expand
           if INDENT_UNIT_SUPPORTED && options[:indent_text].is_a?(String)
             kwargs[:indent_text] = options[:indent_text]
           end
@@ -202,16 +404,15 @@ module Moxml
         end
 
         # Expand-empty for the shapes the engine does not handle
-        # natively (documents; elements serialized with an indent-unit
-        # string). The libxml2-layout serializer keeps attribute
-        # apostrophes literal, and the bare-& / raw-< emission bugs are
-        # fixed below the binding floor (1.9.60, 1.9.80) — the
-        # consistency round-trips and the parse-under-pressure spec
-        # fail loudly on any regression.
+        # natively (DOCTYPE-bearing documents and unsupported
+        # binding/indent-unit combinations; non-ASCII markup keeps its
+        # legacy output through this pass). The libxml2-layout
+        # serializer keeps attribute apostrophes literal, and the
+        # bare-& / raw-< emission bugs are fixed below the binding
+        # floor (1.9.60, 1.9.80) — the consistency round-trips and the
+        # parse-under-pressure spec fail loudly on any regression.
         def normalize_serialization(xml, options)
-          needs_expand = options[:expand_empty] &&
-            !options[:__expand_handled_natively] &&
-            xml.include?("/>")
+          needs_expand = options[:expand_empty] && xml.include?("/>")
           return xml unless needs_expand
 
           out = +""

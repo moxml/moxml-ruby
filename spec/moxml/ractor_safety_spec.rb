@@ -300,18 +300,55 @@ RSpec.describe "Ractor safety" do
         Moxml.parse("<warm/>")
         r = Ractor.new do
           begin
-            doc = Moxml.parse("<r><a>x</a></r>")
+            doc = Moxml.parse("<r><a>x</a><b/><!-- <c/> --></r>")
             root_xml = doc.root.to_xml(expand_empty: false)
             doc_xml = doc.to_xml(expand_empty: false)
+            expanded = doc.to_xml
+            unit = doc.to_xml(indent: 1, indent_text: "\t")
             ok = root_xml.include?("<a>x</a>") &&
-              doc_xml.include?("<a>x</a>")
-            ok ? [:ok].freeze : [:bad, root_xml, doc_xml].freeze
+              doc_xml.include?("<a>x</a>") &&
+              expanded.include?("<b></b>") &&
+              expanded.include?("<!-- <c/> -->") &&
+              unit.include?("\t<b></b>")
+            ok ? [:ok].freeze : [:bad, root_xml, doc_xml, expanded, unit].freeze
           rescue StandardError => e
             [:error, e.class.name, e.message].freeze
           end
         end
         value = r.respond_to?(:value) ? r.value : r.take
         abort "bad fallback serialization: #{value.inspect}" unless
+          value == [:ok]
+        puts "RACTOR_OK"
+      RUBY
+      expect(out).to include("RACTOR_OK"), "subprocess output:\n#{out}"
+    end
+
+    it "serializes expanded documents in a non-main Ractor" do
+      out = run_ractor_script(<<~'RUBY')
+        require "moxml"
+        Moxml.parse("<warm><a/></warm>").to_xml
+        r = Ractor.new do
+          begin
+            doc = Moxml.parse(
+              %(<root><a/><b><c/></b><!-- <d/> --><e><![CDATA[<f/>]]></e><?pi <g/>?></root>)
+            )
+            default = doc.to_xml
+            indented = doc.to_xml(indent: 2, indent_text: "  ")
+            plain = doc.to_xml(expand_empty: false)
+            ok = default.include?("<a></a>") &&
+              default.include?("<c></c>") &&
+              default.include?("<!-- <d/> -->") &&
+              default.include?("<![CDATA[<f/>]]>") &&
+              default.include?("<?pi <g/>?>") &&
+              indented.include?("    <a></a>") &&
+              plain.include?("<a/>")
+            ok ? [:ok].freeze : [:bad, default, indented, plain].freeze
+          rescue StandardError => e
+            [:error, e.class.name, e.message].freeze
+          end
+        end
+        value = r.respond_to?(:value) ? r.value : r.take
+        abort "bad ractor document serialize: #{value.inspect}" unless
           value == [:ok]
         puts "RACTOR_OK"
       RUBY
