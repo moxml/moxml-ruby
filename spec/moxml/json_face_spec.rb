@@ -417,6 +417,34 @@ RSpec.describe "Moxml::JSON format face (moxml#941)" do
       expect(nullized).to include('"x": null')
     end
 
+    it "delegates non-finite numbers to the engine with non_finite: :engine" do
+      value = { "a" => Float::NAN, "b" => [Float::INFINITY], "c" => 1.5 }
+
+      expect(Moxml::JSON.serialize(value, non_finite: :engine))
+        .to eq('{"a":"NaN","b":["Infinity"],"c":1.5}')
+      expected_pretty = <<~JSON.chomp
+        {
+          "a": "NaN",
+          "b": [
+            "Infinity"
+          ],
+          "c": 1.5
+        }
+      JSON
+      expect(Moxml::JSON.serialize_pretty(value, non_finite: :engine))
+        .to eq(expected_pretty)
+      expect(
+        Moxml::JSON.serialize_with(value, pretty: :document,
+                                          non_finite: :engine),
+      ).to eq(expected_pretty)
+      expect(
+        Moxml::JSON.serialize_with(value, pretty: true,
+                                          non_finite: :engine),
+      ).to eq(expected_pretty)
+      expect(Moxml::JSON.serialize_pretty(Float::NAN, non_finite: :engine))
+        .to eq('"NaN"')
+    end
+
     it "rejects an unknown policy" do
       expect { Moxml::JSON.serialize(1, non_finite: :maybe) }
         .to raise_error(ArgumentError, /non_finite/)
