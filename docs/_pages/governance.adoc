@@ -57,6 +57,11 @@ a GitHub Security Advisory.
 * **Family releases** coordinate the four runtimes when a model or
   identity-contract change lands, together with refreshed conformance
   reports.
+* **Aligned versions (`enginemajor.engineminor.runtimepatch`).** All
+  moxml runtimes share the engine major.minor line and each runtime
+  carries its own patch (for example the 0.7.0 family release, then
+  0.7.1 on one runtime alone). A new engine minor is a maintainer-
+  approved family release that starts every runtime at `X.Y.0`.
 * **Release gate.** Before publishing, the artifact is verified against
   the published package in a clean environment
   (link:release-gate.html[Release gate]).

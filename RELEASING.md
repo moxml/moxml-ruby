@@ -7,15 +7,16 @@ SBOM and provenance) and [docs/_pages/release-gate.adoc](docs/_pages/release-gat
 
 ## Release family
 
-moxml is one processing model with four runtimes plus the shared
-conformance suite and website:
+moxml is one processing model with four runtimes and the C ABI library,
+plus the shared conformance suite and website:
 
 | Repository | Artifact | Current line |
 |---|---|---|
-| `moxml/moxml-ruby` | RubyGems `moxml` | `0.6.x` |
-| `moxml/moxml-rs` | crates.io `moxml` | `0.1.x` |
-| `moxml/moxml-py` | PyPI `moxml` (abi3 wheels) | `0.1.x` |
-| `moxml/moxml-ts` | npm `@moxml/moxml` | `0.1.x` |
+| `moxml/moxml-ruby` | RubyGems `moxml` | `0.7.x` |
+| `moxml/moxml-rs` | crates.io `moxml` | `0.7.x` |
+| `moxml/moxml-py` | PyPI `moxml` (abi3 wheels) | `0.7.x` |
+| `moxml/moxml-ts` | npm `@moxml/moxml` | `0.7.x` |
+| `moxml/moxml-c` | C ABI library (source) | `0.7.x` |
 | `moxml/moxml-testsuite` | conformance datasets & reports | moving |
 | `moxml/moxml.github.io` | www.moxml.org | moving |
 
@@ -28,6 +29,14 @@ runtimes family.
 - Version numbers are maintainer decisions. Never pick a new minor or
   major version as an inference from a change: confirm the intended
   version with the maintainers before dispatching a release.
+- **Aligned version scheme (`enginemajor.engineminor.runtimepatch`).**
+  All runtimes share the engine's `major.minor` line. A new engine minor
+  is cut together with every runtime at `X.Y.0`; the engine major.minor
+  is chosen as the next minor above the current Ruby gem line so no
+  runtime ever moves to a lower version. Each runtime then increments
+  its own `runtimepatch` independently (`X.Y.<n>`), so a fix in one
+  runtime does not require the others to release. The 0.7.0 family
+  release is the first on this scheme.
 - Patch releases ship fixes that keep the existing public contract;
   they are produced through the repository's release workflow (Ruby:
   `.github/workflows/release.yml`, `workflow_dispatch` input
