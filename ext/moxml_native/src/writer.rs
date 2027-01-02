@@ -1,4 +1,4 @@
-//! Streaming push XML writer binding (moxml-rs#129 / moxml-rs 0.1.30
+//! Streaming push XML writer binding (moxml-rs#129 / moxml-rs 0.1.31
 //! `document::XmlWriter`).
 //!
 //! `Moxml::Native::XmlWriter` exposes the engine's streaming writer to

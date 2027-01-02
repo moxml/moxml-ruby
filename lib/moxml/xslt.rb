@@ -56,8 +56,15 @@ module Moxml
       #   1.0 adapters raise Moxml::XsltError when functions are passed
       #   until their bindings expose transform-scoped registration
       #   (leptris/leptris#2693).
+      # * +typed_extension_functions+: false on the pure-Ruby lane;
+      #   the native engine reports the typed XSLT extension-function
+      #   capability (moxml-rs 0.1.31).
+      # * +result_documents+: true (xsl:result-document secondary
+      #   outputs collected into the apply_to_string(documents:) hash;
+      #   the native engine lane collects through moxml-rs 0.1.31).
       # * +result_streaming+: false; XSLT 3.0 streaming mode is tracked
-      #   by leptris/leptris#2691.
+      #   by leptris/leptris#2691 (native engine reports its result-tree
+      #   streaming capability).
       # * +record_window_streaming+: true ({Moxml::XSLT::RecordStreamer}).
       # * +schema_aware+: false; tracked by leptris/leptris#2692.
       def capabilities(context = nil)
@@ -65,6 +72,8 @@ module Moxml
           transform: true,
           params: true,
           extension_functions: true,
+          typed_extension_functions: false,
+          result_documents: true,
           result_streaming: false,
           record_window_streaming: true,
           schema_aware: false,
@@ -79,6 +88,11 @@ module Moxml
           params: engine.fetch(:params, base[:params]),
           extension_functions: engine.fetch(:extension_functions,
                                             base[:extension_functions]),
+          typed_extension_functions: engine.fetch(
+            :typed_extension_functions, base[:typed_extension_functions]
+          ),
+          result_documents: engine.fetch(:result_documents,
+                                         base[:result_documents]),
           result_streaming: engine.fetch(:result_streaming,
                                          base[:result_streaming]),
           record_window_streaming: engine.fetch(:record_window_streaming,

@@ -262,12 +262,15 @@ RSpec.describe "Moxml::XSLT extension functions, capabilities and schema-aware" 
   it "reports capabilities and the schema-aware placeholder as unsupported" do
     caps = Moxml::XSLT.capabilities
     expect(caps.keys).to contain_exactly(
-      :transform, :params, :extension_functions, :result_streaming,
-      :record_window_streaming, :schema_aware
+      :transform, :params, :extension_functions, :typed_extension_functions,
+      :result_documents, :result_streaming, :record_window_streaming,
+      :schema_aware
     )
     expect(caps[:transform]).to be true
     expect(caps[:params]).to be true
     expect(caps[:extension_functions]).to be true
+    expect(caps[:typed_extension_functions]).to be false
+    expect(caps[:result_documents]).to be true
     expect(caps[:result_streaming]).to be false
     expect(caps[:record_window_streaming]).to be true
     expect(caps[:schema_aware]).to be false

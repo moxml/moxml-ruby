@@ -110,9 +110,14 @@ module Moxml
 
         ensure_native_functions_supported!(extra)
         quoted = quote_params(params)
-        return apply_cross_adapter_string(document, quoted) unless same_adapter?(document)
+        return apply_cross_adapter_string(document, quoted, documents) unless same_adapter?(document)
 
-        @adapter.xslt_apply_string(@native, document.native, quoted)
+        if documents && @adapter.xslt_result_documents_supported?
+          @adapter.xslt_apply_string(@native, document.native, quoted,
+                                     documents: documents)
+        else
+          @adapter.xslt_apply_string(@native, document.native, quoted)
+        end
       end
 
       # Whether this stylesheet was compiled schema-aware.
@@ -223,9 +228,14 @@ module Moxml
         Wrappers::Document.new(result, @context)
       end
 
-      def apply_cross_adapter_string(document, quoted)
+      def apply_cross_adapter_string(document, quoted, documents = nil)
         engine_doc = @context.parse(document.to_xml)
-        @adapter.xslt_apply_string(@native, engine_doc.native, quoted)
+        if documents && @adapter.xslt_result_documents_supported?
+          @adapter.xslt_apply_string(@native, engine_doc.native, quoted,
+                                     documents: documents)
+        else
+          @adapter.xslt_apply_string(@native, engine_doc.native, quoted)
+        end
       end
 
       def parse_serialized(document, quoted)

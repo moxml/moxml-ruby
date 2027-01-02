@@ -4,13 +4,13 @@ require "spec_helper"
 require "moxml/native"
 require "tmpdir"
 
-# Extension-level coverage for the moxml-rs 0.1.30 surface exposed by
+# Extension-level coverage for the moxml-rs 0.1.31 surface exposed by
 # ext/moxml_native: parse policies/diagnostics, spans, CSS, XPath
 # variables and extension functions, C14N options, schemas (XSD/RNG/
 # Schematron/DTD/JSON Schema/introspection), XSLT (params, extension
 # functions, record-window streaming, capabilities), signature, formats,
 # formatter, SAX/Reader, Builder and the capability/engine reports.
-RSpec.describe "Moxml::Native feature surface (moxml-rs 0.1.30)" do
+RSpec.describe "Moxml::Native feature surface (moxml-rs 0.1.31)" do
   before do
     skip "Moxml::Native extension not available (run: bundle exec rake native:build)" unless Moxml::Native.available?
   end
@@ -20,7 +20,7 @@ RSpec.describe "Moxml::Native feature surface (moxml-rs 0.1.30)" do
   describe "metadata and capability reports" do
     it "reports versions, capabilities and the engine report" do
       expect(native.version).to be_a(String)
-      expect(native.moxml_rs_version).to eq("0.1.30")
+      expect(native.moxml_rs_version).to eq("0.1.31")
       caps = native.capabilities
       expect(caps.keys.size).to eq(24)
       expect(caps[:parse]).to be(true)
@@ -358,11 +358,11 @@ RSpec.describe "Moxml::Native feature surface (moxml-rs 0.1.30)" do
 
     it "reports XSLT capabilities and compiles schema-aware stylesheets" do
       caps = native.xslt_capabilities
-      expect(caps[:transform]).to be(true)
-      expect(caps[:extension_functions]).to be(true)
-      expect(caps[:record_window_streaming]).to be(true)
-      expect(caps[:schema_aware]).to be(true)
-      expect(caps[:streaming_mode]).to be(true)
+      expect(caps).to include(
+        transform: true, extension_functions: true,
+        record_window_streaming: true, typed_extension_functions: true,
+        result_documents: true, schema_aware: true, streaming_mode: true
+      )
       expect(native.xslt_supported?).to be(true)
       expect(native.xslt_schema_aware_supported?).to be(true)
       schema = <<~XSD

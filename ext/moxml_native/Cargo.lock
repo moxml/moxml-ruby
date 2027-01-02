@@ -563,9 +563,9 @@ dependencies = [
 
 [[package]]
 name = "leptris"
-version = "1.10.40"
+version = "1.10.44"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9e3be14ab07ddaac8a6ca8d4d2aca3667b852a5a5215b814018663c15e5c9674"
+checksum = "5c16d7cd097db4ce10c97a5067545094681b00ff0021081499cc56c7a9e3683f"
 dependencies = [
  "cc",
  "js-sys",
@@ -674,9 +674,9 @@ dependencies = [
 
 [[package]]
 name = "moxml"
-version = "0.1.30"
+version = "0.1.31"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "da3605873d14cd5cc0657c2002a7c7a608ae265f653f53b4447eb43dc3e08f81"
+checksum = "41c803f4c7609b97885a8af8651003430d4120905bc41b399fe52e4fbad91dde"
 dependencies = [
  "base64",
  "dsa",
@@ -1358,9 +1358,9 @@ dependencies = [
 
 [[package]]
 name = "teptris"
-version = "0.4.12"
+version = "0.4.13"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4b846f1fd63788a266a9dd4e8e98e266ead3d07567b2eae2e0828390228b79fb"
+checksum = "6e678521549601c28edce4a2eeec97199d64aea15bb41cf0b9bb9561048e72a2"
 dependencies = [
  "cc",
 ]
@@ -1450,9 +1450,9 @@ checksum = "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5"
 
 [[package]]
 name = "yeptris"
-version = "0.6.130"
+version = "0.6.132"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "036df5e7e83ca732419a16b153ef2e9eb97a7a29e8d59d099cb19ccc3e647eb4"
+checksum = "8128f83fed74472a8a8e6904864c331fbca91f406f5444141934b9469ea1d324"
 dependencies = [
  "cc",
  "serde",

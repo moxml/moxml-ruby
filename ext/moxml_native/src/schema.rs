@@ -105,14 +105,22 @@ impl XsdSchemaHandle {
     }
 }
 
+fn xsd_error(ruby: &Ruby, error: moxml::document::Error) -> Error {
+    match error {
+        moxml::document::Error::Catalog(catalog) => {
+            crate::catalog::catalog_error(ruby, catalog)
+        }
+        other => convert::class_error(ruby, "Moxml::Native::XsdError", other.to_string()),
+    }
+}
+
 fn xsd_compile(ruby: &Ruby, args: &[Value]) -> Result<XsdSchemaHandle, Error> {
     let args = scan_args::<(String,), (), (), (), RHash, ()>(args)?;
     let (source,): (String,) = args.required;
     let opts = Opts::from_ruby(ruby, args.keywords)?;
     let version = schema_version(ruby, opts.opt_string("version")?.as_deref())?;
-    let schema = moxml::xsd::Schema::compile_with_version(&source, version).map_err(|error| {
-        convert::class_error(ruby, "Moxml::Native::XsdError", error.to_string())
-    })?;
+    let schema = moxml::xsd::Schema::compile_with_version(&source, version)
+        .map_err(|error| xsd_error(ruby, error))?;
     Ok(XsdSchemaHandle::from_schema(schema))
 }
 
@@ -121,9 +129,16 @@ fn xsd_compile_file(ruby: &Ruby, args: &[Value]) -> Result<XsdSchemaHandle, Erro
     let (path,): (String,) = args.required;
     let opts = Opts::from_ruby(ruby, args.keywords)?;
     let version = schema_version(ruby, opts.opt_string("version")?.as_deref())?;
-    let schema = moxml::xsd::Schema::compile_file_with_version(&path, version).map_err(|error| {
-        convert::class_error(ruby, "Moxml::Native::XsdError", error.to_string())
-    })?;
+    let catalog = match opts.get("catalog") {
+        Some(value) => crate::catalog::resolver_from_value(ruby, value)?,
+        None => None,
+    };
+    let mut options = moxml::xsd::CompileOptions::new().schema_version(version);
+    if let Some(resolver) = catalog {
+        options = options.catalog(resolver);
+    }
+    let schema = moxml::xsd::Schema::compile_file_with_options(&path, &options)
+        .map_err(|error| xsd_error(ruby, error))?;
     Ok(XsdSchemaHandle::from_schema(schema))
 }
 
@@ -133,10 +148,16 @@ fn xsd_compile_set(ruby: &Ruby, args: &[Value]) -> Result<XsdSchemaHandle, Error
     let opts = Opts::from_ruby(ruby, args.keywords)?;
     let paths = convert::array_to_strings(paths_value)?;
     let version = schema_version(ruby, opts.opt_string("version")?.as_deref())?;
-    let schema =
-        moxml::xsd::Schema::compile_set_with_version(&paths, version).map_err(|error| {
-            convert::class_error(ruby, "Moxml::Native::XsdError", error.to_string())
-        })?;
+    let catalog = match opts.get("catalog") {
+        Some(value) => crate::catalog::resolver_from_value(ruby, value)?,
+        None => None,
+    };
+    let mut options = moxml::xsd::CompileOptions::new().schema_version(version);
+    if let Some(resolver) = catalog {
+        options = options.catalog(resolver);
+    }
+    let schema = moxml::xsd::Schema::compile_set_with_options(&paths, &options)
+        .map_err(|error| xsd_error(ruby, error))?;
     Ok(XsdSchemaHandle::from_schema(schema))
 }
 
@@ -222,6 +243,50 @@ fn xsd_simple_valid(
 ) -> Result<bool, Error> {
     let handle: &XsdSchemaHandle = TryConvert::try_convert(rb_self_value)?;
     handle.with_schema(ruby, |schema| Ok(schema.simple_valid(&type_name, &lexical)))
+}
+
+fn xsd_content_valid(
+    ruby: &Ruby,
+    rb_self_value: Value,
+    element_name: String,
+    children_value: Value,
+) -> Result<Value, Error> {
+    let handle: &XsdSchemaHandle = TryConvert::try_convert(rb_self_value)?;
+    let array = RArray::from_value(children_value).ok_or_else(|| {
+        Error::new(
+            ruby.exception_type_error(),
+            "children must be an Array of Moxml nodes or [local_name, namespace_uri] pairs",
+        )
+    })?;
+    let mut pairs: Vec<(String, Option<String>)> = Vec::with_capacity(array.len());
+    for item in array {
+        if let Some(pair) = RArray::from_value(item) {
+            if pair.len() != 2 {
+                return Err(Error::new(
+                    ruby.exception_arg_error(),
+                    "child pair must be [local_name, namespace_uri]",
+                ));
+            }
+            let name: String = convert::value_to_string(pair.entry::<Value>(0)?)?;
+            let namespace = convert::opt_string_value(pair.entry::<Value>(1)?)?;
+            pairs.push((name, namespace));
+        } else {
+            let name: String = item.funcall("name", ())?;
+            let namespace_value: Value = item.funcall("namespace_uri", ())?;
+            let namespace = convert::opt_string_value(namespace_value)?;
+            pairs.push((name, namespace));
+        }
+    }
+    let refs: Vec<(&str, Option<&str>)> = pairs
+        .iter()
+        .map(|(name, namespace)| (name.as_str(), namespace.as_deref()))
+        .collect();
+    handle.with_schema(ruby, |schema| {
+        Ok(match schema.content_valid(&element_name, &refs) {
+            Some(valid) => ruby.into_value(valid),
+            None => ruby.qnil().as_value(),
+        })
+    })
 }
 
 fn xsd_root_elements(ruby: &Ruby, rb_self_value: Value) -> Result<Vec<String>, Error> {
@@ -954,6 +1019,7 @@ pub(crate) fn init(ruby: &Ruby, native: &magnus::RModule) -> Result<(), Error> {
     xsd_schema.define_method("schema_path", method!(xsd_schema_path, 0))?;
     xsd_schema.define_method("version", method!(xsd_version, 0))?;
     xsd_schema.define_method("simple_valid?", method!(xsd_simple_valid, 2))?;
+    xsd_schema.define_method("content_valid", method!(xsd_content_valid, 2))?;
     xsd_schema.define_method("root_elements", method!(xsd_root_elements, 0))?;
     xsd_schema.define_method("target_namespace", method!(xsd_target_namespace, 0))?;
     xsd_schema.define_method("enumerations", method!(xsd_enumerations, 1))?;

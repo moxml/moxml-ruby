@@ -485,6 +485,14 @@ module Moxml
                 "XSD validation requires an adapter with an XSD engine"
         end
 
+        # Whether native XSD file/set compilation accepts the engine's
+        # 0.1.31 CompileOptions hooks (catalog:). Adapters that return
+        # true receive catalog: on xsd_compile_file/xsd_compile_set
+        # directly instead of Ruby-side catalog composition.
+        def xsd_compile_options?
+          false
+        end
+
         def xsd_compile_file(_path)
           raise Moxml::NotImplementedError,
                 "XSD validation requires an adapter with an XSD engine"
@@ -537,6 +545,18 @@ module Moxml
         # or streaming XSLT engine override this and the hooks below.
         def xslt_capabilities
           nil
+        end
+
+        # Whether native XSLT compilation accepts the engine's 0.1.31
+        # CompileOptions hooks (base_uri:, catalog:).
+        def xslt_compile_options?
+          false
+        end
+
+        # Whether xslt_apply_string accepts documents: for xsl:result-document
+        # secondary-output collection.
+        def xslt_result_documents_supported?
+          false
         end
 
         # Whether the engine compiles schema-aware stylesheets

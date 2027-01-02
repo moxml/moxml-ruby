@@ -7,10 +7,13 @@ require "fileutils"
 require "openssl"
 
 # Follow-up binding coverage for the moxml-rs parity faces merged after
-# 0.1.29 (moxml-rs#131, #132, #135, #142): OASIS XML Catalogs,
-# XInclude, NamespaceFixup, XPath 2.0/3.1, XML Encryption model/RSA key
-# transport and schema-aware/streaming XSLT.
-RSpec.describe "Moxml::Native parity bindings (moxml-rs 0.1.30)" do
+# 0.1.29 (moxml-rs#131, #132, #135, #142) and the 0.1.31 faces
+# (moxml-rs#136/#138/#139/#140/#159): OASIS XML Catalogs (including
+# the host resource loader), XInclude, NamespaceFixup, XPath 2.0/3.1
+# typed items, XML Encryption model/RSA key transport, schema-aware
+# and streaming XSLT, subtree digest, XSD content models, catalog
+# CompileOptions and xsl:result-document collection.
+RSpec.describe "Moxml::Native parity bindings (moxml-rs 0.1.31)" do
   before do
     skip "Moxml::Native extension not available (run: bundle exec rake native:build)" unless Moxml::Native.available?
   end
@@ -161,6 +164,26 @@ RSpec.describe "Moxml::Native parity bindings (moxml-rs 0.1.30)" do
       end
     end
 
+    it "loads remote resources through a host resource loader" do
+      seen = []
+      resolver = native::Resolver.new(catalogs: [], no_network: false)
+        .with_resource_loader(lambda do |uri|
+          seen << uri
+          "<!ENTITY host 'ok'>"
+        end)
+      expect(resolver.has_resource_loader?).to be(true)
+      expect(resolver.read_remote("https://example.com/host.dtd"))
+        .to eq("<!ENTITY host 'ok'>")
+      expect(seen).to eq(["https://example.com/host.dtd"])
+
+      failing = native::Resolver.new(catalogs: [], no_network: false)
+        .with_resource_loader(->(_uri) { raise "boom" })
+      expect { failing.read_remote("https://example.com/fail.dtd") }
+        .to raise_error(Moxml::Native::CatalogError, /resource_error.*boom/i)
+      expect(native::Resolver.new.with_resource_loader(nil).has_resource_loader?)
+        .to be(false)
+    end
+
     it "exposes the URI helpers" do # rubocop:disable RSpec/MultipleExpectations
       expect(native::URIUtils.has_scheme("http://x")).to be(true)
       expect(native::URIUtils.file_uri("file:///tmp/a")).to be(true)
@@ -305,8 +328,10 @@ RSpec.describe "Moxml::Native parity bindings (moxml-rs 0.1.30)" do
 
       for_markup = native::NamespaceFixup.markup_for(doc, b, host, parent)
       expect(for_markup).to include('xmlns="urn:d"')
-      expect { native::NamespaceFixup.markup(doc, b, all: true) }
-        .to raise_error(Moxml::Native::Error, /markup_for/)
+      all_markup = native::NamespaceFixup.markup(doc, b, all: true)
+      expect(all_markup).to start_with("<b")
+      expect(all_markup).to include('xmlns="urn:d"')
+      expect(all_markup).to include('xmlns:p="urn:p"')
     end
   end
 
@@ -327,12 +352,77 @@ RSpec.describe "Moxml::Native parity bindings (moxml-rs 0.1.30)" do
       expect(native::XPath2.evaluate_sequence(doc, "()")).to eq([])
       expect(native::XPath2.evaluate(doc, "1 to 3")).to eq(["1", "2", "3"])
       expect(native::XPath2.evaluate(doc, "map { 'a': 1, 'b': 'x' }"))
-        .to eq({ "a" => "1", "b" => "x" })
+        .to eq({ "a" => 1.0, "b" => "x" })
       expect(native::XPath2.evaluate(doc, "map { 'a': map { 'b': 'c' } }"))
         .to eq({ "a" => { "b" => "c" } })
-      expect(native::XPath2.evaluate(doc, "array { 1, 2 }")).to eq(["1", "2"])
+      expect(native::XPath2.evaluate(doc, "array { 1, 2 }")).to eq([1.0, 2.0])
       expect(native::XPath2.evaluate(doc, "map { 'a': 1 }?a")).to eq("1")
       expect(native::XPath2.evaluate(doc, "string-join(//a, ',')")).to eq("1,2")
+    end
+
+    it "decodes sequence carriers, typed atoms and function items" do # rubocop:disable RSpec/MultipleExpectations
+      expect(native::XPath2.evaluate(doc, "map { 'a': (1, 2) }"))
+        .to eq({ "a" => [1.0, 2.0] })
+      expect(native::XPath2.evaluate(doc, "map { 'a': () }"))
+        .to eq({ "a" => [] })
+
+      typed = native::XPath2.evaluate(
+        doc, "map { 'xs': (xs:date('2020-03-15'), 1) }"
+      )
+      members = typed["xs"]
+      expect(members.last).to eq(1.0)
+      atom = members.first
+      expect(atom).to be_a(Moxml::Native::XPath2::TypedAtom)
+      expect(atom.type_name).to eq("xs:date")
+      expect(atom.kind).to eq(:date)
+      expect(atom.lexical).to eq("2020-03-15")
+      expect(atom.to_s).to eq("2020-03-15")
+      expect(atom.inspect).to include("TypedAtom", "xs:date")
+
+      duration = native::XPath2.evaluate(
+        doc, "map { 'd': (xs:dayTimeDuration('PT2H'), 1) }"
+      )["d"].first
+      expect(duration).to be_a(Moxml::Native::XPath2::TypedAtom)
+      expect([duration.type_name, duration.kind, duration.lexical])
+        .to eq(["xs:duration", :duration, "PT2H"])
+      qname = native::XPath2.evaluate(
+        doc, "map { 'q': (xs:QName('p:x'), 1) }"
+      )["q"].first
+      expect([qname.type_name, qname.kind]).to eq(["xs:QName", :q_name])
+
+      named = native::XPath2.evaluate(doc, "upper-case#1")
+      expect(named).to be_a(Moxml::Native::XPath2::Function)
+      expect(named.kind).to eq(:named)
+      expect(named.name).to eq("upper-case")
+      expect(named.arity).to eq(1)
+      expect(named.params).to eq([])
+      expect(named.parameter_types).to eq([])
+      expect(named.return_type).to be_nil
+      expect(named.bound_positions).to eq([])
+      expect(named.named?).to be(true)
+      expect(named.to_s).to eq("upper-case#1")
+
+      typed_fn = native::XPath2.evaluate(
+        doc, "function($x as xs:integer, $y) as xs:integer { $x + $y }"
+      )
+      expect(typed_fn.kind).to eq(:inline)
+      expect(typed_fn.name).to be_nil
+      expect(typed_fn.params).to eq(%w[x y])
+      expect(typed_fn.parameter_types).to eq(["xs:integer", nil])
+      expect(typed_fn.return_type).to eq("xs:integer")
+      expect(typed_fn.inline?).to be(true)
+      expect(typed_fn.to_s).to eq("function(x, y)")
+
+      partial = native::XPath2.evaluate(doc, "partial-apply(upper-case#1, map { 1: 'ab' })")
+      expect(partial.kind).to eq(:partial)
+      expect(partial.name).to eq("upper-case")
+      expect(partial.arity).to eq(0)
+      expect(partial.bound_positions).to eq([1])
+      expect(partial.partial?).to be(true)
+
+      mapped = native::XPath2.evaluate(doc, "map { 'f': upper-case#1 }")["f"]
+      expect(mapped).to be_a(Moxml::Native::XPath2::Function)
+      expect(mapped.name).to eq("upper-case")
     end
 
     it "returns document nodes and synthetic attribute nodes" do
@@ -524,6 +614,8 @@ RSpec.describe "Moxml::Native parity bindings (moxml-rs 0.1.30)" do
       expect(caps[:schema_aware]).to be(true)
       expect(caps[:streaming_mode]).to be(true)
       expect(caps[:result_streaming]).to be(true)
+      expect(caps[:typed_extension_functions]).to be(true)
+      expect(caps[:result_documents]).to be(true)
       expect(native.xslt_supported?).to be(true)
       expect(native.xslt_schema_aware_supported?).to be(true)
     end
@@ -632,7 +724,11 @@ RSpec.describe "Moxml::Native parity bindings (moxml-rs 0.1.30)" do
       facade_caps = Moxml::XSLT.capabilities(context)
       expect(facade_caps[:schema_aware]).to be(true)
       expect(facade_caps[:result_streaming]).to be(true)
+      expect(facade_caps[:typed_extension_functions]).to be(true)
+      expect(facade_caps[:result_documents]).to be(true)
       expect(Moxml::XSLT.capabilities[:schema_aware]).to be(false)
+      expect(Moxml::XSLT.capabilities[:typed_extension_functions]).to be(false)
+      expect(Moxml::XSLT.capabilities[:result_documents]).to be(true)
 
       schema = '<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"><xs:element name="r" type="xs:integer"/></xs:schema>'
       stylesheet = <<~XSL
@@ -671,6 +767,256 @@ RSpec.describe "Moxml::Native parity bindings (moxml-rs 0.1.30)" do
       xml = '<root><item id="1"/><item id="2"/></root>'
       expect(stream_sheet.apply_stream(xml, require_streamable: true)).to include("<x>2</x>")
       expect(stream_sheet.apply_stream(context.parse(xml))).to include("<x>1</x>")
+    end
+  end
+
+  describe "moxml-rs 0.1.31 digest, content models and CompileOptions" do
+    let(:xsd_ns) { 'xmlns:xs="http://www.w3.org/2001/XMLSchema"' }
+    let(:xsl_ns) { 'xmlns:xsl="http://www.w3.org/1999/XSL/Transform"' }
+
+    it "answers subtree digests matching the engine invariants" do # rubocop:disable RSpec/MultipleExpectations
+      xml = %(<r xmlns:p="urn:p"><a x="1" p:y="2">t</a><b><c/></b></r>)
+      d1 = native.parse(xml)
+      d2 = native.parse(xml)
+      expect(d1.root.digest).to be_a(Integer)
+      expect(d1.root.digest).to eq(d2.root.digest)
+      expect(native.parse(%(<r><a x="1"/></r>)).root.digest)
+        .not_to eq(native.parse(%(<r><a x="2"/></r>)).root.digest)
+      spaced = native.parse(%(<r>\n  <a/>\n</r>))
+      tight = native.parse(%(<r><a/></r>))
+      expect(spaced.root.digest).not_to eq(tight.root.digest)
+      expect(spaced.root.digest(drop_ws_text: true))
+        .to eq(tight.root.digest(drop_ws_text: true))
+      renamed = native.parse(%(<r xmlns:q="urn:p"><q:a/></r>))
+      expect(renamed.root.digest).not_to eq(native.parse(xml).root.digest)
+      expect(d1.root.element_children.first.attribute_nodes.first.digest).to be_nil
+      expect(d1.root.element_children.first.digest).to be_a(Integer)
+    end
+
+    it "checks XSD content models through string and file schemas" do # rubocop:disable RSpec/MultipleExpectations
+      schema = native::Xsd.compile(<<~XSD)
+        <xs:schema #{xsd_ns}>
+          <xs:element name="root">
+            <xs:complexType>
+              <xs:sequence>
+                <xs:element name="a" type="xs:string" maxOccurs="2"/>
+              </xs:sequence>
+            </xs:complexType>
+          </xs:element>
+        </xs:schema>
+      XSD
+      expect(schema.content_valid("root", [["a", nil], ["a", ""]])).to be(true)
+      expect(schema.content_valid("root", [["a", nil], ["a", nil], ["a", nil]])).to be(false)
+      expect(schema.content_valid("root", [])).to be(false)
+      expect(schema.content_valid("missing", [])).to be_nil
+      doc = native.parse("<root><a>1</a></root>")
+      expect(schema.content_valid("root", doc.root.children.to_a)).to be(true)
+
+      Dir.mktmpdir do |dir|
+        path = File.join(dir, "s.xsd")
+        File.write(path, <<~XSD)
+          <xs:schema #{xsd_ns} targetNamespace="urn:t" xmlns:t="urn:t" elementFormDefault="qualified">
+            <xs:element name="root">
+              <xs:complexType>
+                <xs:sequence><xs:element name="a" type="xs:string"/></xs:sequence>
+              </xs:complexType>
+            </xs:element>
+          </xs:schema>
+        XSD
+        file_schema = native::Xsd.compile_file(path)
+        expect(file_schema.content_valid("root", [["a", "urn:t"]])).to be(true)
+        expect(file_schema.content_valid("root", [["a", "urn:other"]])).to be(false)
+      end
+    end
+
+    def write_compile_fixtures(dir)
+      File.write(File.join(dir, "catalog.xml"), <<~XML)
+        <?xml version="1.0"?>
+        <catalog xmlns="urn:oasis:names:tc:entity:xmlns:xml:catalog">
+          <uri name="http://example.test/s.xsd" uri="s.xsd"/>
+          <uri name="http://example.test/inc.xsd" uri="inc.xsd"/>
+          <uri name="http://example.test/mod.xsl" uri="mod.xsl"/>
+        </catalog>
+      XML
+      File.write(File.join(dir, "inc.xsd"), <<~XSD)
+        <xs:schema #{xsd_ns}>
+          <xs:simpleType name="code">
+            <xs:restriction base="xs:string"><xs:length value="2"/></xs:restriction>
+          </xs:simpleType>
+        </xs:schema>
+      XSD
+      File.write(File.join(dir, "s.xsd"), <<~XSD)
+        <xs:schema #{xsd_ns}>
+          <xs:include schemaLocation="http://example.test/inc.xsd"/>
+          <xs:element name="item" type="code"/>
+        </xs:schema>
+      XSD
+      File.write(File.join(dir, "mod.xsl"), <<~XSL)
+        <xsl:stylesheet #{xsl_ns} version="1.0">
+          <xsl:template match="/"><inc/></xsl:template>
+        </xsl:stylesheet>
+      XSL
+      File.write(File.join(dir, "main.xsl"), <<~XSL)
+        <xsl:stylesheet #{xsl_ns} version="1.0">
+          <xsl:include href="http://example.test/mod.xsl"/>
+        </xsl:stylesheet>
+      XSL
+      FileUtils.mkdir_p(File.join(dir, "styles"))
+      File.write(File.join(dir, "styles", "mod.xsl"), <<~XSL)
+        <xsl:stylesheet #{xsl_ns} version="1.0">
+          <xsl:template match="/"><inc/></xsl:template>
+        </xsl:stylesheet>
+      XSL
+      File.write(File.join(dir, "styles", "main.xsl"), <<~XSL)
+        <xsl:stylesheet #{xsl_ns} version="1.0">
+          <xsl:include href="mod.xsl"/>
+        </xsl:stylesheet>
+      XSL
+    end
+
+    it "compiles XSD through catalog CompileOptions and engine composition" do # rubocop:disable RSpec/MultipleExpectations
+      Dir.mktmpdir do |dir|
+        write_compile_fixtures(dir)
+        native_resolver = native::Resolver.new(
+          catalogs: [File.join(dir, "catalog.xml")],
+        )
+        schema = native::Xsd.compile_file("http://example.test/s.xsd",
+                                          catalog: native_resolver)
+        expect(schema.valid?(native.parse("<item>ab</item>"))).to be(true)
+        expect(schema.valid?(native.parse("<item>abc</item>"))).to be(false)
+        set_schema = native::Xsd.compile_set(["http://example.test/s.xsd"],
+                                             catalog: native_resolver)
+        expect(set_schema.valid?(native.parse("<item>ab</item>"))).to be(true)
+
+        composition = native::Catalog::Composition.new(native_resolver)
+        prepared = composition.prepare_xsd(["http://example.test/s.xsd"])
+        expect(prepared).to be_a(native::PreparedXsd)
+        expect(prepared.root_paths.size).to eq(1)
+        expect(File.exist?(prepared.root_paths.first)).to be(true)
+        expect(prepared.root_sources.first)
+          .to include("http://example.test/inc.xsd")
+        expect(prepared.root_locations.first).to end_with("/s.xsd")
+
+        context = Moxml.new(:native)
+        ruby_resolver = Moxml::Catalog::Resolver.new(
+          catalogs: File.join(dir, "catalog.xml"),
+        )
+        facade_schema = context.xsd_file("http://example.test/s.xsd",
+                                         catalog: ruby_resolver)
+        expect(facade_schema.valid?(context.parse("<item>ab</item>"))).to be(true)
+        facade_set = context.xsd_set("http://example.test/s.xsd",
+                                     catalog: ruby_resolver)
+        expect(facade_set.valid?(context.parse("<item>ab</item>"))).to be(true)
+
+        File.write(File.join(dir, "bad.xsd"), <<~XSD)
+          <xs:schema #{xsd_ns}><xs:include schemaLocation="http://example.test/missing.xsd"/></xs:schema>
+        XSD
+        expect do
+          context.xsd_file(File.join(dir, "bad.xsd"),
+                           catalog: Moxml::Catalog::Resolver.new(catalogs: []))
+        end.to raise_error(Moxml::CatalogError)
+      end
+    end
+
+    it "compiles XSLT through catalog and base_uri CompileOptions" do # rubocop:disable RSpec/MultipleExpectations
+      Dir.mktmpdir do |dir|
+        write_compile_fixtures(dir)
+        native_resolver = native::Resolver.new(
+          catalogs: [File.join(dir, "catalog.xml")],
+        )
+        composition = native::Catalog::Composition.new(native_resolver)
+        source = <<~XSL
+          <xsl:stylesheet #{xsl_ns} version="1.0">
+            <xsl:include href="http://example.test/mod.xsl"/>
+          </xsl:stylesheet>
+        XSL
+        prepared_xslt = composition.prepare_xslt(
+          source,
+          base_uri: File.join(dir, "main.xsl"),
+        )
+        expect(prepared_xslt).to include("<inc")
+
+        main_xsl = File.join(dir, "main.xsl")
+        sheet = native::Stylesheet.compile_file_with_options(
+          main_xsl, catalog: native_resolver
+        )
+        expect(sheet.apply_to_string(native.parse("<r/>"))).to include("<inc/>")
+
+        local_main = File.join(dir, "styles", "main.xsl")
+        local_sheet = native::Stylesheet.compile_with_options(
+          File.read(local_main),
+          base_uri: local_main,
+        )
+        expect(local_sheet.apply_to_string(native.parse("<r/>")))
+          .to include("<inc/>")
+
+        context = Moxml.new(:native)
+        ruby_resolver = Moxml::Catalog::Resolver.new(
+          catalogs: File.join(dir, "catalog.xml"),
+        )
+        facade_sheet = context.xslt_file(main_xsl, catalog: ruby_resolver)
+        expect(facade_sheet.ruby_lane?).to be(false)
+        expect(facade_sheet.apply_to_string(context.parse("<r/>")))
+          .to include("<inc/>")
+        base_sheet = context.xslt_file(local_main)
+        expect(base_sheet.apply_to_string(context.parse("<r/>")))
+          .to include("<inc/>")
+
+        bad_xsl = File.join(dir, "bad.xsl")
+        File.write(bad_xsl, <<~XSL)
+          <xsl:stylesheet #{xsl_ns} version="1.0">
+            <xsl:include href="http://example.test/missing.xsl"/>
+          </xsl:stylesheet>
+        XSL
+        expect do
+          context.xslt_file(bad_xsl,
+                            catalog: Moxml::Catalog::Resolver.new(catalogs: []))
+        end.to raise_error(Moxml::XsltError, /cannot resolve/)
+      end
+    end
+
+    it "collects xsl:result-document secondary outputs into the documents hash" do # rubocop:disable RSpec/MultipleExpectations
+      stylesheet = <<~XSL
+        <xsl:stylesheet #{xsl_ns} version="1.0">
+          <xsl:template match="/">
+            <out/>
+            <xsl:result-document href="part.xml" omit-xml-declaration="yes"><p>hi</p></xsl:result-document>
+          </xsl:template>
+        </xsl:stylesheet>
+      XSL
+      sheet = native::Stylesheet.compile(stylesheet)
+      doc = native.parse("<r/>")
+      collected = {}
+      output = sheet.apply_to_string(doc, documents: collected)
+      expect(output).to include("<out")
+      expect(collected).to eq({ "part.xml" => "<p>hi</p>" })
+
+      result = sheet.apply_to_string_with_documents(doc)
+      expect(result[:output]).to include("<out")
+      expect(result[:documents]).to eq({ "part.xml" => "<p>hi</p>" })
+
+      aware = native::SchemaAwareStylesheet.compile(
+        %(<xs:schema #{xsd_ns}><xs:element name="r" type="xs:integer"/></xs:schema>),
+        stylesheet,
+      )
+      aware_docs = {}
+      aware.apply_to_string(native.parse("<r>1</r>"), documents: aware_docs)
+      expect(aware_docs).to eq({ "part.xml" => "<p>hi</p>" })
+
+      context = Moxml.new(:native)
+      facade_sheet = context.xslt(stylesheet)
+      expect(facade_sheet.ruby_lane?).to be(false)
+      facade_docs = {}
+      facade_out = facade_sheet.apply_to_string(context.parse("<r/>"),
+                                                documents: facade_docs)
+      expect(facade_out).to include("<out")
+      expect(facade_docs).to eq({ "part.xml" => "<p>hi</p>" })
+
+      cross_docs = {}
+      leptris_doc = Moxml.new(:leptris).parse("<r/>")
+      cross_out = facade_sheet.apply_to_string(leptris_doc, documents: cross_docs)
+      expect(cross_out).to include("<out")
+      expect(cross_docs).to eq({ "part.xml" => "<p>hi</p>" })
     end
   end
 end

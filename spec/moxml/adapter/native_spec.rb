@@ -85,7 +85,7 @@ RSpec.describe "Moxml::Adapter::Native parity with :leptris" do
     it "reports its engine capability hash and the runtime capability report" do
       caps = Moxml::Adapter::Native.capabilities
       expect(caps).to be_frozen
-      expect(caps[:engine_version]).to eq("0.1.30")
+      expect(caps[:engine_version]).to eq("0.1.31")
       expect(caps[:xsd]).to be(true)
       expect(caps[:xslt]).to be(true)
       expect(caps[:relaxng]).to be(true)
@@ -547,7 +547,7 @@ RSpec.describe "Moxml::Adapter::Native parity with :leptris" do
     end
   end
 
-  describe "documented moxml-rs 0.1.30 engine gaps" do
+  describe "moxml-rs 0.1.31 engine faces" do
     let(:xsd) do
       <<~XSD
         <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
@@ -562,20 +562,66 @@ RSpec.describe "Moxml::Adapter::Native parity with :leptris" do
       XSD
     end
 
-    it "answers nil from Node#digest (no moxml-rs subtree digest face)" do
+    it "answers subtree digests with drop_ws_text and nil for handle-less nodes" do # rubocop:disable RSpec/MultipleExpectations
+      xml = %(<r xmlns:p="urn:p"><a x="1" p:y="2">t</a><b><c/></b></r>)
+      d1 = native.parse(xml)
+      d2 = native.parse(xml)
+      expect(d1.root.digest).to be_a(Integer)
+      expect(d1.root.digest).to eq(d2.root.digest)
+      expect(native.parse(%(<r><a x="1"/></r>)).root.digest)
+        .not_to eq(native.parse(%(<r><a x="2"/></r>)).root.digest)
+
+      spaced = native.parse(%(<r>\n  <a/>\n</r>))
+      tight = native.parse(%(<r><a/></r>))
+      expect(spaced.root.digest).not_to eq(tight.root.digest)
+      expect(spaced.root.digest(drop_ws_text: true))
+        .to eq(tight.root.digest(drop_ws_text: true))
+
+      renamed = native.parse(%(<r xmlns:q="urn:p"><q:a/></r>))
+      expect(renamed.root.digest).not_to eq(d1.root.digest)
+
       doc = native.parse(%(<r a="1"><a/><!--c--><?p d?></r>))
       expect(doc.digest).to be_nil
-      expect(doc.root.digest).to be_nil
       expect(doc.root.attributes.first.digest).to be_nil
-      expect(doc.root.children.first.digest).to be_nil
+      kinds = doc.root.children.map do |child|
+        [child.node_type, child.digest]
+      end
+      comment = kinds.find { |type, _| type == :comment }
+      pi = kinds.find { |type, _| type == :processing_instruction }
+      expect(comment.last).to be_a(Integer)
+      expect(pi.last).to be_a(Integer)
     end
 
-    it "raises a named gap for XSD content_valid?" do
+    it "checks XSD content models through Schema#content_valid?" do # rubocop:disable RSpec/MultipleExpectations
       schema = native.xsd(xsd)
       root = native.parse("<root><a>1</a></root>").root
-      expect { schema.content_valid?("root", root.children.to_a) }
-        .to raise_error(Moxml::NotImplementedError,
-                        /content-model.*moxml-rs 0\.1\.30/i)
+      expect(schema.content_valid?("root", root.children.to_a)).to be(true)
+      expect(schema.content_valid?("root", [])).to be(false)
+      expect(schema.content_valid?("root", [native.parse("<x/>").root])).to be(false)
+      expect { schema.content_valid?("missing", []) }
+        .to raise_error(ArgumentError, /not a top-level element declaration/)
+    end
+
+    it "checks content models for file-compiled schemas and namespaces" do
+      Dir.mktmpdir do |dir|
+        path = File.join(dir, "s.xsd")
+        File.write(path, <<~XSD)
+          <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+                     targetNamespace="urn:t" xmlns:t="urn:t"
+                     elementFormDefault="qualified">
+            <xs:element name="root">
+              <xs:complexType>
+                <xs:sequence><xs:element name="a" type="xs:string"/></xs:sequence>
+              </xs:complexType>
+            </xs:element>
+          </xs:schema>
+        XSD
+        schema = native.xsd_file(path)
+        good = native.parse('<t:root xmlns:t="urn:t"><t:a>1</t:a></t:root>')
+        bad = native.parse('<t:root xmlns:t="urn:t"><t:a>1</t:a><t:b/></t:root>')
+        expect(schema.content_valid?("root", good.root.elements.to_a)).to be(true)
+        expect(schema.content_valid?("root", bad.root.elements.to_a)).to be(false)
+      end
     end
   end
 

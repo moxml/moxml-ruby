@@ -1,6 +1,6 @@
 //! magnus 0.9.5 native Rust engine behind the Moxml Ruby API.
 //!
-//! The processing model is `moxml` (moxml-rs 0.1.30): parse, serialize,
+//! The processing model is `moxml` (moxml-rs 0.1.31): parse, serialize,
 //! canonicalize, canonical digest, XPath 1.0, CSS, HTML, source spans,
 //! schemas, XSLT, signatures, formats and introspection. Ruby never sees
 //! a contract wrapper: `Document`, `Node` and `NodeSet` are thin
@@ -920,7 +920,7 @@ fn native_moxml_rs_version() -> &'static str {
     MOXML_RS_VERSION
 }
 
-const MOXML_RS_VERSION: &str = "0.1.30";
+const MOXML_RS_VERSION: &str = "0.1.31";
 
 // ---- fragments --------------------------------------------------------
 
@@ -3274,6 +3274,22 @@ fn c14n_options_from(
     })
 }
 
+fn node_digest(ruby: &Ruby, rb_self_value: Value, args: &[Value]) -> Result<Value, Error> {
+    let args = scan_args::<(), (), (), (), RHash, ()>(args)?;
+    let opts = convert::Opts::from_ruby(ruby, args.keywords)?;
+    let drop_ws_text = opts.bool("drop_ws_text", false)?;
+    let rb_self = fast_node(ruby, rb_self_value)?;
+    let NodeRef::Arena(id) = &rb_self.inner else {
+        return Ok(ruby.qnil().as_value());
+    };
+    let state = lock_doc(&rb_self.doc);
+    match state.doc.node_digest(*id, drop_ws_text) {
+        Ok(digest) => Ok(ruby.into_value(digest)),
+        Err(MoxmlError::InvalidNode) => Ok(ruby.qnil().as_value()),
+        Err(error) => Err(moxml_error(ruby, error)),
+    }
+}
+
 fn node_canonicalize(ruby: &Ruby, rb_self_value: Value, args: &[Value]) -> Result<String, Error> {
     let args = scan_args::<(), (), (), (), RHash, ()>(args)?;
     let opts = convert::Opts::from_ruby(ruby, args.keywords)?;
@@ -3817,6 +3833,7 @@ fn init(ruby: &Ruby) -> Result<(), Error> {
     node.define_method("css", method!(node_css, 1))?;
     node.define_method("at_css", method!(node_at_css, 1))?;
     node.define_method("canonicalize", method!(node_canonicalize, -1))?;
+    node.define_method("digest", method!(node_digest, -1))?;
     node.define_method("add_element", method!(node_add_element, -1))?;
     node.define_method("add_text", method!(node_add_text, 1))?;
     node.define_method("add_cdata", method!(node_add_cdata, 1))?;

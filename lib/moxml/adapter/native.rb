@@ -118,12 +118,34 @@ module Moxml
           nil
         end
 
-        # Subtree digest (issue #173, leptris#869) is engine-delegated
-        # where available; moxml-rs 0.1.30 exposes no subtree digest
-        # face (`leptris_node_digest` is not wrapped), so the contract
-        # answer stays nil and consumers keep their walking fallback.
-        def digest(*)
-          nil
+        # Subtree digest (issue #173, leptris#869) delegates to the
+        # engine's content-defined Merkle digest (`Document::node_digest`
+        # since moxml-rs 0.1.31). Nodes without an arena handle
+        # (documents, attributes, namespaces, doctypes, declarations)
+        # answer nil, matching the adapter contract.
+        def digest(node, drop_ws_text: false)
+          ensure_built!
+          return nil unless node.is_a?(::Moxml::Native::Node)
+
+          node.digest(drop_ws_text: drop_ws_text)
+        rescue ::Moxml::Native::Error => e
+          translate_error(e)
+        end
+
+        # moxml-rs 0.1.31 CompileOptions hooks: the native XSD file/set
+        # and XSLT compile faces accept the OASIS XML Catalog resolver
+        # (and XSLT a base URI) directly instead of Ruby-side
+        # composition.
+        def xsd_compile_options?
+          true
+        end
+
+        def xslt_compile_options?
+          true
+        end
+
+        def xslt_result_documents_supported?
+          true
         end
 
         def sax_event_family_supported?(_family)
@@ -152,6 +174,8 @@ module Moxml
           when ::Moxml::Native::XPathError
             raise Moxml::XPathError.new(error.message, expression: expression,
                                                        adapter: "Native")
+          when ::Moxml::Native::CatalogError
+            raise Moxml::CatalogError, error.message
           when ::Moxml::Native::XsltError
             raise Moxml::XsltError, error.message
           when ::Moxml::Native::XsdError
@@ -885,16 +909,77 @@ module Moxml
           raise Moxml::XSD::SchemaError.new(e.message, findings: [e.message])
         end
 
-        def xsd_compile_file(path)
+        # Bridges a Moxml::Catalog::Resolver (or accepted catalog option)
+        # to the native engine resolver used by the 0.1.31 CompileOptions
+        # catalog hooks. Preloaded Moxml::Catalog::Document catalogs have
+        # no native builder face yet and fall back to Ruby composition in
+        # Context.
+        def native_resolver_for(catalog)
+          return nil if catalog.nil?
+          return catalog if catalog.is_a?(::Moxml::Native::Resolver)
+
+          resolver = ::Moxml::Catalog.resolve(catalog)
+          catalogs = []
+          resolver.catalog_locations.each do |location|
+            if location.is_a?(::Moxml::Catalog::Document)
+              raise ArgumentError,
+                    "preloaded catalog documents are not supported by the " \
+                    "native compile resolver; use a catalog file or URI"
+            end
+            catalogs << location.to_s
+          end
+          options = {
+            catalogs: catalogs,
+            prefer: resolver.prefer,
+            no_network: resolver.no_network?,
+            allow_local_files: resolver.allow_local_files?,
+          }
+          options[:policy] = :untrusted if resolver.disabled?
+          ::Moxml::Native::Resolver.new(**options)
+        end
+
+        # Engine catalog graph preparation (moxml-rs 0.1.31
+        # `Catalog::Composition`): resolves xs:include/import/etc through
+        # the catalog and writes the rewritten graph to a private temp
+        # directory. Context feeds the rewritten root to SchemaCheck and
+        # compiles it through the engine; the returned PreparedXsd keeps
+        # the temp graph alive until the caller drops it.
+        def xsd_prepare_catalog(inputs, catalog:)
           ensure_built!
-          ::Moxml::Native::Xsd.compile_file(path.to_s)
+          composition = ::Moxml::Native::Catalog::Composition.new(
+            native_resolver_for(catalog),
+          )
+          composition.prepare_xsd(Array(inputs).map(&:to_s))
+        rescue ::Moxml::Native::CatalogError => e
+          raise Moxml::CatalogError, e.message
+        end
+
+        def xsd_compile_file(path, catalog: nil)
+          ensure_built!
+          if catalog
+            ::Moxml::Native::Xsd.compile_file(
+              path.to_s, catalog: native_resolver_for(catalog)
+            )
+          else
+            ::Moxml::Native::Xsd.compile_file(path.to_s)
+          end
+        rescue ::Moxml::Native::CatalogError => e
+          raise Moxml::CatalogError, e.message
         rescue ::Moxml::Native::XsdError => e
           raise Moxml::XSD::SchemaError.new(e.message, findings: [e.message])
         end
 
-        def xsd_compile_set(paths)
+        def xsd_compile_set(paths, catalog: nil)
           ensure_built!
-          ::Moxml::Native::Xsd.compile_set(paths.map(&:to_s))
+          if catalog
+            ::Moxml::Native::Xsd.compile_set(
+              paths.map(&:to_s), catalog: native_resolver_for(catalog)
+            )
+          else
+            ::Moxml::Native::Xsd.compile_set(paths.map(&:to_s))
+          end
+        rescue ::Moxml::Native::CatalogError => e
+          raise Moxml::CatalogError, e.message
         rescue ::Moxml::Native::XsdError => e
           raise Moxml::XSD::SchemaError.new(e.message, findings: [e.message])
         end
@@ -923,19 +1008,24 @@ module Moxml
           handle.simple_valid?(type_name.to_s, lexical.to_s)
         end
 
-        # moxml-rs 0.1.30 ships the full-document validator and lexical
-        # simple-type check but does not expose a content-model-only
-        # declaration check (`leptris_xsd_content_valid` is not in its
-        # FFI surface). Fail loudly naming the engine gap instead of
-        # implying the adapter has no XSD engine.
-        def xsd_content_valid?(_handle, _element_name, _children)
+        # Content-model-only check (moxml-rs 0.1.31 `Schema::content_valid`):
+        # the engine reads child local names and effective namespaces; the
+        # facade passes Moxml node wrappers, so bridge them to
+        # [local_name, namespace_uri] pairs. Unknown top-level element
+        # declarations raise ArgumentError like the leptris binding.
+        def xsd_content_valid?(handle, element_name, children)
           ensure_built!
-          raise Moxml::NotImplementedError.new(
-            "XSD content-model checks (Schema#content_valid?) are not " \
-            "exposed by moxml-rs 0.1.30; tracked in moxml/moxml-rs#130",
-            adapter: name,
-            feature: "xsd_content_valid?",
-          )
+          pairs = children.to_a.map do |child|
+            [child.name.to_s, child.namespace_uri]
+          end
+          result = handle.content_valid(element_name.to_s, pairs)
+          if result.nil?
+            raise ArgumentError,
+                  "#{element_name.inspect} is not a top-level element declaration"
+          end
+          result
+        rescue ::Moxml::Native::XsdError => e
+          raise Moxml::XSD::SchemaError.new(e.message, findings: [e.message])
         end
 
         def xsd_validate(handle, native_document)
@@ -981,15 +1071,28 @@ module Moxml
 
         # ---- XSLT -----------------------------------------------------------------
 
-        def xslt_compile(sheet_source)
+        def xslt_compile(sheet_source, base_uri: nil, catalog: nil)
           ensure_built!
-          ::Moxml::Native::Stylesheet.compile(sheet_source.to_s)
+          if base_uri || catalog
+            options = {}
+            options[:base_uri] = base_uri if base_uri
+            options[:catalog] = native_resolver_for(catalog) if catalog
+            ::Moxml::Native::Stylesheet.compile_with_options(
+              sheet_source.to_s, **options
+            )
+          else
+            ::Moxml::Native::Stylesheet.compile(sheet_source.to_s)
+          end
+        rescue ::Moxml::Native::CatalogError => e
+          raise Moxml::CatalogError, e.message
         rescue ::Moxml::Native::XsltError => e
           raise Moxml::XsltError, "stylesheet compile failed: #{e.message}"
         end
 
-        def xslt_apply_string(sheet, document_native, params)
-          sheet.apply_to_string(document_native, params: xslt_params(params))
+        def xslt_apply_string(sheet, document_native, params, documents: nil)
+          options = { params: xslt_params(params) }
+          options[:documents] = documents if documents
+          sheet.apply_to_string(document_native, **options)
         rescue ::Moxml::Native::XsltError => e
           raise Moxml::XsltError, "transform failed: #{e.message}"
         end
@@ -1020,13 +1123,15 @@ module Moxml
         end
 
         def xslt_compile_schema_aware(schema_source, stylesheet_source,
-                                      base_uri: nil, xsd11: false, resolver: nil)
+                                      base_uri: nil, xsd11: false, resolver: nil,
+                                      catalog: nil)
           ensure_built!
-          if base_uri || xsd11 || resolver
+          if base_uri || xsd11 || resolver || catalog
             options = {}
             options[:base_uri] = base_uri if base_uri
             options[:xsd11] = true if xsd11
             options[:resolver] = resolver if resolver
+            options[:catalog] = native_resolver_for(catalog) if catalog
             ::Moxml::Native::SchemaAwareStylesheet.compile_with_options(
               stylesheet_source.to_s, **options
             )
@@ -1035,6 +1140,8 @@ module Moxml
               schema_source.to_s, stylesheet_source.to_s
             )
           end
+        rescue ::Moxml::Native::CatalogError => e
+          raise Moxml::CatalogError, e.message
         rescue ::Moxml::Native::XsltError => e
           raise Moxml::XsltError, "schema-aware compile failed: #{e.message}"
         end

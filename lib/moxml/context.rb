@@ -461,6 +461,28 @@ module Moxml
         )
       end
 
+      if config.adapter.xsd_compile_options? &&
+          direct_catalog_compile?(resolver)
+        prepared = config.adapter.xsd_prepare_catalog(path.to_s,
+                                                      catalog: resolver)
+        root_path = prepared.root_paths.first
+        handle = Moxml::XSD.compile_handle do
+          config.adapter.xsd_compile_file(root_path)
+        end
+        source = prepared.root_sources.first
+        check_source = Moxml::XSD.read_schema_file(root_path)
+        refuted = Moxml::XSD.check_compile!(
+          self, check_source, handle: handle, path: root_path,
+                              schema_version: version
+        )
+        schema_path = File.exist?(path.to_s) ? path.to_s : nil
+        schema_path ||= Catalog::URIUtils.to_path(prepared.root_locations.first)
+        return Moxml::XSD::Schema.new(
+          handle, self, source, path: schema_path,
+                                schema_version: version, refuted_engine_error: refuted
+        )
+      end
+
       Catalog::Composition.new(resolver, context: self)
         .with_prepared_xsd(path.to_s) do |prepared|
           handle = Moxml::XSD.compile_handle do
@@ -509,6 +531,25 @@ module Moxml
         source = Moxml::XSD.read_schema_file(paths.first.to_s)
         refuted = Moxml::XSD.check_compile!(
           self, source, handle: handle, paths: paths.map(&:to_s),
+                        schema_version: version
+        )
+        return Moxml::XSD::Schema.new(
+          handle, self, source, self_contained: false,
+                                schema_version: version, refuted_engine_error: refuted
+        )
+      end
+
+      if config.adapter.xsd_compile_options? &&
+          direct_catalog_compile?(resolver)
+        prepared = config.adapter.xsd_prepare_catalog(paths.map(&:to_s),
+                                                      catalog: resolver)
+        root_paths = prepared.root_paths
+        handle = Moxml::XSD.compile_handle do
+          config.adapter.xsd_compile_set(root_paths)
+        end
+        source = prepared.root_sources.first
+        refuted = Moxml::XSD.check_compile!(
+          self, source, handle: handle, paths: root_paths,
                         schema_version: version
         )
         return Moxml::XSD::Schema.new(
@@ -601,12 +642,21 @@ module Moxml
                  stylesheet.to_s
                end
       resolver = Catalog.resolve(catalog)
-      if resolver || base_uri
-        resolver ||= Catalog::Resolver.new(catalogs: [], env: false)
-        source = Catalog::Composition.new(resolver, context: self)
-          .prepare_xslt(source, base_uri: base_uri)
-      end
-      sheet = config.adapter.xslt_compile(source)
+      sheet =
+        if (resolver || base_uri) && config.adapter.xslt_compile_options? &&
+            (resolver.nil? || direct_catalog_compile?(resolver))
+          options = {}
+          options[:base_uri] = base_uri if base_uri
+          options[:catalog] = resolver if resolver
+          config.adapter.xslt_compile(source, **options)
+        else
+          if resolver || base_uri
+            resolver ||= Catalog::Resolver.new(catalogs: [], env: false)
+            source = Catalog::Composition.new(resolver, context: self)
+              .prepare_xslt(source, base_uri: base_uri)
+          end
+          config.adapter.xslt_compile(source)
+        end
       Moxml::XSLT::Stylesheet.new(sheet, self, functions: functions)
     end
 
@@ -761,6 +811,14 @@ module Moxml
     end
 
     private
+
+    # Whether a Moxml::Catalog::Resolver can be passed directly to an
+    # adapter's engine CompileOptions catalog hook. Preloaded
+    # Moxml::Catalog::Document entries have no native resolver builder
+    # yet, so callers fall back to Ruby-side Catalog::Composition.
+    def direct_catalog_compile?(resolver)
+      resolver.catalog_locations.none?(Catalog::Document)
+    end
 
     def prepare_sax_handler(handler, &block)
       # Create block handler if block given

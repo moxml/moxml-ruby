@@ -493,10 +493,12 @@ libleptris has no first-class nodes for them.
 
 Moxml ships an opt-in native Rust lane built with
 https://github.com/matsadler/magnus[magnus 0.9.5] over
-https://github.com/moxml/moxml-rs[moxml-rs 0.1.30]. The extension lives
+https://github.com/moxml/moxml-rs[moxml-rs 0.1.31]. The extension lives
 in `ext/moxml_native/` (a Cargo crate pinning `magnus = "=0.9.5"` and
-`moxml = "=0.1.30"` in `Cargo.lock`; `rust-version = "1.87"`, matching
-moxml-rs 0.1.30's MSRV). The gemspec gains no runtime dependency or
+`moxml = "=0.1.31"` in `Cargo.toml`/`Cargo.lock`, with the matching
+engine crates teptris 0.4.13, leptris 1.10.44 and yeptris 0.6.132 in
+the lock; `rust-version = "1.87"`, matching moxml-rs 0.1.31's MSRV).
+The gemspec gains no runtime dependency or
 toolchain requirement, and `require "moxml"` succeeds on machines with
 no Rust toolchain and no built extension.
 
@@ -563,14 +565,17 @@ The pure-Ruby facade faces (`Moxml::Catalog`, `Moxml::XInclude`,
 the adapter's model as on any adapter. On engines that publish them, the
 `:native` adapter also wires schema-aware XSLT
 (`Moxml::XSLT::SchemaAwareStylesheet.compile(..., context:)`,
-`Moxml::XSLT::Stylesheet#validate_source`, `#schema_aware?`) and XSLT
-3.0 streaming (`#apply_stream`) through
+`Moxml::XSLT::Stylesheet#validate_source`, `#schema_aware?`), XSLT
+3.0 streaming (`#apply_stream`), `xsl:result-document` collection
+(`Stylesheet#apply_to_string(documents:)`), subtree digests
+(`Node#digest`), XSD content-model checks (`XSD::Schema#content_valid?`)
+and catalog/base-URI compile options through
 `Moxml::XSLT.capabilities(context)`; other adapters keep the documented
 unsupported behavior.
 
 === Moxml::Native extension surface
 
-The typed-data handles expose the moxml-rs 0.1.30 engine faces directly:
+The typed-data handles expose the moxml-rs 0.1.31 engine faces directly:
 
 * `Moxml::Native.parse(xml, strict:, allow_doctype:, max_depth:,
   max_entity_expansion:, huge:, entity_mode:, entities:, base_uri:,
@@ -585,13 +590,15 @@ The typed-data handles expose the moxml-rs 0.1.30 engine faces directly:
   `attribute_value_span`, `byte_offset`, `source_position`,
   `line_number`), `plan_rows`, `element_rows`, C14N (`canonicalize`,
   `canonicalize_exclusive`, `canonicalize_with_algorithm`,
-  `canonicalize_subset`, `canonical_digest`, `equivalent_to`), XPath
-  (namespace bindings, variables, per-call Ruby extension functions),
-  CSS, and `Builder.build` from nested ElementSpec hashes.
+  `canonicalize_subset`, `canonical_digest`, `equivalent_to`), subtree
+  digest (`Node#digest(drop_ws_text:)` over `Document::node_digest`),
+  XPath (namespace bindings, variables, per-call Ruby extension
+  functions), CSS, and `Builder.build` from nested ElementSpec hashes.
 * Schemas: `Moxml::Native::Xsd` (`compile`, `compile_file`,
-  `compile_set`; `validate`, `valid?`, errors,
-  `declarations`, `version`, `simple_valid?`, `release`,
-  `root_elements`, `element_info`, `element_model`,
+  `compile_set` — the file/set forms accept `catalog:` from moxml-rs
+  0.1.31 `CompileOptions`; `validate`, `valid?`, errors,
+  `declarations`, `version`, `simple_valid?`, `content_valid`,
+  `release`, `root_elements`, `element_info`, `element_model`,
   `element_model_at_path`, `target_namespace`, `enumerations`),
   `RelaxNg` (source / file; `valid?`, `validate_errors`,
   `validate`), `Schematron` (source / file; `validate`, `check`,
@@ -603,13 +610,17 @@ The typed-data handles expose the moxml-rs 0.1.30 engine faces directly:
   `Introspection` (`introspect_xsd`, `introspect_json_schema`,
   `introspect_toml`, `introspect_schematron`, schema definition).
 * XSLT: `Moxml::Native::Stylesheet.compile` / `compile_file` /
-  `compile_with_options` / `compile_file_with_options`,
+  `compile_with_options` / `compile_file_with_options` (`base_uri:`,
+  `catalog:` from moxml-rs 0.1.31 `CompileOptions`),
   `apply_to_string` / `apply_to` / `apply` (Document result) with
   top-level params and Ruby extension functions, `stream_records`
-  (record-window streaming), `xslt_capabilities` (`transform`, `params`,
-  `extension_functions`, `result_streaming`, `record_window_streaming`,
-  `schema_aware`, `streaming_mode`), `xslt_supported?`,
-  `xslt_schema_aware_supported?`; schema-aware
+  (record-window streaming), `xsl:result-document` collection
+  (`apply_to_string(documents: hash)` filling href => serialized, and
+  `apply_to_string_with_documents` returning `{output:, documents:}`),
+  `xslt_capabilities` (`transform`, `params`, `extension_functions`,
+  `typed_extension_functions`, `result_documents`, `result_streaming`,
+  `record_window_streaming`, `schema_aware`, `streaming_mode`),
+  `xslt_supported?`, `xslt_schema_aware_supported?`; schema-aware
   `Moxml::Native::SchemaAwareStylesheet.compile` /
   `compile_with_options`, `is_schema_aware?`, `validate_source`
   (strict/lax), `into_schema_aware`; XSLT 3.0 streaming mode
@@ -620,19 +631,28 @@ The typed-data handles expose the moxml-rs 0.1.30 engine faces directly:
   1.1: `resolve`, `resolve_system`, `resolve_public`, `resolve_uri`,
   `resolve_external`, `read`/`read_local`/`read_remote`,
   `prefer`/`no_network`/`allow_local_files`/`cache`/`policy`,
+  `with_resource_loader` / `has_resource_loader?` host loader,
   `XML_CATALOG_FILES`, pre-parsed `CatalogDocument`/`CatalogEntry`,
-  `Catalog.clear_cache`/`cache_len`) and `Moxml::Native::URIUtils`;
+  `Catalog.clear_cache`/`cache_len`), `Catalog::Composition`
+  (`prepare_xsd` -> `PreparedXsd` with `root_paths`/`root_sources`/
+  `root_locations`, `prepare_xslt`) and `Moxml::Native::URIUtils`;
   `Moxml::Native::XInclude.process` (`parse="xml"|"text"`, xpointer,
   fallback, `xml:base` fixup, namespace fixup, loop detection, catalog
-  resolver); `Moxml::Native::NamespaceFixup` (`markup`, `markup_for`,
-  `copy`, `in_scope_bindings`, `needed_bindings`, `declared_prefixes`,
-  `default_binding`).
+  resolver); `Moxml::Native::NamespaceFixup` (`markup` including
+  `all: true`, `markup_for`, `copy`, `in_scope_bindings`,
+  `needed_bindings`, `declared_prefixes`, `default_binding`).
 * XPath 2.0/3.1: `Moxml::Native::XPath2.evaluate` / `evaluate_sequence` /
   `evaluate_from` / `evaluate_from_sequence` with namespaces, context
   node, variables, per-call extension functions and `version:`
   (2.0/3.0/3.1); results convert to Ruby values or typed `Node` handles
-  (nodes, strings, numbers, booleans; maps become Hashes, arrays become
-  Arrays). `Moxml::Native.capabilities[:xpath2]` is true.
+  (nodes, strings, numbers, booleans; maps become Hashes; arrays and
+  sequence-valued map/array entries become Arrays; typed carrier atoms
+  become `Moxml::Native::XPath2::TypedAtom` with `type_name`, `kind`,
+  `lexical`/`to_s`; function items become
+  `Moxml::Native::XPath2::Function` with `kind`, `name`, `arity`,
+  `params`, `parameter_types`, `return_type`, `bound_positions` and
+  `named?`/`inline?`/`partial?`/`builtin?`).
+  `Moxml::Native.capabilities[:xpath2]` is true.
 * XML Encryption 1.1: `Moxml::Native::Encryption` (`parse`,
   `parse_document`, `parse_element`, `parse_encrypted_key`,
   `parse_encrypted_key_document`, `parse_encrypted_key_element`,
@@ -677,33 +697,38 @@ engine parity gaps; nothing is reimplemented in Ruby in the meantime:
 
 * XSLT 2.0/3.0 also keeps the pure-Ruby reference lane
   (`Moxml::XSLT2`); on the native adapter, engine-backed XSLT covers
-  1.0–3.0 with schema-aware compilation and streaming mode. Remaining
-  engine XSLT surface work (typed/focus/state extension callbacks,
-  `xsl:result-document` collection, wasm lane) is tracked in
-  moxml/moxml-rs#139.
+  1.0–3.0 with schema-aware compilation, streaming mode and
+  `xsl:result-document` collection. The engine reports
+  `typed_extension_functions: true`, but Ruby callbacks for typed
+  (node-set/sequence/state/focus) extension functions are not bound yet
+  (string-valued per-call functions remain served); the wasm lane is
+  engine-side (moxml/moxml-rs#139).
 * XPath 2.0/3.1 runs through the moxml-rs engine lane on the native
-  adapter; the typed-value limits at the engine result boundary (sequence
-  member atomic types, function items, typed date/time/QName atoms,
-  version enforcement, sequence-valued variables) are tracked in
-  moxml/moxml-rs#136. The pure-Ruby `Moxml::XPath2` lane is unchanged on
-  every adapter.
+  adapter; 0.1.31 decodes sequence-valued entries, function items and
+  typed carrier atoms (moxml/moxml-rs#136). Remaining engine boundary
+  limits (top-level sequence member atomic types and sequence-valued
+  external variables) are tracked in moxml/moxml-rs#136. The pure-Ruby
+  `Moxml::XPath2` lane is unchanged on every adapter.
 * XML Encryption content ciphers (AES-GCM/CBC), AES KeyWrap, ECDH-ES and
   ML-KEM key transport remain blocked on owner-gated dependency approval
-  (moxml/moxml-rs#137); XAdES profiles are tracked in moxml/moxml-rs#138,
-  and catalog wiring into XSD/XSLT/DTD include faces plus a host resource
-  loader in moxml/moxml-rs#140.
+  (moxml/moxml-rs#137); XAdES profiles are implemented in moxml-rs 0.1.31
+  (moxml/moxml-rs#138) but not yet bound in the Ruby native extension
+  (the pure-Ruby `Moxml::Signature::XAdES` lane runs over any adapter).
+* moxml-rs 0.1.31 catalog wiring is exposed through the XSD/XSLT
+  `CompileOptions` hooks, `Catalog::Composition`/`PreparedXsd` and the
+  resolver host resource loader; parse-time `ParseConfig` catalog /
+  `resolve_external` / `xinclude` / `untrusted_profile` wiring and
+  `Catalog::Preprocessor` are not bound yet (the facade continues to use
+  its Ruby preprocessor and XInclude face).
 * The unified five-format model (`Moxml::Formats` today calls
   yeptris/teptris directly) remains on the Ruby/engine lane.
 * `Moxml::Reader` and `iterparse` are bridged on the native adapter:
   `reader_records` answers from a record table over the engine's pull
   reader steps, and `iterparse` / `iterparse_file` yield elements from
   the bounded-memory `moxml::pipeline` scanner (non-UTF-8 sources fall
-  back to the decoding engine reader). XSD `content_valid?` and the
-  `Node#digest` subtree digest remain unbridged: moxml-rs 0.1.30 does
-  not expose `leptris_xsd_content_valid` / `leptris_node_digest` on its
-  public schema/document API (tracked with moxml/moxml-rs#130); the
-  adapter raises a named gap error for `content_valid?` and answers
-  `nil` for `digest`.
+  back to the decoding engine reader). XSD `content_valid?` (via
+  `Schema::content_valid`) and the `Node#digest` subtree digest (via
+  `Document::node_digest`) are bridged over moxml-rs 0.1.31.
 * moxml-rs#128 (borrowed text/attribute accessors) is adopted in the
   binding's hot name/text/attribute read paths; moxml-rs#129 (streaming
   push writer) is exposed as `Moxml::Native::XmlWriter`.
@@ -716,7 +741,7 @@ Native lane performance is measured with `benchmark/native_scoreboard.rb`
 under the same CPU-median, interleaved, load-gated protocol as
 `benchmark/scoreboard.rb`. The table below is the 2026-12-30 baseline
 measured on magnus 0.9.5 / moxml-rs 0.1.19; the extension now pins
-moxml-rs 0.1.30 and the scoreboard should be re-run on a quiet machine:
+moxml-rs 0.1.31 and the scoreboard should be re-run on a quiet machine:
 
 [cols="2,1,1,1,1,1",options="header"]
 |===
