@@ -300,6 +300,9 @@ pub fn native_error(ruby: &Ruby, message: impl Into<String>) -> Error {
 /// Maps a moxml-rs document error to the typed Ruby error hierarchy.
 /// Every subclass inherits Moxml::Native::Error.
 pub fn moxml_error(ruby: &Ruby, error: MoxmlError) -> Error {
+    if let MoxmlError::Catalog(error) = error {
+        return crate::catalog::catalog_error(ruby, error);
+    }
     let path = match &error {
         MoxmlError::XPath(_) => "Moxml::Native::XPathError",
         MoxmlError::Css(_) => "Moxml::Native::CssError",
@@ -490,6 +493,15 @@ pub fn toml_value_to_ruby(ruby: &Ruby, value: &teptris::Value) -> Result<Value, 
         TV::String(s) => ruby.str_new(s).as_value(),
         TV::Integer(i) => ruby.into_value(*i),
         TV::Float(f) => ruby.into_value(*f),
+        TV::RawNumber(lexeme) => {
+            if let Ok(i) = lexeme.parse::<i64>() {
+                ruby.into_value(i)
+            } else if let Ok(f) = lexeme.parse::<f64>() {
+                ruby.into_value(f)
+            } else {
+                ruby.str_new(lexeme).as_value()
+            }
+        }
         TV::Boolean(b) => ruby.into_value(*b),
         TV::Datetime(dt) => ruby.str_new(&format_toml_datetime(dt)).as_value(),
         TV::Array(items) => {

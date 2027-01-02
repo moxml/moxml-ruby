@@ -22,15 +22,17 @@ module Moxml
       # @param adapter [Symbol, String, nil] adapter when no context is
       #   given
       # @return [Moxml::XSLT::Stylesheet]
-      def self.compile(schema, stylesheet, context: nil, adapter: nil,
-                       base_uri: nil, xsd11: false, resolver: nil)
+      def self.compile(schema, stylesheet, context: nil, adapter: nil, # rubocop:disable Metrics/ParameterLists -- public compile option surface
+                       base_uri: nil, xsd11: false, resolver: nil,
+                       catalog: nil)
         ctx = context
         ctx ||= Moxml.new(adapter) if adapter
         adapter_class = ctx&.config&.adapter
         if adapter_class&.xslt_schema_aware_supported?
           handle = adapter_class.xslt_compile_schema_aware(
             schema, stylesheet,
-            base_uri: base_uri, xsd11: xsd11, resolver: resolver
+            base_uri: base_uri, xsd11: xsd11, resolver: resolver,
+            catalog: catalog
           )
           return Moxml::XSLT::Stylesheet.new(handle, ctx)
         end

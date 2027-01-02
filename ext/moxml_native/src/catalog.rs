@@ -3,11 +3,14 @@
 use std::sync::Arc;
 
 use magnus::scan_args::scan_args;
+use magnus::value::Opaque;
 use magnus::{
     function, method, prelude::*, Error, RArray, RHash, RString, Ruby, TryConvert, Value,
 };
 use moxml::catalog::resolver::{cache_len, clear_cache};
-use moxml::catalog::{CatalogDocument, Entry, EntryKind, Prefer, Resolver, URIUtils};
+use moxml::catalog::{
+    CatalogDocument, Composition, Entry, EntryKind, Prefer, PreparedXsd, Resolver, URIUtils,
+};
 use moxml::document::{NodeId, ParserPolicy};
 use moxml::namespace_fixup;
 use moxml::xinclude::{self, XIncludeError, XIncludeOptions};
@@ -17,7 +20,7 @@ use crate::{fast_document, fast_node, lock_doc, SendBox, SharedDoc};
 
 // ---- error helpers -------------------------------------------------------
 
-fn catalog_error(ruby: &Ruby, error: moxml::catalog::CatalogError) -> Error {
+pub(crate) fn catalog_error(ruby: &Ruby, error: moxml::catalog::CatalogError) -> Error {
     let reason = error.reason().as_str();
     let message = match error.uri() {
         Some(uri) => format!("{reason}: {} ({uri})", error.message()),
@@ -163,6 +166,14 @@ fn resolver_with_catalogs(ruby: &Ruby, args: &[Value]) -> Result<ResolverHandle,
     })
 }
 
+pub(crate) fn resolver_from_value(ruby: &Ruby, value: Value) -> Result<Option<Resolver>, Error> {
+    if value.is_nil() {
+        return Ok(None);
+    }
+    let handle = resolver_self(ruby, value)?;
+    Ok(Some(handle.inner.0.clone()))
+}
+
 fn resolver_self(ruby: &Ruby, value: Value) -> Result<&'static ResolverHandle, Error> {
     TryConvert::try_convert(value).map_err(|_| {
         Error::new(
@@ -223,6 +234,72 @@ fn resolver_with_cache(
     Ok(ResolverHandle {
         inner: SendBox(handle.inner.0.clone().with_cache(value)),
     })
+}
+
+fn resolver_with_resource_loader(
+    ruby: &Ruby,
+    rb_self_value: Value,
+    callable: Value,
+) -> Result<ResolverHandle, Error> {
+    let handle = resolver_self(ruby, rb_self_value)?;
+    if callable.is_nil() {
+        return Ok(ResolverHandle {
+            inner: SendBox(handle.inner.0.clone()),
+        });
+    }
+    let opaque = Opaque::from(callable);
+    let resolver = handle
+        .inner
+        .0
+        .clone()
+        .with_resource_loader(move |uri: &str| {
+            use moxml::catalog::{CatalogError, CatalogErrorReason};
+            let ruby = Ruby::get().map_err(|_| {
+                CatalogError::new(
+                    CatalogErrorReason::ResourceError,
+                    "resource loader called off the Ruby thread",
+                )
+                .with_uri(uri)
+            })?;
+            let target = ruby.get_inner(opaque);
+            let uri_value = ruby.str_new(uri).as_value();
+            match target.funcall::<_, _, Value>("call", (uri_value,)) {
+                Ok(result) => {
+                    if result.is_nil() {
+                        return Err(CatalogError::new(
+                            CatalogErrorReason::ResourceError,
+                            "resource loader returned nil",
+                        )
+                        .with_uri(uri));
+                    }
+                    if let Some(string) = RString::from_value(result) {
+                        return Ok(unsafe { string.as_slice().to_vec() });
+                    }
+                    match String::try_convert(result) {
+                        Ok(text) => Ok(text.into_bytes()),
+                        Err(error) => Err(CatalogError::new(
+                            CatalogErrorReason::ResourceError,
+                            format!("resource loader returned a non-string value: {error}"),
+                        )
+                        .with_uri(uri)),
+                    }
+                }
+                Err(error) => Err(CatalogError::new(
+                    CatalogErrorReason::ResourceError,
+                    format!("resource loader raised: {error}"),
+                )
+                .with_uri(uri)),
+            }
+        });
+    Ok(ResolverHandle {
+        inner: SendBox(resolver),
+    })
+}
+
+fn resolver_has_resource_loader(ruby: &Ruby, rb_self_value: Value) -> Result<bool, Error> {
+    let handle = resolver_self(ruby, rb_self_value)?;
+    let _ = ruby;
+    Ok(handle.inner.0.has_resource_loader())
 }
 
 fn resolver_with_document(
@@ -654,6 +731,111 @@ fn catalog_entry_to_h(ruby: &Ruby, rb_self_value: Value) -> Result<RHash, Error>
     Ok(hash)
 }
 
+// ---- Catalog::Composition / PreparedXsd -----------------------------------
+
+#[magnus::wrap(class = "Moxml::Native::Catalog::Composition", free_immediately)]
+pub(crate) struct CompositionHandle {
+    inner: SendBox<Composition>,
+}
+
+#[magnus::wrap(class = "Moxml::Native::PreparedXsd", free_immediately)]
+pub(crate) struct PreparedXsdHandle {
+    inner: SendBox<PreparedXsd>,
+}
+
+fn composition_new(ruby: &Ruby, resolver_value: Value) -> Result<CompositionHandle, Error> {
+    let resolver = resolver_from_value(ruby, resolver_value)?.ok_or_else(|| {
+        Error::new(
+            ruby.exception_arg_error(),
+            "expected a Moxml::Native::Resolver",
+        )
+    })?;
+    Ok(CompositionHandle {
+        inner: SendBox(Composition::new(resolver)),
+    })
+}
+
+fn composition_prepare_xsd(
+    ruby: &Ruby,
+    rb_self_value: Value,
+    inputs_value: Value,
+) -> Result<PreparedXsdHandle, Error> {
+    let handle: &CompositionHandle = TryConvert::try_convert(rb_self_value).map_err(|_| {
+        Error::new(
+            ruby.exception_type_error(),
+            "expected a Moxml::Native::Catalog::Composition",
+        )
+    })?;
+    let inputs = convert::array_to_strings(inputs_value)?;
+    let prepared = handle
+        .inner
+        .0
+        .prepare_xsd(&inputs)
+        .map_err(|error| catalog_error(ruby, error))?;
+    Ok(PreparedXsdHandle {
+        inner: SendBox(prepared),
+    })
+}
+
+fn composition_prepare_xslt(
+    ruby: &Ruby,
+    rb_self_value: Value,
+    args: &[Value],
+) -> Result<String, Error> {
+    let args = scan_args::<(String,), (Option<Value>,), (), (), RHash, ()>(args)?;
+    let (source,): (String,) = args.required;
+    let (base_uri_value,): (Option<Value>,) = args.optional;
+    let opts = Opts::from_ruby(ruby, args.keywords)?;
+    let base_uri = match opts.opt_string("base_uri")? {
+        Some(base) => Some(base),
+        None => match base_uri_value {
+            Some(value) => convert::opt_string_value(value)?,
+            None => None,
+        },
+    };
+    let handle: &CompositionHandle = TryConvert::try_convert(rb_self_value).map_err(|_| {
+        Error::new(
+            ruby.exception_type_error(),
+            "expected a Moxml::Native::Catalog::Composition",
+        )
+    })?;
+    handle
+        .inner
+        .0
+        .prepare_xslt(&source, base_uri.as_deref())
+        .map_err(|error| convert::moxml_error(ruby, error))
+}
+
+fn prepared_xsd_self<'a>(ruby: &Ruby, value: Value) -> Result<&'a PreparedXsdHandle, Error> {
+    TryConvert::try_convert(value).map_err(|_| {
+        Error::new(
+            ruby.exception_type_error(),
+            "expected a Moxml::Native::PreparedXsd",
+        )
+    })
+}
+
+fn prepared_xsd_root_paths(ruby: &Ruby, rb_self_value: Value) -> Result<Vec<String>, Error> {
+    let handle = prepared_xsd_self(ruby, rb_self_value)?;
+    Ok(handle
+        .inner
+        .0
+        .root_paths()
+        .iter()
+        .map(|path| path.display().to_string())
+        .collect())
+}
+
+fn prepared_xsd_root_sources(ruby: &Ruby, rb_self_value: Value) -> Result<Vec<String>, Error> {
+    let handle = prepared_xsd_self(ruby, rb_self_value)?;
+    Ok(handle.inner.0.root_sources().to_vec())
+}
+
+fn prepared_xsd_root_locations(ruby: &Ruby, rb_self_value: Value) -> Result<Vec<String>, Error> {
+    let handle = prepared_xsd_self(ruby, rb_self_value)?;
+    Ok(handle.inner.0.root_locations().to_vec())
+}
+
 // ---- URIUtils module functions -------------------------------------------
 
 fn uri_has_scheme(value: String) -> bool {
@@ -904,15 +1086,16 @@ fn nsfixup_markup(ruby: &Ruby, args: &[Value]) -> Result<String, Error> {
     let args = scan_args::<(Value, Value), (), (), (), RHash, ()>(args)?;
     let (document_value, node_value): (Value, Value) = args.required;
     let opts = Opts::from_ruby(ruby, args.keywords)?;
-    if opts.bool("all", false)? {
-        return Err(convert::native_error(
-            ruby,
-            "NamespaceFixup.markup all: true needs a host parent; use markup_for",
-        ));
-    }
+    let all = opts.bool("all", false)?;
     let (shared, node_id) = doc_node_pair(ruby, document_value, node_value)?;
     let state = lock_doc(&shared);
-    namespace_fixup::markup(&state.doc, node_id).map_err(|error| crate::moxml_error(ruby, error))
+    if all {
+        namespace_fixup::markup_all(&state.doc, node_id)
+            .map_err(|error| crate::moxml_error(ruby, error))
+    } else {
+        namespace_fixup::markup(&state.doc, node_id)
+            .map_err(|error| crate::moxml_error(ruby, error))
+    }
 }
 
 fn nsfixup_markup_for(ruby: &Ruby, args: &[Value]) -> Result<String, Error> {
@@ -1039,6 +1222,14 @@ pub(crate) fn init(ruby: &Ruby, native: &magnus::RModule) -> Result<(), Error> {
     )?;
     resolver.define_method("with_cache", method!(resolver_with_cache, 1))?;
     resolver.define_method("with_document", method!(resolver_with_document, 1))?;
+    resolver.define_method(
+        "with_resource_loader",
+        method!(resolver_with_resource_loader, 1),
+    )?;
+    resolver.define_method(
+        "has_resource_loader?",
+        method!(resolver_has_resource_loader, 0),
+    )?;
     resolver.define_method("with_policy", method!(resolver_with_policy, 1))?;
     resolver.define_method("resolve_external", method!(resolver_resolve_external, -1))?;
     resolver.define_method("resolve_system", method!(resolver_resolve_system, 1))?;
@@ -1061,6 +1252,16 @@ pub(crate) fn init(ruby: &Ruby, native: &magnus::RModule) -> Result<(), Error> {
     let catalog = native.define_module("Catalog")?;
     catalog.define_module_function("clear_cache", function!(catalog_clear_cache, 0))?;
     catalog.define_module_function("cache_len", function!(catalog_cache_len, 0))?;
+
+    let composition = catalog.define_class("Composition", ruby.class_object())?;
+    composition.define_singleton_method("new", function!(composition_new, 1))?;
+    composition.define_method("prepare_xsd", method!(composition_prepare_xsd, 1))?;
+    composition.define_method("prepare_xslt", method!(composition_prepare_xslt, -1))?;
+
+    let prepared = native.define_class("PreparedXsd", ruby.class_object())?;
+    prepared.define_method("root_paths", method!(prepared_xsd_root_paths, 0))?;
+    prepared.define_method("root_sources", method!(prepared_xsd_root_sources, 0))?;
+    prepared.define_method("root_locations", method!(prepared_xsd_root_locations, 0))?;
 
     let document = native.define_class("CatalogDocument", ruby.class_object())?;
     document.define_singleton_method("parse", function!(catalog_document_parse, -1))?;

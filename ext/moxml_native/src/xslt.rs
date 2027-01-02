@@ -18,7 +18,10 @@ use crate::convert::{self, Opts};
 use crate::{fast_document, fast_node, lock_doc, SendBox};
 
 fn xslt_err(ruby: &Ruby, error: moxml::document::Error) -> Error {
-    convert::class_error(ruby, "Moxml::Native::XsltError", error.to_string())
+    match error {
+        moxml::document::Error::Catalog(catalog) => crate::catalog::catalog_error(ruby, catalog),
+        other => convert::class_error(ruby, "Moxml::Native::XsltError", other.to_string()),
+    }
 }
 
 fn xslt_msg(ruby: &Ruby, message: impl Into<String>) -> Error {
@@ -161,6 +164,7 @@ fn apply_compile_options<'a>(
     ruby: &Ruby,
     opts: &Opts,
     base_uri: &'a Option<String>,
+    catalog: &'a Option<moxml::catalog::Resolver>,
     bridge: &'a ResolverBridge,
     closure: &'a moxml::xslt::SchemaResolver<'a>,
 ) -> Result<CompileOptions<'a>, Error> {
@@ -171,6 +175,9 @@ fn apply_compile_options<'a>(
     if opts.bool("xsd11", false)? {
         out = out.xsd11(true);
     }
+    if let Some(resolver) = catalog.as_ref() {
+        out = out.catalog(resolver);
+    }
     if bridge.active() {
         out = out.schema_resolver(closure);
     }
@@ -178,11 +185,19 @@ fn apply_compile_options<'a>(
     Ok(out)
 }
 
+fn catalog_option(ruby: &Ruby, opts: &Opts) -> Result<Option<moxml::catalog::Resolver>, Error> {
+    match opts.get("catalog") {
+        Some(value) => crate::catalog::resolver_from_value(ruby, value),
+        None => Ok(None),
+    }
+}
+
 fn compile_plain(ruby: &Ruby, args: &[Value], from_file: bool) -> Result<StylesheetHandle, Error> {
     let args = scan_args::<(String,), (), (), (), RHash, ()>(args)?;
     let (source,): (String,) = args.required;
     let opts = Opts::from_ruby(ruby, args.keywords)?;
     let base_uri = opts.opt_string("base_uri")?;
+    let catalog = catalog_option(ruby, &opts)?;
     let bridge = ResolverBridge::new(opts.get("resolver"));
     let closure =
         |location: &str, base: Option<&str>| -> Option<Vec<u8>> { bridge.resolve(location, base) };
@@ -191,6 +206,7 @@ fn compile_plain(ruby: &Ruby, args: &[Value], from_file: bool) -> Result<Stylesh
         ruby,
         &opts,
         &base_uri,
+        &catalog,
         &bridge,
         &closure,
     )?;
@@ -310,16 +326,73 @@ fn with_doc_result<T>(
     }
 }
 
+fn transform_with_documents(
+    ruby: &Ruby,
+    sheet: &Stylesheet,
+    doc_value: Value,
+    options: &TransformOptions,
+) -> Result<(String, HashMap<String, String>), Error> {
+    let mut documents: HashMap<String, String> = HashMap::new();
+    let output = with_doc_result(ruby, doc_value, |doc| {
+        sheet
+            .apply_to_string_with_options_and_documents(doc, options, &mut documents)
+            .map_err(|error| xslt_err(ruby, error))
+    })?;
+    Ok((output, documents))
+}
+
+fn fill_documents_hash(
+    ruby: &Ruby,
+    target: Value,
+    documents: &HashMap<String, String>,
+) -> Result<(), Error> {
+    let hash = RHash::from_value(target).ok_or_else(|| {
+        Error::new(
+            ruby.exception_type_error(),
+            "documents must be a Hash (href => serialized string)",
+        )
+    })?;
+    for (href, content) in documents {
+        hash.aset(href.as_str(), content.as_str())?;
+    }
+    Ok(())
+}
+
 fn apply_to_string_on(ruby: &Ruby, sheet: &Stylesheet, args: &[Value]) -> Result<String, Error> {
     let args = scan_args::<(Value,), (), (), (), RHash, ()>(args)?;
     let (doc_value,): (Value,) = args.required;
     let opts = Opts::from_ruby(ruby, args.keywords)?;
     let options = transform_options(ruby, &opts)?;
+    if let Some(target) = opts.get("documents") {
+        let (output, documents) = transform_with_documents(ruby, sheet, doc_value, &options)?;
+        fill_documents_hash(ruby, target, &documents)?;
+        return Ok(output);
+    }
     with_doc_result(ruby, doc_value, |doc| {
         sheet
             .apply_to_string_with_options(doc, &options)
             .map_err(|error| xslt_err(ruby, error))
     })
+}
+
+fn apply_to_string_with_documents_on(
+    ruby: &Ruby,
+    sheet: &Stylesheet,
+    args: &[Value],
+) -> Result<RHash, Error> {
+    let args = scan_args::<(Value,), (), (), (), RHash, ()>(args)?;
+    let (doc_value,): (Value,) = args.required;
+    let opts = Opts::from_ruby(ruby, args.keywords)?;
+    let options = transform_options(ruby, &opts)?;
+    let (output, documents) = transform_with_documents(ruby, sheet, doc_value, &options)?;
+    let result = ruby.hash_new();
+    result.aset(ruby.to_symbol("output"), output.as_str())?;
+    let collected = ruby.hash_new_capa(documents.len());
+    for (href, content) in &documents {
+        collected.aset(href.as_str(), content.as_str())?;
+    }
+    result.aset(ruby.to_symbol("documents"), collected)?;
+    Ok(result)
 }
 
 fn apply_to_on(
@@ -465,6 +538,16 @@ fn stylesheet_apply_to_string(
     })
 }
 
+fn stylesheet_apply_to_string_with_documents(
+    ruby: &Ruby,
+    rb_self_value: Value,
+    args: &[Value],
+) -> Result<RHash, Error> {
+    with_sheet(ruby, rb_self_value, |sheet| {
+        apply_to_string_with_documents_on(ruby, sheet, args)
+    })
+}
+
 fn stylesheet_apply_to(
     ruby: &Ruby,
     rb_self_value: Value,
@@ -590,6 +673,7 @@ fn schema_aware_compile_with_options(
     let (stylesheet,): (String,) = args.required;
     let opts = Opts::from_ruby(ruby, args.keywords)?;
     let base_uri = opts.opt_string("base_uri")?;
+    let catalog = catalog_option(ruby, &opts)?;
     let bridge = ResolverBridge::new(opts.get("resolver"));
     let closure =
         |location: &str, base: Option<&str>| -> Option<Vec<u8>> { bridge.resolve(location, base) };
@@ -598,6 +682,7 @@ fn schema_aware_compile_with_options(
         ruby,
         &opts,
         &base_uri,
+        &catalog,
         &bridge,
         &closure,
     )?;
@@ -632,6 +717,16 @@ fn schema_aware_apply_to_string(
 ) -> Result<String, Error> {
     with_schema_aware(ruby, rb_self_value, |sheet| {
         apply_to_string_on(ruby, sheet, args)
+    })
+}
+
+fn schema_aware_apply_to_string_with_documents(
+    ruby: &Ruby,
+    rb_self_value: Value,
+    args: &[Value],
+) -> Result<RHash, Error> {
+    with_schema_aware(ruby, rb_self_value, |sheet| {
+        apply_to_string_with_documents_on(ruby, sheet, args)
     })
 }
 
@@ -717,6 +812,11 @@ fn xslt_capabilities(ruby: &Ruby) -> Result<RHash, Error> {
         ruby.to_symbol("extension_functions"),
         caps.extension_functions,
     )?;
+    hash.aset(
+        ruby.to_symbol("typed_extension_functions"),
+        caps.typed_extension_functions,
+    )?;
+    hash.aset(ruby.to_symbol("result_documents"), caps.result_documents)?;
     hash.aset(ruby.to_symbol("result_streaming"), caps.result_streaming)?;
     hash.aset(
         ruby.to_symbol("record_window_streaming"),
@@ -740,6 +840,10 @@ pub(crate) fn init(ruby: &Ruby, native: &magnus::RModule) -> Result<(), Error> {
         function!(stylesheet_compile_file_with_options, -1),
     )?;
     stylesheet.define_method("apply_to_string", method!(stylesheet_apply_to_string, -1))?;
+    stylesheet.define_method(
+        "apply_to_string_with_documents",
+        method!(stylesheet_apply_to_string_with_documents, -1),
+    )?;
     stylesheet.define_method("apply", method!(stylesheet_apply_to, -1))?;
     stylesheet.define_method("apply_to", method!(stylesheet_apply_to, -1))?;
     stylesheet.define_method("stream_records", method!(stylesheet_stream_records, -1))?;
@@ -768,6 +872,10 @@ pub(crate) fn init(ruby: &Ruby, native: &magnus::RModule) -> Result<(), Error> {
     schema_aware.define_method("schema_aware?", method!(schema_aware_is_schema_aware, 0))?;
     schema_aware.define_method("validate_source", method!(schema_aware_validate_source, -1))?;
     schema_aware.define_method("apply_to_string", method!(schema_aware_apply_to_string, -1))?;
+    schema_aware.define_method(
+        "apply_to_string_with_documents",
+        method!(schema_aware_apply_to_string_with_documents, -1),
+    )?;
     schema_aware.define_method("apply", method!(schema_aware_apply_to, -1))?;
     schema_aware.define_method("apply_to", method!(schema_aware_apply_to, -1))?;
     schema_aware.define_method("stream_records", method!(schema_aware_stream_records, -1))?;

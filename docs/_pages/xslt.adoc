@@ -144,6 +144,7 @@ replaces).
 ----
 Moxml::XSLT.capabilities
 # => { transform: true, params: true, extension_functions: true,
+#      typed_extension_functions: false, result_documents: true,
 #      result_streaming: false, record_window_streaming: true,
 #      schema_aware: false }
 Moxml::XSLT::SchemaAwareStylesheet.compile(schema, stylesheet)

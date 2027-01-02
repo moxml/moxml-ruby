@@ -1,5 +1,5 @@
 //! Pull-reader record table and bounded-memory `iterparse` over the
-//! moxml-rs 0.1.30 streaming faces.
+//! moxml-rs 0.1.31 streaming faces.
 //!
 //! - `ReaderRecords` is the uniform record table behind `Moxml::Reader`
 //!   (`reader_records` on the native adapter). It is built from
