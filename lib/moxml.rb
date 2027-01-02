@@ -100,17 +100,25 @@ module Moxml
 
     # ---- Format faces (moxml#941, moxml#942) ---------------------------
 
-    # Parses the first document of a YAML 1.2 stream to plain Ruby
-    # values (Moxml::YAML.parse). +max_depth+ bounds nesting (0 =
-    # engine default).
-    def parse_yaml(input, max_depth: 0)
-      YAML.parse(input, max_depth: max_depth)
+    # Parses the first document of a YAML stream to plain Ruby values
+    # (Moxml::YAML.parse). +max_depth+ bounds nesting (0 = engine
+    # default); `schema: :psych` selects the Psych-compatible schema
+    # (see Moxml::YAML).
+    def parse_yaml(input, max_depth: 0, schema: nil, permitted_classes: nil,
+                   aliases: nil)
+      YAML.parse(input, max_depth: max_depth, schema: schema,
+                        permitted_classes: permitted_classes,
+                        aliases: aliases)
     end
 
-    # Every document of a YAML 1.2 multi-document stream (moxml-ts
-    # parseYamlAll; Moxml::YAML.parse_stream).
-    def parse_yaml_all(input, max_depth: 0)
-      YAML.parse_stream(input, max_depth: max_depth)
+    # Every document of a YAML multi-document stream (moxml-ts
+    # parseYamlAll; Moxml::YAML.parse_stream). Accepts the same schema
+    # options as Moxml.parse_yaml.
+    def parse_yaml_all(input, max_depth: 0, schema: nil,
+                       permitted_classes: nil, aliases: nil)
+      YAML.parse_stream(input, max_depth: max_depth, schema: schema,
+                               permitted_classes: permitted_classes,
+                               aliases: aliases)
     end
 
     # Serializes a Ruby value to YAML text.

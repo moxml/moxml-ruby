@@ -70,10 +70,12 @@ module Moxml
         scalar? ? @native.value : nil
       end
 
-      # The core-schema converted scalar value (nil for collections
-      # and aliases): the same conversion {Moxml::YAML.parse} applies.
+      # The converted scalar value (nil for collections and aliases):
+      # the same conversion {Moxml::YAML.parse} applies for the
+      # document's schema (core 1.2 scalars, or Psych-schema dates,
+      # times, symbols and booleans).
       def value
-        scalar? ? Moxml::YAML.scalar_value(@native) : nil
+        scalar? ? @document.convert_scalar(@native) : nil
       end
 
       # Mapping members as [key_node, value_node] pairs in document
@@ -101,11 +103,12 @@ module Moxml
       end
 
       # The plain Ruby value of this subtree: the conversion
-      # {Moxml::YAML.parse} applies (core-schema scalars, aliases
-      # resolve to the shared target object, cyclic aliases
-      # terminate).
+      # {Moxml::YAML.parse} applies for the document's schema
+      # (core-schema scalars, or the native Psych semantics under
+      # schema: :psych; aliases resolve to the shared target object,
+      # cyclic aliases terminate).
       def to_ruby
-        Moxml::YAML.core_value(@native)
+        @document.convert_node(@native)
       end
 
       def inspect
