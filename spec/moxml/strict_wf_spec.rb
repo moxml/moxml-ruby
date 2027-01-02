@@ -621,5 +621,70 @@ RSpec.describe Moxml::StrictWF do
         expect { described_class.engine_text!(xml) }.not_to raise_error
       end
     end
+
+    it "fast-admits valid namespace scoping and redeclarations" do
+      docs = [
+        %(<r xmlns:p="u"><a xmlns:p="v"><p:x p:a="1"/></a><p:y/></r>),
+        %(<r xmlns:p="u"><a xmlns:q="v"><q:x/></a></r>),
+        %(<r xmlns="u"><a xmlns=""><b/></a></r>),
+        %(<r xmlns:p="u" xmlns:q="u" p:a="1" q:b="2"/>),
+        %(<r xmlns:xml="http://www.w3.org/XML/1998/namespace" xml:lang="en"/>),
+        %(<r><a /><b b="1" /></r>),
+        %(<é:ü xmlns:é="urn:e"><ü/></é:ü>),
+      ]
+      docs.each do |xml|
+        expect(described_class).not_to receive(:check!)
+        expect(described_class.engine_text!(xml)).to equal(xml)
+      end
+    end
+
+    it "does not fast-admit malformed inputs" do
+      malformed = [
+        [%(<r xmlns="u"><1r/></r>), "name"],
+        ["<a:/>", "namespace_name"],
+        ["<a:b:c/>", "namespace_name"],
+        ["<:a/>", "namespace_name"],
+        ["<r></a:>", "namespace_name"],
+        [%(<r xmlns="u"></r x>), "element"],
+        [%(<r a:b:c="1"/>), "namespace_name"],
+        [%(<r p:a="1"/>), "namespace_prefix"],
+        [%(<r xmlns:p="u"><q:y/></r>), "namespace_prefix"],
+        [%(<r xmlns:p="u"><a xmlns:q="v"><q:x/></a><q:y/></r>),
+         "namespace_prefix"],
+        [%(<r xmlns:p="u"><a xmlns:p="v"><p:x/></a><q:y/></r>),
+         "namespace_prefix"],
+        [%(<é:ü xmlns:é="u" 接:a="1"/>), "namespace_prefix"],
+        [%(<r xmlns:p="u" xmlns:q="u" p:a="1" q:a="2"/>),
+         "namespace_duplicate"],
+        [%(<r xmlns:p="u" p:a="1" p:a="2"/>), "duplicate_attribute"],
+        [%(<r xmlns:p="u" xml:a="1" xml:a="2"/>),
+         "duplicate_attribute"],
+        [%(<r xmlns:xml="urn:x"/>), "namespace_reserved"],
+        [%(<r xmlns:xml=""/>), "namespace_reserved"],
+        [%(<r xmlns:xmlns="u"/>), "namespace_reserved"],
+        [%(<r xmlns="http://www.w3.org/XML/1998/namespace"/>),
+         "namespace_reserved"],
+        [%(<r xmlns="http://www.w3.org/2000/xmlns/"/>),
+         "namespace_reserved"],
+        [%(<r xmlns:p="http://www.w3.org/XML/1998/namespace"/>),
+         "namespace_reserved"],
+        [%(<r xmlns:p="http://www.w3.org/2000/xmlns/"/>),
+         "namespace_reserved"],
+        [%(<r xmlns:p=""/>), "namespace_prefix"],
+        [%(<r xmlns="u" a="1"b="2"/>), "attribute"],
+        [%(<r xmlns="u"/ >), "attribute"],
+        [%(<r xmlns="u" a=1/>), "attribute"],
+        [%(<r xmlns="u" a="unterminated/>), "attribute"],
+        [%(<r xmlns="u"/>x), "document"],
+        [%(<r xmlns="u"/><r xmlns="u"/>), "document"],
+        [%(x<r xmlns="u"/>), "document"],
+        [%(<r xmlns="u">\u0001</r>), "char"],
+      ]
+      malformed.each do |xml, rule|
+        expect { described_class.engine_text!(xml) }
+          .to raise_error(Moxml::ParseError, /\(rule: #{rule}\)/),
+              "expected full-validator rejection (#{rule}) for #{xml.inspect}"
+      end
+    end
   end
 end

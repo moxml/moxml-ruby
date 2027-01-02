@@ -45,9 +45,18 @@ characters). The validator has three tiers:
   pass a leaf tag/QName/namespace scan that checks QName syntax,
   prefix bindings, reserved declarations, duplicate expanded-name
   attributes and illegal characters; any violation falls back to the
-  full validator for the error report. On a 24 KB, 300-record
-  namespaced document this cut strict validation from 14.4 ms /
-  17,740 Ruby allocations to ~8 ms / ~4,200 allocations.
+  full validator for the error report. The ASCII subset runs a
+  zero-allocation byte scanner (StringScanner#skip C-level QName
+  matches, direct whitespace/quote/delimiter byte checks, scratch
+  arrays reused across elements and flat namespace frames) — no
+  per-tag arrays or bytesliced Strings. On a 24 KB, 300-record
+  namespaced document (`<root xmlns="urn:test" xmlns:m="urn:m">`,
+  `id`/`m:seq` attributes, name/value children), repeated CPU-time
+  medians/ranges, this cut strict validation from ~1.8 ms /
+  3,014 allocations to ~0.8-0.9 ms / 8 allocations, and full parse
+  from ~1.8-1.9 ms / 3,037 allocations to ~0.9-1.0 ms / 31
+  (Ruby 4.1.0, leptris 1.10.41.0); the non-ASCII path keeps the
+  StringScanner walk.
 * Full `StrictWF` — DTDs, XML 1.1, non-UTF-8/BOM/CR preparation,
   comments/CDATA/PIs and non-builtin entity references.
 
@@ -602,12 +611,24 @@ Serialize (document, 30KB): passing `encoding: "UTF-8"` when it
 equals the document's own ran a conversion pass for byte-identical
 output (~21µs, skipped on 1.9.163.2+); the legacy
 unescaped-ampersand probe (Linux 1.9.50 platform gem) stood down
-below 1.9.60. 175 -> 149µs (~1.6x raw nokogiri). The dominant
-remaining overhead is CRuby itself: a two-byte
-`String#include?("/>")` costs ~34µs on 31KB — no memchr fast path
-exists for multi-byte needles, and `match?` is slower still. A C
-containment probe or a document-face `expand_empty` option would
-close it (leptris-ruby#204, ask 4).
+below 1.9.60. 175 -> 149µs (~1.6x raw nokogiri). Document
+`expand_empty` is now native too: `safe_document_to_xml` sets the
+ext struct's `expand_empty` (or the native fast document-ext entry)
+when a load-time probe confirms the binding carries the field and
+the engine expands a probe document; `native_expand?` then claims
+the document and `serialize` skips `normalize_serialization`, so the
+full-output `String#include?("/>")` probe and regex rewrite drop out.
+The element indent-unit face uses the element ext `indent_unit` +
+`expand_empty` combination; an unsupported binding, a DOCTYPE (whose
+markup the Ruby normalizer also rewrites), or non-ASCII markup (the
+normalizer's QName pattern is ASCII-only, so its exact output is
+reproduced by the legacy pass) keeps the old path. On a 26 KB
+namespaced document with 300 empty elements (Ruby 4.1.0, leptris
+1.10.41.0): default document serialize ~0.08 -> ~0.04-0.06 ms,
+19 -> 19 allocations; `indent: 2, indent_text: "  "` ~0.42 -> ~0.06
+ms and 1,546 -> 21 allocations; created documents default ~0.32 ->
+~0.05 ms / 1,517 -> 9 allocations and `indent_text` ~0.34 -> ~0.06
+ms / 1,527 -> 19 allocations.
 
 === Prefer bulk paths for per-node conversion
 

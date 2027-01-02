@@ -194,8 +194,9 @@ module Moxml
         # Documents compose from their parts: the native serializer
         # only walks the root subtree, so declaration, DOCTYPE, PIs and
         # document-level text are assembled around it explicitly.
-        def serialize_document(doc, options)
-          fast = fast_document_output(doc, options)
+        def serialize_document(doc, options, native_expand: false)
+          fast = fast_document_output(doc, options,
+                                      native_expand: native_expand)
           return fast if fast
 
           # Nokogiri's document shape: every top-level part is
@@ -276,7 +277,7 @@ module Moxml
         DOCUMENT_CHILD_PTRS =
           ::Leptris::XML::FFI.respond_to?(:leptris_document_first_child)
 
-        def fast_document_output(doc, options)
+        def fast_document_output(doc, options, native_expand: false)
           return nil unless LIBXML2_LAYOUT_PARITY
           return nil unless attachments.none_set?(
             doc, %i[declaration doctype document_text entity_markers]
@@ -336,6 +337,7 @@ module Moxml
           if INDENT_UNIT_SUPPORTED && options[:indent_text].is_a?(String)
             kwargs[:indent_text] = options[:indent_text]
           end
+          kwargs[:expand_empty] = true if native_expand
           output = safe_document_to_xml(doc, kwargs)
           return nil if output.nil? || output.empty?
 

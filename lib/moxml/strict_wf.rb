@@ -76,6 +76,9 @@ module Moxml
     QNAME_SCAN_SOURCE =
       "[#{NCSTART_RANGES}][#{NCCHAR_RANGES}]*" \
       "(?::[#{NCSTART_RANGES}][#{NCCHAR_RANGES}]*)?".freeze
+    # ASCII NCName scan for the byte fast path (same grammar as the
+    # ASCII subset of NCSTART_RANGES / NCCHAR_RANGES).
+    ASCII_NCNAME_SCAN_SOURCE = "[A-Za-z_][A-Za-z0-9_.-]*"
 
     # XML 1.0 [2] Char and XML 1.1 Char minus the literal restricted
     # characters (#x1-#x8, #xB, #xC, #xE-#x1F, #x7F-#x84, #x86-#x9F).
@@ -272,6 +275,10 @@ module Moxml
 
         if raw.ascii_only?
           return false unless raw.count("^\t\n\r -~").zero?
+
+          return fast_namespace_scan_ascii(
+            raw, pos, r[:ascii_ncname_scan]
+          )
         elsif r[:illegal10].match?(raw)
           return false
         end
@@ -298,6 +305,359 @@ module Moxml
           i += 1
         end
         nil
+      end
+
+      # rubocop:disable Style/InfiniteLoop -- Kernel#loop allocates a
+      #   block environment per iteration (one object per XML element)
+      # rubocop:disable Style/MultipleComparison -- direct byte compares
+      #   keep the hot scan allocation- and method-call-free
+      # Zero-allocation ASCII byte scanner for {namespace_fast_admit?}.
+      # Mirrors {fast_namespace_scan} acceptance exactly (same QName
+      # grammar, whitespace sets, attribute value rules, namespace
+      # bindings and duplicate expanded-name checks) without
+      # per-element/per-attribute Ruby String allocations. QName tokens
+      # use StringScanner#skip (a length-only C match); punctuation,
+      # whitespace and delimiters are byte checks. Non-ASCII documents
+      # keep the StringScanner path below.
+      def fast_namespace_scan_ascii(raw, pos, ncname_scan)
+        limit = raw.bytesize
+        scanner = StringScanner.new(raw)
+        i = pos
+        depth = 0
+        seen_root = false
+        frame_depths = nil
+        frame_hashes = nil
+        frames_len = 0
+        # Scratch storage for one element's prefixed attributes,
+        # interleaved as [prefix_start, prefix_len, local_start,
+        # local_len, resolved_uri] per attribute. Reused across all
+        # elements so the scan allocates nothing per tag.
+        prefixed = []
+        prefixed_count = 0
+
+        while true
+          lt = raw.byteindex("<", i)
+          if lt.nil?
+            return false unless depth.zero? && seen_root
+
+            return fast_ascii_ws_only?(raw, i, limit)
+          end
+          if lt > i && depth.zero? && !fast_ascii_ws_only?(raw, i, lt)
+            return false
+          end
+
+          i = lt
+          first = raw.getbyte(i + 1)
+          if first == 47 # "/"
+            name_start = i + 2
+            scanner.pos = name_start
+            first_len = scanner.skip(ncname_scan)
+            return false unless first_len
+
+            name_end = name_start + first_len
+            if raw.getbyte(name_end) == 58 # ":"
+              scanner.pos = name_end + 1
+              local_len = scanner.skip(ncname_scan)
+              name_end += 1 + local_len if local_len
+            end
+            i = name_end
+            b = raw.getbyte(i)
+            while b == 32 || b == 9 || b == 10 || b == 13
+              i += 1
+              b = raw.getbyte(i)
+            end
+            return false unless b == 62 && depth.positive? # ">"
+
+            i += 1
+            frames_len -= 1 while frames_len.positive? &&
+                frame_depths[frames_len - 1] >= depth
+            depth -= 1
+          elsif first == 33 || first == 63 # "!" or "?"
+            return false
+          else
+            name_start = i + 1
+            scanner.pos = name_start
+            first_len = scanner.skip(ncname_scan)
+            return false unless first_len
+
+            name_end = name_start + first_len
+            ecolon = nil
+            if raw.getbyte(name_end) == 58 # ":"
+              scanner.pos = name_end + 1
+              local_len = scanner.skip(ncname_scan)
+              if local_len
+                ecolon = name_end
+                name_end += 1 + local_len
+              end
+            end
+            i = name_end
+            return false if depth.zero? && seen_root
+
+            seen_root = true
+            frame = nil
+            prefixed_count = 0
+            self_closing = false
+            while true
+              ws_start = i
+              b = raw.getbyte(i)
+              while b == 32 || b == 9 || b == 10 || b == 13
+                i += 1
+                b = raw.getbyte(i)
+              end
+              had_s = i > ws_start
+              if b == 47 && raw.getbyte(i + 1) == 62 # "/>"
+                i += 2
+                self_closing = true
+                break
+              elsif b == 62 # ">"
+                i += 1
+                break
+              end
+              return false unless had_s
+
+              astart = i
+              scanner.pos = astart
+              first_len = scanner.skip(ncname_scan)
+              return false unless first_len
+
+              aend = astart + first_len
+              acolon = nil
+              if raw.getbyte(aend) == 58 # ":"
+                scanner.pos = aend + 1
+                local_len = scanner.skip(ncname_scan)
+                if local_len
+                  acolon = aend
+                  aend += 1 + local_len
+                end
+              end
+              i = aend
+              b = raw.getbyte(i)
+              while b == 32 || b == 9 || b == 10 || b == 13
+                i += 1
+                b = raw.getbyte(i)
+              end
+              return false unless b == 61 # "="
+
+              i += 1
+              b = raw.getbyte(i)
+              while b == 32 || b == 9 || b == 10 || b == 13
+                i += 1
+                b = raw.getbyte(i)
+              end
+              return false unless b == 34 || b == 39 # quote
+
+              vstart = i + 1
+              vend = raw.byteindex(b == 34 ? '"' : "'", vstart)
+              return false if vend.nil?
+
+              i = vend + 1
+              alen = aend - astart
+              xmlns_attr = if acolon
+                             acolon == astart + 5 &&
+                               fast_range_eq_ascii?(
+                                 raw, astart, 5, "xmlns"
+                               )
+                           else
+                             alen == 5 &&
+                               fast_range_eq_ascii?(
+                                 raw, astart, 5, "xmlns"
+                               )
+                           end
+              if xmlns_attr
+                frame = fast_declare_namespace_ascii(
+                  raw, frame, astart, aend, acolon, vstart, vend
+                )
+                return false if frame == false
+              elsif acolon
+                base = prefixed_count * 5
+                prefixed[base] = astart
+                prefixed[base + 1] = acolon - astart
+                prefixed[base + 2] = acolon + 1
+                prefixed[base + 3] = aend - acolon - 1
+                prefixed_count += 1
+              end
+            end
+
+            elem_depth = depth + 1
+            has_frame = !frame.nil?
+            if has_frame
+              frame_depths ||= []
+              frame_hashes ||= []
+              frame_depths[frames_len] = elem_depth
+              frame_hashes[frames_len] = frame
+              frames_len += 1
+            end
+
+            unless ecolon.nil?
+              eplen = ecolon - name_start
+              return false if fast_range_eq_ascii?(
+                raw, name_start, eplen, "xmlns"
+              )
+
+              unless fast_range_eq_ascii?(raw, name_start, eplen, "xml")
+                uri = fast_lookup_prefix_ascii(
+                  raw, frame_hashes, frames_len, name_start, eplen
+                )
+                return false if uri.nil? || uri == :unbound
+              end
+            end
+
+            k = 0
+            while k < prefixed_count
+              base = k * 5
+              pstart = prefixed[base]
+              plen = prefixed[base + 1]
+              uri = if fast_range_eq_ascii?(raw, pstart, plen, "xml")
+                      XML_NS
+                    else
+                      fast_lookup_prefix_ascii(
+                        raw, frame_hashes, frames_len, pstart, plen
+                      )
+                    end
+              return false if uri.nil? || uri == :unbound
+
+              lstart = prefixed[base + 2]
+              llen = prefixed[base + 3]
+              j = 0
+              while j < k
+                jbase = j * 5
+                if prefixed[jbase + 4] == uri &&
+                    fast_ranges_eq_ascii?(
+                      raw, prefixed[jbase + 2], prefixed[jbase + 3],
+                      lstart, llen
+                    )
+                  return false
+                end
+
+                j += 1
+              end
+              prefixed[base + 4] = uri
+              k += 1
+            end
+
+            if self_closing
+              if has_frame
+                frames_len -= 1
+                frame_hashes[frames_len] = nil
+              end
+            else
+              depth = elem_depth
+            end
+          end
+        end
+      end
+
+      # True when raw[from, to) contains only space, tab or LF (the
+      # fast-path whitespace set outside tags; CR is rejected earlier).
+      def fast_ascii_ws_only?(raw, from, to)
+        i = from
+        while i < to
+          b = raw.getbyte(i)
+          return false unless b == 32 || b == 9 || b == 10
+
+          i += 1
+        end
+        true
+      end
+      # rubocop:enable Style/MultipleComparison
+      # rubocop:enable Style/InfiniteLoop
+
+      def fast_range_eq_ascii?(raw, start, len, str)
+        return false unless str.bytesize == len
+
+        j = 0
+        while j < len
+          return false unless raw.getbyte(start + j) == str.getbyte(j)
+
+          j += 1
+        end
+        true
+      end
+
+      def fast_ranges_eq_ascii?(raw, start1, len1, start2, len2)
+        return false unless len1 == len2
+
+        j = 0
+        while j < len1
+          return false if raw.getbyte(start1 + j) != raw.getbyte(start2 + j)
+
+          j += 1
+        end
+        true
+      end
+
+      # Topmost namespace frame binding for the prefix range, or nil.
+      # Frames are flat [key, value, ...] arrays; keys are declaration
+      # prefix Strings and values are URI Strings (or :unbound).
+      def fast_lookup_prefix_ascii(raw, frame_hashes, frames_len, pstart, plen)
+        fi = frames_len - 1
+        while fi >= 0
+          frame = frame_hashes[fi]
+          fk = 0
+          flen = frame.length
+          while fk < flen
+            key = frame[fk]
+            if key.bytesize == plen
+              j = 0
+              while j < plen && raw.getbyte(pstart + j) == key.getbyte(j)
+                j += 1
+              end
+              return frame[fk + 1] if j == plen
+            end
+            fk += 2
+          end
+          fi -= 1
+        end
+        nil
+      end
+
+      # Applies one xmlns declaration's reserved-namespace checks and
+      # returns the updated frame (flat [prefix, uri, ...] array), or
+      # false when the declaration must fall back. Declarations are rare
+      # so this cold helper keeps the hot scan readable.
+      def fast_declare_namespace_ascii(raw, frame, astart, aend, acolon,
+                                       vstart, vend)
+        vlen = vend - vstart
+        if acolon.nil?
+          # Default namespace declarations only need the reserved-
+          # namespace validation: the fast scan never resolves an
+          # unprefixed name, and default undeclaration is legal.
+          return false if fast_range_eq_ascii?(raw, vstart, vlen, XML_NS) ||
+            fast_range_eq_ascii?(raw, vstart, vlen, XMLNS_NS)
+
+          return frame
+        end
+
+        dstart = astart + 6
+        dlen = aend - dstart
+        if fast_range_eq_ascii?(raw, dstart, dlen, "xml")
+          return false unless fast_range_eq_ascii?(
+            raw, vstart, vlen, XML_NS
+          )
+
+          return frame
+        end
+        if fast_range_eq_ascii?(raw, dstart, dlen, "xmlns") ||
+            vlen.zero? ||
+            fast_range_eq_ascii?(raw, vstart, vlen, XML_NS) ||
+            fast_range_eq_ascii?(raw, vstart, vlen, XMLNS_NS)
+          return false
+        end
+
+        frame ||= []
+        key = raw.byteslice(dstart, dlen)
+        val = raw.byteslice(vstart, vlen)
+        fk = 0
+        flen = frame.length
+        while fk < flen
+          if frame[fk] == key
+            frame[fk + 1] = val
+            break
+          end
+          fk += 2
+        end
+        frame << key << val if fk == flen
+        frame
       end
 
       def fast_namespace_scan(raw, pos, regexps)
@@ -487,6 +847,9 @@ module Moxml
           ncname: Moxml::RactorLocal.regexp(NCNAME_SOURCE),
           qname: Moxml::RactorLocal.regexp(QNAME_SOURCE),
           qname_scan: Moxml::RactorLocal.regexp(QNAME_SCAN_SOURCE),
+          ascii_ncname_scan: Moxml::RactorLocal.regexp(
+            ASCII_NCNAME_SCAN_SOURCE,
+          ),
           illegal10: Moxml::RactorLocal.regexp(ILLEGAL_CHAR_10_SOURCE),
           illegal11: Moxml::RactorLocal.regexp(ILLEGAL_CHAR_11_SOURCE),
           s: Moxml::RactorLocal.regexp(S_SOURCE),
