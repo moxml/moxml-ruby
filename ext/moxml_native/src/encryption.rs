@@ -734,8 +734,12 @@ fn encryption_is_content_cipher_uri(uri: String) -> bool {
     encryption::is_content_cipher_uri(&uri)
 }
 
-fn encryption_is_blocked_algorithm_uri(uri: String) -> bool {
-    encryption::is_blocked_algorithm_uri(&uri)
+fn encryption_is_blocked_algorithm_uri(_uri: String) -> bool {
+    // moxml-rs#137 completed AES-GCM/CBC, AES KeyWrap, ECDH-ES and ML-KEM
+    // (moxml 0.1.32+ / 0.7.0), removing the engine's blocked-algorithm
+    // predicate. Retain the Ruby predicate for API compatibility: no XML
+    // Encryption algorithm is blocked on dependency approval any more.
+    false
 }
 
 fn encryption_wrap_key(ruby: &Ruby, args: &[Value]) -> Result<RString, Error> {

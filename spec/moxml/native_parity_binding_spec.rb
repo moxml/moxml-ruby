@@ -551,7 +551,7 @@ RSpec.describe "Moxml::Native parity bindings (moxml-rs 0.1.31)" do
       expect(native::Encryption.locate(doc, "EncryptedKey")).to be_nil
     end
 
-    it "exposes algorithm aliases and blocked arms" do
+    it "exposes algorithm aliases and arm predicates" do
       uris = native::Encryption.constants
       expect(native::Encryption.algorithm_uri("aes256-gcm")).to eq(uris[:aes256_gcm_uri])
       expect(native::Encryption.algorithm_uri("rsa-oaep-mgf1p"))
@@ -563,7 +563,7 @@ RSpec.describe "Moxml::Native parity bindings (moxml-rs 0.1.31)" do
         .to raise_error(Moxml::Native::EncryptionError)
       expect(native::Encryption.is_content_cipher_uri?(uris[:aes256_gcm_uri])).to be(true)
       expect(native::Encryption.is_content_cipher_uri?(uris[:aes256_cbc_uri])).to be(true)
-      expect(native::Encryption.is_blocked_algorithm_uri?(uris[:kw_aes256_uri])).to be(true)
+      expect(native::Encryption.is_blocked_algorithm_uri?(uris[:kw_aes256_uri])).to be(false)
       expect(native::Encryption.is_blocked_algorithm_uri?(uris[:rsa_oaep_uri])).to be(false)
     end
 
@@ -597,11 +597,12 @@ RSpec.describe "Moxml::Native parity bindings (moxml-rs 0.1.31)" do
         .to eq(content_key)
     end
 
-    it "reports blocked content-cipher arms as typed unsupported errors" do
+    it "rejects a content cipher passed to wrap_key as an unknown key transport" do
       content_key = OpenSSL::Random.random_bytes(32)
       gcm = { algorithm: native::Encryption.constants[:aes256_gcm_uri] }
       expect { native::Encryption.wrap_key(content_key, gcm, public_key) }
-        .to raise_error(Moxml::Native::EncryptionError, /owner-gated|Unsupported/i)
+        .to raise_error(Moxml::Native::EncryptionError,
+                        /Unknown XML Encryption key_transport algorithm/i)
     end
   end
 

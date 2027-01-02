@@ -669,12 +669,13 @@ The typed-data handles expose the moxml-rs 0.1.31 engine faces directly:
   `parse_encrypted_key_document`, `parse_encrypted_key_element`,
   `locate`, `to_xml_data` / `to_xml_key`, `serialize_data` /
   `serialize_key`, `algorithm_uri` / `alias_uri`,
-  `is_content_cipher_uri?`, `is_blocked_algorithm_uri?`, `wrap_key` /
+  `is_content_cipher_uri?`, `is_blocked_algorithm_uri?` (compatibility
+  predicate; returns false — all formerly blocked arms are implemented
+  in moxml-rs 0.7.0, moxml/moxml-rs#137 closed), `wrap_key` /
   `unwrap_key` and `encrypt_key` / `decrypt_key` with RSA-OAEP and
   RSAES-PKCS1-v1_5 through `Moxml::Native::Key`). AES-GCM/CBC content
-  ciphers, AES KeyWrap, ECDH-ES and ML-KEM arms raise
-  `Moxml::Native::EncryptionError` naming the owner-gated dependency
-  blocker (moxml/moxml-rs#137).
+  ciphers, AES KeyWrap, ECDH-ES and ML-KEM are implemented in moxml-rs
+  0.7.0 (`crypto` feature) and in the pure-Ruby `Moxml::Encryption` lane.
 * XML Signature: `Moxml::Native::Key` (`hmac`, `from_pem`,
   `from_spki_der`, RSA/ECDSA component constructors), `Signature.sign`,
   `sign_and_attach`, `verify` (per-signature codes, coverage,
@@ -723,16 +724,21 @@ engine parity gaps; nothing is reimplemented in Ruby in the meantime:
   extension functions, leptris/leptris#2693). The wasm lane is
   engine-side (moxml/moxml-rs#139).
 * XPath 2.0/3.1 runs through the moxml-rs engine lane on the native
-  adapter; 0.1.31 decodes sequence-valued entries, function items and
-  typed carrier atoms (moxml/moxml-rs#136). Remaining engine boundary
-  limits (top-level sequence member atomic types and sequence-valued
-  external variables) are tracked in moxml/moxml-rs#136. The pure-Ruby
-  `Moxml::XPath2` lane is unchanged on every adapter.
+  adapter; moxml-rs 0.7.0 decodes sequence-valued entries, function
+  items, typed carrier atoms and sequence-valued external variables
+  (moxml/moxml-rs#136). Remaining engine boundary limits (scalar map
+  leaf typed atoms, parse-json numeric leaves, implicit-timezone and
+  runtime map:* / array:* lexical gating) are tracked in
+  moxml/moxml-rs#136. The pure-Ruby `Moxml::XPath2` lane is unchanged
+  on every adapter.
 * XML Encryption content ciphers (AES-GCM/CBC), AES KeyWrap, ECDH-ES and
-  ML-KEM key transport remain blocked on owner-gated dependency approval
-  (moxml/moxml-rs#137). XAdES profiles are bound over moxml-rs 0.1.31
+  ML-KEM key transport are implemented in moxml-rs 0.7.0 (`crypto`
+  feature; moxml/moxml-rs#137 closed) and in the pure-Ruby
+  `Moxml::Encryption` lane; the native binding exposes the
+  model/parser/serializer, algorithm URIs and RSA key transport. XAdES
+  profiles are bound over moxml-rs 0.7.0
   (`Moxml::Native::XAdES`, and `Moxml::Signature::XAdES` delegates to
-  the engine on the `:native` adapter); moxml-rs 0.1.31 `Key` does not
+  the engine on the `:native` adapter); moxml-rs `Key` does not
   carry Ed25519/Ed448 material, so those keys remain unsupported on the
   native XAdES lane (the pure-Ruby lane covers them on other adapters).
 * moxml-rs 0.1.31 catalog wiring is exposed through the XSD/XSLT
