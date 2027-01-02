@@ -18,6 +18,8 @@ RSpec.describe "divergence register linkage" do
     /skip_shapes/,              # shape routing (IDs cited above)
     /leptris_fixed\?/,          # version gate
     /source_elements/,          # data-presence guard
+    /row\["error"\]/,           # corpus error-vector guard (rows whose
+    # input is expected to fail parse; not an adapter divergence)
     /next unless doc/,          # adapter-availability guard (not a
     # divergence: the adapter is not installed in this environment)
     /next unless cell\[:pin\]/, # matrix data-presence guard

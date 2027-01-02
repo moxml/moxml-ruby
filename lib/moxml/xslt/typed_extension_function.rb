@@ -89,14 +89,15 @@ module Moxml
           hash["namespace_url"] || hash["ns"]
         local = hash["local_name"] || hash["local"] || hash["name"]
         if key
-          if (match = key.to_s.match(/\A\{([^}]*)\}(.+)\z/))
+          if (match = key.to_s.match(Moxml::RactorLocal.regexp(/\A\{([^}]*)\}(.+)\z/)))
             namespace = match[1] if namespace.nil? || namespace.to_s.empty?
             local ||= match[2]
           elsif local.nil?
             local = key.to_s
           end
         end
-        if local.is_a?(String) && (match = local.match(/\A\{([^}]*)\}(.+)\z/))
+        if local.is_a?(String) &&
+            (match = local.match(Moxml::RactorLocal.regexp(/\A\{([^}]*)\}(.+)\z/)))
           namespace ||= match[1]
           local = match[2]
         end
@@ -161,7 +162,7 @@ module Moxml
         elsif local_name.nil? || local_name.respond_to?(:call)
           callable = (local_name.respond_to?(:call) ? local_name : callback) || block
           text = namespace_uri.to_s
-          if (match = text.match(/\A\{([^}]*)\}(.+)\z/))
+          if (match = text.match(Moxml::RactorLocal.regexp(/\A\{([^}]*)\}(.+)\z/)))
             namespace = match[1]
             local = match[2]
           else
