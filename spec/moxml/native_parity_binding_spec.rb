@@ -356,7 +356,7 @@ RSpec.describe "Moxml::Native parity bindings (moxml-rs 0.1.31)" do
       expect(native::XPath2.evaluate(doc, "map { 'a': map { 'b': 'c' } }"))
         .to eq({ "a" => { "b" => "c" } })
       expect(native::XPath2.evaluate(doc, "array { 1, 2 }")).to eq([1.0, 2.0])
-      expect(native::XPath2.evaluate(doc, "map { 'a': 1 }?a")).to eq("1")
+      expect(native::XPath2.evaluate(doc, "map { 'a': 1 }?a")).to eq(1.0)
       expect(native::XPath2.evaluate(doc, "string-join(//a, ',')")).to eq("1,2")
     end
 
