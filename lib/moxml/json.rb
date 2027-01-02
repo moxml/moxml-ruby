@@ -18,6 +18,11 @@ module Moxml
   # * `serialize` / `serialize_with` take `non_finite:` — `:error`
   #   (default) refuses NaN/Infinity with a located error, `:null`
   #   emits `null` (the JSON.stringify / serde_json answer).
+  # * `serialize_pretty` (and `serialize_with(pretty: :document)`)
+  #   drives the engine's native pretty document writer — ~5x faster
+  #   and ~20x fewer allocations than the per-node `pretty: true`
+  #   walk, byte-identical output, with the per-node walk as the
+  #   depth-limit / missing-API fallback (moxml-ruby#1034).
   # * `parse_lines` (JSON Lines multi-document streams) is blocked on
   #   the engine reader and raises the model's named error.
   module JSON
@@ -153,12 +158,69 @@ module Moxml
 
     # Serializes a Ruby value with the engine's options (mirrors
     # moxml-rs `json::serialize_with`): +pretty: true+ emits indented
-    # JSON with +indent+ per level; `non_finite:` is {.serialize}'s
-    # NaN/Infinity policy.
+    # JSON with +indent+ per level; `pretty: :document` selects the
+    # native pretty-document lane of {.serialize_pretty}; `non_finite:`
+    # is {.serialize}'s NaN/Infinity policy.
     def serialize_with(value, pretty: false, indent: "  ",
                        non_finite: :error)
       value = apply_non_finite_policy(value, non_finite)
+      if pretty == :document
+        return pretty_document(value, indent: indent)
+      end
+
       dump_value(value, pretty: pretty, indent: indent)
+    end
+
+    # Serializes a Ruby value to pretty-printed JSON through the
+    # engine's native document writer (moxml-ruby#1034): compact
+    # serialization, native document parse and the document pretty
+    # emitter. The output is byte-identical to
+    # `serialize_with(value, pretty: true, indent:)` (the document
+    # writer's single trailing newline is stripped, matching canon's
+    # pretty form), ~5x faster and ~20x fewer allocations than the
+    # per-node walk. Falls back to the per-node walk when the document
+    # parser refuses the document (its nesting-depth limit is lower
+    # than the strict JSON load's) or the engine lacks the document
+    # API. `non_finite:` is {.serialize}'s NaN/Infinity policy.
+    def serialize_pretty(value, indent: "  ", non_finite: :error)
+      value = apply_non_finite_policy(value, non_finite)
+      pretty_document(value, indent: indent)
+    end
+
+    # The native pretty-document lane behind {.serialize_pretty} and
+    # `serialize_with(pretty: :document)`; +value+ has already passed
+    # the non-finite policy. The engine document is released in
+    # +ensure+.
+    def pretty_document(value, indent:)
+      engine = Formats.yeptris
+      unless document_pretty_api?(engine)
+        return dump_value(value, pretty: true, indent: indent)
+      end
+
+      compact = dump_value(value)
+      document = nil
+      begin
+        document = engine::Document.parse_json(compact)
+        out = document.serialize_json_pretty(indent)
+        out.end_with?("\n") ? out.byteslice(0, out.bytesize - 1) : out
+      rescue ::Yeptris::ParseError
+        # The document parser enforces a nesting-depth limit the strict
+        # JSON load does not: fall back to the per-node pretty walk.
+        dump_value(value, pretty: true, indent: indent)
+      rescue ::Yeptris::Error, ArgumentError, ::EncodingError => e
+        raise Formats.serialization_error(:json, e)
+      ensure
+        document&.free
+      end
+    end
+
+    # true when the engine exposes the native JSON document surfaces
+    # the pretty lane needs ({.serialize_pretty} falls back to the
+    # per-node walk otherwise).
+    def document_pretty_api?(engine)
+      engine.const_defined?(:Document) &&
+        engine::Document.respond_to?(:parse_json) &&
+        engine::Document.method_defined?(:serialize_json_pretty)
     end
 
     # The engine dump call shared by {.serialize} and

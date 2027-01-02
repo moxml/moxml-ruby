@@ -36,7 +36,7 @@ from the TOML face instead of a `LoadError`.
 | `Moxml.parse_yaml`, `.parse_yaml_all`, `.serialize_yaml`
 
 | JSON
-| `Moxml::JSON.parse`, `.tokenize`, `.serialize`, `.serialize_with`, `.parse_lines`
+| `Moxml::JSON.parse`, `.tokenize`, `.serialize`, `.serialize_with`, `.serialize_pretty`, `.parse_lines`
 | `Moxml.parse_json`, `.serialize_json`
 
 | TOML 1.1
@@ -68,7 +68,23 @@ Moxml.parse_yaml_all("---\na: 1\n---\nb: 2\n")
 
 Moxml.serialize_yaml(value)
 # => "name: Ada\nitems:\n- one\n- two\ncount: 3\n"
+
+Moxml::YAML.serialize(value, header: true)
+# => "---\nname: Ada\nitems:\n- one\n- two\ncount: 3\n"
+
+Moxml::YAML.serialize(nil, header: true)
+# => "--- \n"
 ----
+
+`Moxml::YAML.serialize(value, header: true)` emits the canonical
+document-start header (`---`) through the engine emitter, byte-identical
+to `Yeptris::YAML.dump(value, header: true)` and to Psych's
+`YAML.dump(value)` across the dump corpus (Time, Date, Symbol keys,
+special floats, block scalars and root scalars); the top-level nil
+document is the canonical `"--- \n"` and root scalars are
+`"--- abc\n"`. The default `header: false` keeps the headerless
+round-trip bytes. (`Moxml.serialize_yaml(value)` forwards the face's
+default.)
 
 `Moxml::YAML.parse` materializes values from the engine's YAML 1.2 core
 node model — the same parser call the conformance runners drive
@@ -112,6 +128,9 @@ Moxml.serialize_json(value)
 
 Moxml::JSON.serialize_with(value, pretty: true, indent: "  ")
 # => "{\n  \"name\": \"Ada\",\n  \"n\": 1\n}"
+
+Moxml::JSON.serialize_pretty(value)
+# => "{\n  \"name\": \"Ada\",\n  \"n\": 1\n}"
 ----
 
 `Moxml::JSON.parse` is strict RFC 8259 JSON over `Yeptris::JSON`
@@ -127,6 +146,17 @@ key's key spans are blocked on the engine
 `Moxml::JSON.serialize` emits compact JSON; `serialize_with` takes the
 engine's `pretty:` and `indent:` options (the analogue of moxml-rs
 `json::serialize_with`).
+
+`Moxml::JSON.serialize_pretty(value, indent: "  ", non_finite: :error)`
+(also `serialize_with(value, pretty: :document, indent:)`) drives the
+engine's native pretty document writer: compact serialization, native
+document parse (`Yeptris::Document.parse_json`) and
+`serialize_json_pretty(indent)` with the single trailing newline
+stripped. It is byte-identical to `serialize_with(pretty: true,
+indent:)`, ~5x faster and ~20x fewer allocations than the per-node
+walk, and falls back to the per-node walk when the document parser
+refuses the document (its nesting-depth limit is lower than the strict
+JSON load's) or the engine lacks the document API.
 
 Serialization commits a non-finite policy: `non_finite: :error` (the
 default) refuses NaN and ±Infinity with `FormatSerializationError`
@@ -470,6 +500,11 @@ them. The hash is frozen and Ractor-shareable.
 | `json::serialize_with`
 | —
 | `Moxml::JSON.serialize_with`
+
+| JSON pretty document
+| —
+| —
+| `Moxml::JSON.serialize_pretty` (native lane; `serialize_with(pretty: :document)`)
 
 | JSON non-finite policy
 | —

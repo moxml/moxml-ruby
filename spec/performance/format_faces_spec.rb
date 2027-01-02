@@ -40,9 +40,14 @@ RSpec.describe "format face performance gates (moxml#1002)", :performance do
       end
       "#{rows.join("\n")}\n"
     end
-    let(:yaml_schema) { :core_12 } # rubocop:disable Naming/VariableNumber
     let(:toml_small) { "title = \"T\"\n[server]\nport = 8080\n" }
     let(:value) { { "name" => "Ada", "items" => [1, 2] } }
+    let(:pretty_value) do
+      Array.new(2000) do |i|
+        { "id" => i, "name" => "item #{i}", "tags" => %w[a b],
+          "v" => i + 0.5 }
+      end
+    end
 
     before do
       # Warm every face (autoloads, engine constants) before any
@@ -52,10 +57,16 @@ RSpec.describe "format face performance gates (moxml#1002)", :performance do
       Moxml::YAML.parse(yaml_small)
       Moxml::TOML.parse(toml_small)
       Moxml::JSON.parse(json_large)
+      Moxml::JSON.serialize_pretty(pretty_value)
       Yeptris::JSON.load(json_small)
       Yeptris::JSON.dump(value)
+      Yeptris::JSON.dump(pretty_value, pretty: true, indent: "  ")
       Yeptris::YAML.load(yaml_small, schema: yaml_schema)
       Teptris::TOML.load(toml_small)
+    end
+
+    def yaml_schema
+      :core_12 # rubocop:disable Naming/VariableNumber
     end
 
     def best_of(rounds = 5)
@@ -127,6 +138,23 @@ RSpec.describe "format face performance gates (moxml#1002)", :performance do
       assert_ratio("json serialize",
                    -> { Yeptris::JSON.dump(value) },
                    -> { Moxml::JSON.serialize(value) }, 15)
+    end
+
+    it "keeps the pretty-document lane within the native speed and allocation gate" do
+      direct = lambda do
+        Yeptris::JSON.dump(pretty_value, pretty: true, indent: "  ")
+      end
+      native = lambda { Moxml::JSON.serialize_pretty(pretty_value) }
+
+      expect(native.call).to eq(direct.call)
+
+      direct_allocations = AllocationHelper.count_allocations { direct.call }
+      native_allocations = AllocationHelper.count_allocations { native.call }
+      message = "json pretty allocations: native #{native_allocations} vs " \
+                "per-node #{direct_allocations} (expected at least 5x fewer)"
+      expect(native_allocations).to be <= (direct_allocations / 5), message
+
+      assert_ratio("json pretty document", direct, native, 0.5)
     end
 
     it "keeps YAML parse within the gate of the direct engine call" do

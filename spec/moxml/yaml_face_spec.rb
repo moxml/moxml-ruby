@@ -2,8 +2,11 @@
 
 # Processing model §Data format faces (JSON, YAML, TOML) (normative): pinned here.
 
+require "date"
 require "spec_helper"
 require "tempfile"
+require "time"
+require "yaml"
 
 RSpec.describe "Moxml::YAML format face (moxml#941)" do
   describe ".parse" do
@@ -108,6 +111,68 @@ RSpec.describe "Moxml::YAML format face (moxml#941)" do
         .to raise_error(Moxml::FormatSerializationError) { |error|
           expect(error.format).to eq(:yaml)
         }
+      expect { Moxml::YAML.serialize(Object.new, header: true) }
+        .to raise_error(Moxml::FormatSerializationError) { |error|
+          expect(error.format).to eq(:yaml)
+        }
+    end
+
+    it "keeps the header off by default (no document start)" do
+      value = { "a" => 1, "b" => [1, 2] }
+
+      expect(Moxml::YAML.serialize(value)).to eq("a: 1\nb:\n- 1\n- 2\n")
+      expect(Moxml::YAML.serialize(value, header: true))
+        .to eq("---\na: 1\nb:\n- 1\n- 2\n")
+      expect(Moxml::YAML.serialize("abc")).to eq("abc\n")
+      expect(Moxml::YAML.serialize(nil)).to eq("\n")
+    end
+
+    it "pins the canonical document-start bytes for nil and root scalars" do
+      engine = Moxml::Formats.yeptris
+      engine_nil = engine::YAML.dump(nil, header: true)
+
+      expect(engine_nil).to eq("--- \n")
+      expect(Moxml::YAML.serialize(nil, header: true)).to eq("--- \n")
+      # Psych's own YAML.dump(nil) is "---\n"; canon's shared
+      # cross-runtime canonical null document is the engine's "--- \n".
+      expect(YAML.dump(nil)).to eq("---\n")
+      expect(Moxml::YAML.serialize("abc", header: true)).to eq("--- abc\n")
+      expect(Moxml::YAML.serialize(:sym, header: true)).to eq("--- :sym\n")
+      expect(Moxml::YAML.serialize(42, header: true)).to eq("--- 42\n")
+      expect(Moxml::YAML.serialize([1, 2], header: true))
+        .to eq("---\n- 1\n- 2\n")
+    end
+
+    it "is byte-identical to Yeptris and Psych across the dump corpus" do
+      engine = Moxml::Formats.yeptris
+      corpus = {
+        "mapping and sequence" => { "a" => 1, "b" => [1, 2] },
+        "symbol keys" => { a: 1, b: [2, 3] },
+        "time" => Time.utc(2024, 1, 2, 3, 4, 5),
+        "date" => Date.new(2024, 1, 2),
+        "nan" => Float::NAN,
+        "infinity" => Float::INFINITY,
+        "negative infinity" => -Float::INFINITY,
+        "block scalar" => { "text" => "line one\nline two\n" },
+        "root string" => "abc",
+        "root integer" => 42,
+        "root float" => 1.5,
+        "root true" => true,
+        "root false" => false,
+        "root symbol" => :sym,
+        "empty string" => "",
+      }
+
+      corpus.each do |name, value|
+        canonical = Moxml::YAML.serialize(value, header: true)
+        engine_bytes = engine::YAML.dump(value, header: true)
+        psych_bytes = YAML.dump(value)
+
+        expect(canonical).to eq(engine_bytes), "#{name}: engine header bytes"
+        expect(canonical).to eq(psych_bytes), "#{name}: Psych header bytes"
+        expect(Moxml::YAML.serialize(value))
+          .to eq(engine::YAML.dump(value)), "#{name}: default bytes"
+      end
     end
   end
 
