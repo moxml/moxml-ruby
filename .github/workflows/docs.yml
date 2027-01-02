@@ -26,6 +26,8 @@ jobs:
       - name: Setup Ruby
         uses: ruby/setup-ruby@v1
         with:
+          # Ruby 4.1: the Jekyll/asciidoc dependency eventmachine fails to
+          # build on 4.1; keep the docs build on 4.0 until it is available.
           ruby-version: '4.0'
           bundler-cache: true
           cache-version: 0

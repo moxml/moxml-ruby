@@ -35,7 +35,7 @@ jobs:
           path: testsuite
       - uses: ruby/setup-ruby@v1
         with:
-          ruby-version: '3.4'
+          ruby-version: '4.1'
       - name: Bundle THIS checkout (the identity gate runs the export here)
         run: bundle install --jobs 4
       - name: Structure gate (gem-free)

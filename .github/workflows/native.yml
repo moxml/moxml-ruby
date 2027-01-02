@@ -28,6 +28,8 @@ jobs:
       - name: Set up Ruby
         uses: ruby/setup-ruby@v1
         with:
+          # Ruby 4.1: magnus 0.9.5 / rb-sys has no stable-API candidate for
+          # Ruby 4.1; keep the native adapter build on 3.3 until it does.
           ruby-version: "3.3"
           bundler-cache: false
 
