@@ -84,17 +84,17 @@ RSpec.describe Moxml::Context do
   end
 
   # #822: the registry flavor is a version ALLOWLIST of validated
-  # WeakMap semantics, and the 4.0 line was taken off it by 5f52d1ab —
+  # WeakMap semantics. The 4.0 line was taken off it by 5f52d1ab —
   # whose own note records that the strong fallback did not stop the
   # crash it was aimed at, while it did make a reused context pin every
-  # document it parsed. Pinned here so re-adding that exclusion is a
-  # spec failure and not a memory report from the field.
+  # document it parsed. The 4.1 line was validated on 2027-01-02 (same
+  # contract; see lib/moxml/context.rb). Pinned here so re-adding either
+  # exclusion is a spec failure and not a memory report from the field.
   describe "wrapper registry flavor" do
-    it "takes the weak registry on the Ruby 4.0 line" do
-      # A version gate, not a divergence: which registry flavor a
-      # runtime gets is decided by WEAK_WRAPPERS, so only the 4.0 line
-      # can answer this one.
-      skip "requires the Ruby 4.0 line" unless RUBY_VERSION.start_with?("4.0.")
+    it "takes the weak registry on Ruby >= 3.4 where WeakMap is available" do
+      skip "requires MRI Ruby >= 3.4" unless RUBY_ENGINE == "ruby" &&
+        (RUBY_VERSION.split(".").map(&:to_i) <=> [3, 4]) >= 0
+      skip "ObjectSpace::WeakMap unavailable" unless defined?(ObjectSpace::WeakMap)
 
       expect(Moxml::Context::WEAK_WRAPPERS).to be(true)
     end
@@ -137,7 +137,7 @@ RSpec.describe Moxml::Context do
     end
   end
 
-  # #648: on the strong-registry engines (CRuby < 3.4 and >= 4.1) a
+  # #648: on the strong-registry engines (CRuby < 3.4) a
   # registered wrapper pins its native, and the native its whole
   # document, for the context's lifetime until the context releases.
   # A scope that dies with its document lets go on either lane.
