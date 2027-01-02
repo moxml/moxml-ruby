@@ -173,11 +173,57 @@ module Moxml
     # autoloads on the main Ractor when an adapter is actually selected.
     def preload_for_ractors!
       preload_global_content!
+      # Ruby < 3.4 cannot require or autoload from a worker Ractor,
+      # so the format engines a worker's face call touches are loaded
+      # and their autoloads resolved here, on the main Ractor. On
+      # Ruby 3.4+ workers load the engines lazily themselves.
+      if defined?(::Ractor) && RUBY_ENGINE == "ruby"
+        major, minor = RUBY_VERSION.split(".").map(&:to_i)
+        if major < 3 || (major == 3 && minor < 4)
+          preload_engines_for_ractors!
+        end
+      end
       # Plain install-invariant tables are published shareable on the
       # loading Ractor; workers read them instead of rebuilding.
       Node.node_type_map
       Node.contract_modules
       nil
+    end
+
+    # Resolves the format engines' Ruby faces on the calling (main)
+    # Ractor: requires each engine and resolves its autoloads so a
+    # Ruby < 3.4 worker Ractor can call the format faces. Optional
+    # engines (teptris) warm only when installed. Safe to call
+    # repeatedly.
+    def preload_engines_for_ractors!
+      preload_engine_namespace(Formats.yeptris, {}.compare_by_identity)
+      begin
+        engine = Formats.teptris
+      rescue Moxml::NotImplementedError
+        engine = nil
+      end
+      preload_engine_namespace(engine, {}.compare_by_identity) if engine
+      nil
+    end
+
+    # Resolves every autoload under +namespace+ (an engine gem's
+    # namespace) on the calling Ractor. Engine internals load on the
+    # main Ractor only; workers then read the resolved constants.
+    def preload_engine_namespace(namespace, seen)
+      return if seen[namespace]
+
+      seen[namespace] = true
+      namespace.constants(false).each do |name|
+        value = begin
+          namespace.const_get(name, false)
+        rescue LoadError, NameError
+          next
+        end
+        next unless value.is_a?(Module) &&
+          value.name.to_s.start_with?("#{namespace.name}::")
+
+        preload_engine_namespace(value, seen)
+      end
     end
 
     # Resolves every autoloaded pure-Ruby moxml file on the calling

@@ -47,7 +47,7 @@ module Moxml
     # process that never touches a data format never loads its native
     # library.
     def yeptris
-      require "yeptris"
+      require "yeptris" unless defined?(::Yeptris)
       ::Yeptris
     end
 
@@ -56,7 +56,7 @@ module Moxml
     # Windows mswin native extension — so a missing gem becomes a
     # clear Moxml::NotImplementedError rather than a LoadError.
     def teptris
-      require "teptris"
+      require "teptris" unless defined?(::Teptris)
       ::Teptris
     rescue LoadError => e
       raise Moxml::NotImplementedError.new(
