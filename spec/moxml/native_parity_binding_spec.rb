@@ -350,7 +350,7 @@ RSpec.describe "Moxml::Native parity bindings (moxml-rs 0.1.31)" do
         .to eq("yes")
       expect(native::XPath2.evaluate(doc, "()")).to be_nil
       expect(native::XPath2.evaluate_sequence(doc, "()")).to eq([])
-      expect(native::XPath2.evaluate(doc, "1 to 3")).to eq(["1", "2", "3"])
+      expect(native::XPath2.evaluate(doc, "1 to 3")).to eq([1.0, 2.0, 3.0])
       expect(native::XPath2.evaluate(doc, "map { 'a': 1, 'b': 'x' }"))
         .to eq({ "a" => 1.0, "b" => "x" })
       expect(native::XPath2.evaluate(doc, "map { 'a': map { 'b': 'c' } }"))
@@ -570,8 +570,9 @@ RSpec.describe "Moxml::Native parity bindings (moxml-rs 0.1.31)" do
     it "wraps and unwraps content keys with RSA-OAEP and RSA-PKCS1v1.5" do # rubocop:disable RSpec/MultipleExpectations
       content_key = OpenSSL::Random.random_bytes(32)
       labelled = method.merge(oaep_params: "label")
-      expect { native::Encryption.wrap_key(content_key, labelled, public_key) }
-        .to raise_error(Moxml::Native::EncryptionError, /caller-supplied RNG/)
+      labelled_wrapped = native::Encryption.wrap_key(content_key, labelled, public_key)
+      expect(native::Encryption.unwrap_key(labelled_wrapped, labelled, private_key))
+        .to eq(content_key)
       wrapped = native::Encryption.wrap_key(content_key, method, public_key)
       expect(wrapped.encoding).to eq(Encoding::BINARY)
       expect(wrapped.bytesize).to eq(128)
